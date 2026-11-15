@@ -25,6 +25,7 @@ import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { runRulesOnTransactions } from "@/modules/rules/engine";
+import { notPendingRecurringDraft, reconcileRecurringCore } from "@/modules/recurring/reconcile";
 import {
   applyMappingSchema,
   commitImportSchema,
@@ -117,11 +118,15 @@ export async function applyImportMappingCore(userId: string, input: ApplyMapping
   const currencyCode = account?.currencyCode ?? "INR";
   const mapping = data.mapping as ColumnMapping;
 
-  // Existing transactions on this account for duplicate detection.
+  // Existing transactions on this account for duplicate detection. A pending
+  // recurring draft is left out: it is a projection, not a fact (PRD R2), and
+  // matching the bank's own row against it would hold the real credit back as
+  // a "duplicate" of the guess. Recurring reconciliation retires the draft.
   const existing = await db.query.transactions.findMany({
     where: and(
       eq(transactions.accountId, file.accountId),
       eq(transactions.userId, userId),
+      notPendingRecurringDraft(),
     ),
     columns: {
       id: true,
@@ -334,6 +339,16 @@ export async function commitImportCore(userId: string, input: CommitImportInput)
     await recomputeAccountBalances([accountId], trx);
     return created;
   });
+
+  // A salary in this file settles its recurring occurrence, and retires the
+  // job's draft for it, before anyone can approve that draft as a second credit.
+  // The import is already committed, so a failure here is not the import's: it
+  // is logged, and the next sync or job run reconciles (it is idempotent).
+  if (createdIds.length > 0) {
+    await reconcileRecurringCore(userId).catch((err: unknown) => {
+      console.error("recurring reconciliation after import failed:", err instanceof Error ? err.name : "unknown");
+    });
+  }
 
   // Run automation rules marked run-on-import against the new transactions.
   let rulesApplied = 0;

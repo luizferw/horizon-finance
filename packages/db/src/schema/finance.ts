@@ -18,6 +18,7 @@ import { users } from "./auth";
 import { accounts } from "./accounts";
 import { categories } from "./taxonomy";
 import { transactions } from "./transactions";
+import { recurringTransactions } from "./planning";
 
 export const confidenceEnum = pgEnum("forecast_confidence", ["actual", "confirmed", "high", "medium", "low"]);
 export const reserveKindEnum = pgEnum("financial_reserve_kind", ["hard", "soft"]);
@@ -152,6 +153,29 @@ export const projectedEvents = pgTable("projected_events", {
   resolvedByTransactionId: uuid("resolved_by_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
   createdAt: date("created_at", { mode: "string" }).notNull().default(sql`CURRENT_DATE`),
 }, (t) => [index("projected_events_user_date_idx").on(t.userId, t.expectedAt), index("projected_events_key_idx").on(t.userId, t.logicalKey)]);
+
+/**
+ * Which ledger fact settled which occurrence of a recurring rule (PRD R3, §14).
+ *
+ * The occurrence is the projection ("salary on the 25th"); the transaction is the
+ * bank credit that arrived for it. Both unique indexes are the idempotency: one
+ * occurrence is settled by at most one fact, and one fact settles at most one
+ * occurrence, however many times reconciliation runs.
+ */
+export const recurringOccurrenceSettlements = pgTable("recurring_occurrence_settlements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  recurringTransactionId: uuid("recurring_transaction_id").notNull().references(() => recurringTransactions.id, { onDelete: "cascade" }),
+  occurrenceDate: date("occurrence_date", { mode: "string" }).notNull(),
+  transactionId: uuid("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  method: text("method").notNull(),
+  createdAt: date("created_at", { mode: "string" }).notNull().default(sql`CURRENT_DATE`),
+}, (t) => [
+  check("recurring_settlement_method_check", sql`${t.method} IN ('explicit_link', 'auto')`),
+  uniqueIndex("recurring_settlements_occurrence_unique").on(t.recurringTransactionId, t.occurrenceDate),
+  uniqueIndex("recurring_settlements_transaction_unique").on(t.transactionId),
+  index("recurring_settlements_user_idx").on(t.userId),
+]);
 
 export const purchasePlans = pgTable("purchase_plans", {
   id: uuid("id").primaryKey().defaultRandom(),

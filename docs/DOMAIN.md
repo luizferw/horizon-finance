@@ -20,11 +20,24 @@ O Forecast seleciona somente o evento de maior confiança para uma mesma `logica
 
 | Origem | `logicalKey` |
 | --- | --- |
-| Recorrência / bill | `recurring:<ruleId>:<data>` |
+| Recorrência | `recurring:rule:<ruleId>:<data da ocorrência>` |
+| Bill | `recurring:bill:<billId>:<data>` |
 | Fatura de cartão | `statement:<cardId>:<statementMonth>` |
 | Simulação de compra | `simulation:<optionId>:<n>` |
 | Gasto variável estimado (à vista) | `budget:<budgetId>:<mês>:cash:<data>` |
 | Gasto variável estimado (cartão) | `budget:<budgetId>:<mês>:card:<cardId>:<statementMonth>` |
+
+## Recorrência × fato (conciliação)
+
+Uma regra recorrente (salário, aluguel) é projeção; a linha do banco é o fato (R2). Cada ocorrência é liquidada por no máximo uma transação do ledger, e cada transação liquida no máximo uma ocorrência (R3). O motor é `reconcileRecurring` em `packages/forecast/src/reconciliation.ts`.
+
+- A série é reconstruída a partir do `nextRunDate` no dia-âncora, nunca antes da criação da regra, nos últimos 45 dias. Não depende de quando o job rodou: salário que cai dois dias antes já é fato; o que atrasa continua devido.
+- Janela de data: 5 dias para cada lado (2 em regras semanais). Tolerância de valor no match automático: ±20%, mesmo sinal.
+- Evidência, da mais forte para a mais fraca: liquidação já gravada (estável — uma segunda linha que chegue depois vira `duplicateSuspectIds`, não troca o dono); linha que nomeia a regra (`recurringTransactionId`, ex.: rascunho aprovado); match automático na conta da regra, só quando a linha é a única candidata da ocorrência e vice-versa. Fora disso, `NEEDS_REVIEW` — o motor nunca escolhe (§14).
+- Status: `SETTLED`, `NEEDS_REVIEW`, `EXPECTED`, `LATE` (passou da data, dentro da janela: projetado hoje com `MEDIUM`), `MISSED` (passou da janela sem fato: reportado, não projetado).
+- No forecast, `SETTLED` e `NEEDS_REVIEW` não são projetados — o dinheiro já está no saldo de abertura. As ocorrências seguintes projetam normalmente. O mesmo vale para o comprometido dos budgets.
+- Idempotência: `recurring_occurrence_settlements` tem unique `(regra, data da ocorrência)` e unique `(transação)`. A conciliação roda após cada sync Open Finance, commit de import CSV e execução do job. O rascunho pendente do job para uma ocorrência já liquidada é rejeitado e apontado para o fato (o inbox pode restaurá-lo); o job não rascunha ocorrência já liquidada. O dedupe de import ignora rascunhos pendentes, para o crédito real nunca ficar retido como "duplicata" do palpite.
+- `get_statement_check` compara o saldo do ledger com o último saldo informado pela instituição e aponta ocorrências reivindicadas por mais de uma linha. Explica, não corrige. Em conta criada pelo Open Finance o saldo inicial é re-resolvido a cada sync, então a diferença aparece só em `suspectedDuplicates`.
 
 ## Saldo mínimo
 

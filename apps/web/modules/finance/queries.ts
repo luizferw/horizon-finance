@@ -1,9 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import {
   accounts,
   bills,
-  recurringTransactions,
   balanceSnapshots,
   creditCardBillingCycles,
   creditCardPurchases,
@@ -12,6 +11,7 @@ import {
   financialReserves,
   installmentPlans,
   installments,
+  openFinanceAccountLinks,
   projectedEvents,
   purchaseItems,
   purchasePlans,
@@ -19,10 +19,13 @@ import {
 } from "@kosh/db";
 import { addDays, monthRange, todayIso } from "@kosh/domain";
 import { getUserSettings } from "@/modules/settings/queries";
+import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import {
   allocateCardDebt,
   BUDGET_ESTIMATE_SOURCE,
+  checkAgainstStatement,
   buildForecast,
+  projectReconciledRecurrence,
   projectRecurrences,
   projectStatements,
   nominalCycleFor,
@@ -37,6 +40,7 @@ import {
   type ForecastEvent,
   type RecurrenceInterval,
   type RecurrenceRule,
+  type StatementCheckResult,
   type VariableSpendingScenario,
 } from "@hermes-finance/forecast";
 import {
@@ -166,6 +170,66 @@ export async function getFinancePosition(userId: string): Promise<FinancePositio
     balanceMinor: positions.reduce((total, position) => total + position.balanceMinor, 0),
     accounts: positions,
     staleAccountNames: positions.filter((position) => position.isStale).map((position) => position.name),
+  };
+}
+
+export interface StatementCheck {
+  asOf: string;
+  accounts: (StatementCheckResult & { name: string; currencyCode: string })[];
+  /** Recurring occurrences awaiting a person's choice between several bank rows. */
+  needsReview: { ruleId: string; ruleName: string; occurrenceDate: string; candidateTransactionIds: string[] }[];
+}
+
+/**
+ * Each liquid account's ledger balance against the institution's latest
+ * reported balance, with the recurring occurrences that more than one ledger
+ * row claims — the usual shape of a salary counted twice.
+ *
+ * The engine explains the difference; nothing here corrects it.
+ */
+export async function getStatementCheck(userId: string): Promise<StatementCheck> {
+  const asOf = todayIso();
+  const [liquid, snapshots, autoLinks, { rules, reconciliation }] = await Promise.all([
+    loadLiquidAccounts(userId),
+    loadLatestSnapshots(userId, asOf),
+    db
+      .select({ accountId: openFinanceAccountLinks.accountId })
+      .from(openFinanceAccountLinks)
+      .where(and(eq(openFinanceAccountLinks.userId, userId), eq(openFinanceAccountLinks.linkMode, "auto_created"))),
+    loadRecurringReconciliation(userId, asOf),
+  ]);
+  const anchored = new Set(autoLinks.map((link) => link.accountId));
+  const results = checkAgainstStatement(
+    liquid.map((account) => {
+      const snapshot = snapshots.get(account.id);
+      return {
+        accountId: account.id,
+        ledgerMinor: account.currentBalanceMinor,
+        statement: snapshot
+          ? { amountMinor: snapshot.amountMinor, observedAt: snapshot.observedAt, source: snapshot.source }
+          : undefined,
+        anchoredToStatement: anchored.has(account.id),
+      };
+    }),
+    reconciliation,
+    rules,
+  );
+  const ruleName = new Map(rules.map((rule) => [rule.id, rule.name]));
+  return {
+    asOf,
+    accounts: results.map((result, index) => ({
+      ...result,
+      name: liquid[index]!.name,
+      currencyCode: liquid[index]!.currencyCode,
+    })),
+    needsReview: reconciliation.occurrences
+      .filter((occurrence) => occurrence.status === "NEEDS_REVIEW")
+      .map((occurrence) => ({
+        ruleId: occurrence.ruleId,
+        ruleName: ruleName.get(occurrence.ruleId) ?? occurrence.ruleId,
+        occurrenceDate: occurrence.occurrenceDate,
+        candidateTransactionIds: occurrence.candidateTransactionIds,
+      })),
   };
 }
 
@@ -455,33 +519,27 @@ export async function buildUserForecastDetailed(
   );
 
   // 3. Recurring rules. Transfers between own accounts net to zero, so they
-  //    never enter the consolidated cash trajectory.
-  const recurring = await db.query.recurringTransactions.findMany({
-    where: and(
-      eq(recurringTransactions.userId, userId),
-      eq(recurringTransactions.isActive, true),
-      eq(recurringTransactions.currencyCode, settings.currencyCode),
-      ne(recurringTransactions.type, "transfer"),
-    ),
-  });
-  const recurringRules: RecurrenceRule[] = recurring.map((rule) => ({
-    id: `rule:${rule.id}`,
+  //    never enter the consolidated cash trajectory. Each rule is reconciled
+  //    with the ledger first (PRD R2, R3): an occurrence a bank row already
+  //    settled is in the opening balance and is not projected again, and one
+  //    past its date but still inside the tolerance stays owed.
+  const { rules: reconciledRules, reconciliation } = await loadRecurringReconciliation(userId, asOf);
+  const recurring = reconciledRules.filter((rule) => rule.currencyCode === settings.currencyCode);
+  const recurringRules = recurring.map((rule) => ({
+    ...rule,
     sourceType: "recurring_rule",
-    amountMinor: rule.amountMinor,
-    interval: toRecurrenceInterval(rule.interval),
-    startDate: rule.nextRunDate,
-    confidence: "HIGH",
+    confidence: "HIGH" as const,
   }));
   events.push(
     ...tagLabels(
-      projectRecurrences(recurringRules, range),
+      recurringRules.flatMap((rule) => projectReconciledRecurrence(rule, reconciliation, range)),
       labels,
       recurring.map((rule) => [`recurring:rule:${rule.id}`, rule.name]),
     ),
   );
-  recurring.forEach((rule, index) => {
+  recurringRules.forEach((rule) => {
     if (!rule.categoryId || rule.amountMinor >= 0) return;
-    for (const occurrence of projectRecurrences([recurringRules[index]!], commitmentRange)) {
+    for (const occurrence of projectReconciledRecurrence(rule, reconciliation, commitmentRange)) {
       commitments.push({
         categoryId: rule.categoryId,
         date: occurrence.expectedAt,

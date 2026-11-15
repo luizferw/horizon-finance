@@ -128,7 +128,7 @@ export const METHODOLOGY = {
     confidenceBySource: [
       "Persisted projected events: the confidence stored with them.",
       "Fixed bill: HIGH. Variable bill: MEDIUM when the amount comes from the last transaction that actually paid it, LOW while only the typed estimate exists (PRD §9.10).",
-      "Recurring rule: HIGH.",
+      "Recurring rule: HIGH; MEDIUM for an occurrence past its date, still inside the match window and not yet settled (projected on today, as owed).",
       "Card statement: HIGH, or CONFIRMED once the real statement total is recorded (one cash event per cycle carries one confidence; a card-charged bill's own confidence is folded into it).",
       "Budget estimate: LOW (a manual estimate).",
       "Purchase simulation settlements: CONFIRMED (they are the hypothesis being tested).",
@@ -153,11 +153,22 @@ export const METHODOLOGY = {
     sources: [
       "1. Persisted projected events (projected_events), with their own logicalKey and confidence.",
       "2. Active bills in the default currency paid from a non-card account: one event per occurrence of the recurrence starting at nextDueDate, logicalKey recurring:bill:<id>:<date>. A bill charged to a card account is not projected on its due date; it is folded into the statement of the cycle open on that date.",
-      "3. Active recurring transactions (not transfers) in the default currency, logicalKey recurring:rule:<id>:<date>.",
+      "3. Active recurring transactions (not transfers) in the default currency, logicalKey recurring:rule:<id>:<date>, after reconciliation with the ledger (see recurringReconciliation): a SETTLED or NEEDS_REVIEW occurrence is left out because the money is already in the opening balance; a LATE one is projected on today at MEDIUM; every later occurrence projects as usual.",
       "4. Card statements (see cardStatements), logicalKey statement:<cardId>:<YYYY-MM>, label 'Fatura <card>'.",
       "5. Budget estimates (scenario 'budget' only), sourceType budget_estimate, logicalKey budget:<budgetId>:<month>:cash:<date> or budget:<budgetId>:<month>:card:<cardId>:<statementMonth>, label 'Estimated spending · <budget>'.",
     ],
     labels: "Each event's human label is the bill / recurring rule name, 'Fatura <card>' for statements, 'Estimated spending · <budget>' for estimates, or the persisted event's eventType; otherwise its sourceType.",
+  },
+  recurringReconciliation: {
+    tools: ["get_recurring_transactions", "get_statement_check"],
+    rules: [
+      "A recurring rule is a projection; the bank row is the fact (PRD R2). Each occurrence is matched to at most one ledger row (imported, reviewed or posted; income or expense), and each row settles at most one occurrence (R3). The series is rebuilt from the rule's nextRunDate on its anchor day, never before the rule was created, over the last 45 days.",
+      "Match window: 5 days either side of the occurrence date (2 for weekly rules), so a payday moved by a weekend or holiday still matches. Amount tolerance for an automatic match: ±20% of the rule's amount, same sign.",
+      "Evidence, strongest first: a settlement recorded by an earlier run (stable — a second row arriving later does not undo it; it is reported as duplicateSuspectIds); a row that names the rule (an approved draft, method explicit_link), matched to the nearest occurrence in the window; an automatic match on the rule's account, only when the row is the single candidate for the occurrence and the occurrence the single one for the row. Otherwise NEEDS_REVIEW — the engine never picks.",
+      "Status: SETTLED, NEEDS_REVIEW, EXPECTED (date today or later, nothing yet), LATE (past its date, inside the window: still owed, projected on today at MEDIUM), MISSED (past the window with no row: reported, no longer projected).",
+      "Settlements are stored with unique (rule, occurrence date) and unique (transaction), so reconciliation is idempotent. It runs after each Open Finance sync, CSV import commit and recurring job run. A pending draft of the recurring job for an occurrence another row settled is rejected and pointed at that row (restorable from the inbox). Duplicate detection on import ignores pending recurring drafts, so the bank's row is never held back as a duplicate of the guess.",
+      "Statement check: per liquid account, ledger balance against the latest institution balance; differenceMinor = statement − ledger. Reported, never corrected.",
+    ],
   },
   cardStatements: {
     tools: ["get_card_statement", "get_credit_cards", "get_card_purchases", "get_open_installment_plans"],

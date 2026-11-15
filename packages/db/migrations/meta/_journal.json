@@ -120,6 +120,13 @@
       "when": 1792111436024,
       "tag": "0016_purchase_item_is_active",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794700491537,
+      "tag": "0017_recurring_occurrence_settlements",
+      "breakpoints": true
     }
   ]
 }

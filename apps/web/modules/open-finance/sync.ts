@@ -40,6 +40,7 @@ import { computeImportHash, findDuplicate } from "@kosh/domain";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { runRulesOnTransactions } from "@/modules/rules/engine";
 import { logAudit } from "@/modules/shared/audit";
+import { notPendingRecurringDraft, reconcileRecurringCore } from "@/modules/recurring/reconcile";
 import { env } from "@/lib/env";
 import { getPluggyClient, normalizeContext } from "./provider";
 import { resolveAccountLink } from "./link";
@@ -305,6 +306,14 @@ export async function syncConnection(
     // Last of all, because everything above changes what the ledger contains.
     const corrected = await reconcileDerivedOpeningBalances(userId);
     if (corrected.length > 0) stats.openingBalanceCorrections = corrected;
+
+    // After pairing: a credit that turned out to be a transfer from another own
+    // account must not settle a salary. Balances are untouched — what it retires
+    // is the job's pending draft, which never counted.
+    const recurring = await reconcileRecurringCore(userId);
+    counts.needsReview += recurring.needsReview;
+    if (recurring.settled > 0) stats.recurringOccurrencesSettled = recurring.settled;
+    if (recurring.supersededDrafts > 0) stats.recurringDraftsSuperseded = recurring.supersededDrafts;
   } catch (error) {
     status = "error";
     message = failureMessage(error);
@@ -890,6 +899,7 @@ async function loadExistingWindow(
         eq(transactions.accountId, accountId),
         isNull(transactions.deletedAt),
         between(transactions.date, from, to),
+        notPendingRecurringDraft(),
       ),
     );
 }

@@ -28,6 +28,7 @@ import {
   getFinancePosition,
   getPurchaseItem,
   getPurchasePlan,
+  getStatementCheck,
   getUpcomingCommitments as getProjectedCommitments,
 } from "@/modules/finance/queries";
 import {
@@ -482,6 +483,36 @@ const readTools: ReadTool[] = [
             isStale: account.isStale,
           })),
           staleAccountNames: position.staleAccountNames,
+        },
+      };
+    },
+  }),
+
+  read({
+    name: "get_statement_check",
+    title: "Ledger against the bank's balance",
+    description:
+      "Per liquid account, the ledger balance (accounts.currentBalanceMinor, the sum of ledger-status transactions plus the opening balance) against the institution's latest reported balance (the newest balance snapshot on or before today, e.g. from Open Finance). status: MATCHES (equal), DIVERGES, NO_STATEMENT (no observed balance — never assumed to match). differenceMinor = statement − ledger: negative means the ledger counts more than the bank, the shape of a credit counted twice. suspectedDuplicates lists recurring occurrences (a salary, a rent) that one row settled and further ledger rows on the same account, inside the same date window and amount tolerance, also claim — transactionIds[0] is the settling row. anchoredToStatement accounts (created by Open Finance) have their opening balance re-solved to the bank's number every sync, so they always MATCH and a double count shows only in suspectedDuplicates. needsReview lists occurrences several bank rows could each settle; none was chosen (PRD §14). Nothing here changes data. See get_methodology.recurringReconciliation.",
+    requiredScope: "finance:read",
+    input: z.object({}),
+    async execute(ctx) {
+      const check = await getStatementCheck(ctx.userId);
+      return {
+        forModel: {
+          asOf: check.asOf,
+          accounts: check.accounts.map((account) => ({
+            id: account.accountId,
+            name: account.name,
+            currency: account.currencyCode,
+            status: account.status,
+            ledgerMinor: account.ledgerMinor,
+            statementMinor: account.statementMinor,
+            differenceMinor: account.differenceMinor,
+            observedAt: account.observedAt,
+            suspectedDuplicates: account.suspectedDuplicates,
+            reasons: account.reasons,
+          })),
+          needsReview: check.needsReview,
         },
       };
     },

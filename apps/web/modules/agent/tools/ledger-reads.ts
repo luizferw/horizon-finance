@@ -32,6 +32,7 @@ import { getPatternsView } from "@/modules/patterns/queries";
 import { readConfidence } from "@/modules/confidence/queries";
 import { listBills } from "@/modules/bills/queries";
 import { listRecurring } from "@/modules/recurring/queries";
+import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import { listGoals } from "@/modules/goals/queries";
 import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { getImportFile, listImportFiles, listImportMappings } from "@/modules/imports/queries";
@@ -917,11 +918,15 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_recurring_transactions",
     title: "Recurring",
     description:
-      "The Recurring page: every recurring rule, active and paused, ordered by next run date. Each has name, type (income, expense or transfer), account, transfer destination account (transfers), category, description used for the drafted transaction, signed amount in integer minor units (negative = money out) with currency, interval, next run date, last run date and active flag. When a rule's date arrives a background job drafts a pending transaction into the inbox for review; it does not post on its own. Card installment plans shown on the same page are covered by the finance tools.",
+      "The Recurring page: every recurring rule, active and paused, ordered by next run date. Each has name, type (income, expense or transfer), account, transfer destination account (transfers), category, description used for the drafted transaction, signed amount in integer minor units (negative = money out) with currency, interval, next run date, last run date and active flag. When a rule's date arrives a background job drafts a pending transaction into the inbox for review; it does not post on its own — and drafts nothing for an occurrence a ledger row already settled. occurrences (active income/expense rules only) reconciles each recent occurrence with the ledger (PRD R2/R3/§14): occurrenceDate, status SETTLED (settledBy: transactionId, date, amountMinor, method persisted | explicit_link = the row was drafted from or linked to the rule | auto = the only row on the rule's account in the same direction within the date window and ±20% of the amount), NEEDS_REVIEW (candidateTransactionIds: several rows fit, none chosen), EXPECTED (not arrived, date today or later), LATE (past its date, inside the window; the forecast still carries it, on today, at MEDIUM) or MISSED (past the window; no longer projected). duplicateSuspectIds are further ledger rows that look like the same settled occurrence. A SETTLED or NEEDS_REVIEW occurrence is not projected again: the money is already in the balance. Card installment plans shown on the same page are covered by the finance tools.",
     requiredScope: "finance:read",
     input: z.object({ includeInactive: z.boolean().default(true) }),
     async execute(ctx, args) {
-      const [items, accounts] = await Promise.all([listRecurring(ctx.userId), listAccounts(ctx.userId)]);
+      const [items, accounts, { reconciliation }] = await Promise.all([
+        listRecurring(ctx.userId),
+        listAccounts(ctx.userId),
+        loadRecurringReconciliation(ctx.userId),
+      ]);
       const accountName = new Map(accounts.map((a) => [a.id, a.name]));
       const rows = items
         .filter((r) => args.includeInactive || r.isActive)
@@ -941,6 +946,16 @@ export const ledgerReadsTools: ReadTool[] = [
           nextRunDate: r.nextRunDate,
           lastRunDate: r.lastRunDate,
           isActive: r.isActive,
+          occurrences: reconciliation.occurrences
+            .filter((occurrence) => occurrence.ruleId === r.id)
+            .map((occurrence) => ({
+              occurrenceDate: occurrence.occurrenceDate,
+              status: occurrence.status,
+              settledBy: occurrence.settledBy ?? null,
+              candidateTransactionIds: occurrence.candidateTransactionIds,
+              duplicateSuspectIds: occurrence.duplicateSuspectIds,
+              reasons: occurrence.reasons,
+            })),
         }));
       return {
         forModel: { recurring: rows },

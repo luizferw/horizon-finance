@@ -112,6 +112,7 @@ describe("registry", () => {
   it("exposes the P0 finance-domain read tools, all gated behind finance:read", () => {
     const financeToolNames = [
       "get_position",
+      "get_statement_check",
       "get_projection",
       "get_projected_commitments",
       "get_credit_cards",

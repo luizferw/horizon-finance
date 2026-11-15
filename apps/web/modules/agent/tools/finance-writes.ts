@@ -781,7 +781,7 @@ const billTools: WriteTool[] = [
 /* ── recurring ──────────────────────────────────────────────────────────── */
 
 const RECURRING_NOTE =
-  "Effects: on each nextRunDate a background job drafts a pending transaction into the review inbox (nothing posts without review) and moves nextRunDate one interval ahead. While active and in your default currency, income and expense items are also projected in the forecast from nextRunDate every interval (HIGH confidence); transfers between your own accounts net to zero and are never projected. A categorised expense also counts as committed spending of budgets covering that category.";
+  "Effects: on each nextRunDate a background job drafts a pending transaction into the review inbox (nothing posts without review) and moves nextRunDate one interval ahead. While active and in your default currency, income and expense items are also projected in the forecast every interval (HIGH confidence), except occurrences a ledger row already settled — an early salary is not counted twice — while one past its date but within the match window stays projected on today at MEDIUM (see get_recurring_transactions.occurrences); transfers between your own accounts net to zero and are never projected. A categorised expense also counts as committed spending of budgets covering that category.";
 
 const recurringTools: WriteTool[] = [
   write({
