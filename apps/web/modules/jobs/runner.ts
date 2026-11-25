@@ -19,7 +19,7 @@ interface JobDefinition {
 const JOBS: JobDefinition[] = [
   {
     name: "recurring-transactions",
-    description: "Generates pending transaction drafts from recurring templates",
+    description: "Rolls recurring templates to their next date and reconciles them with Open Finance rows",
     schedule: "0 6 * * *",
     run: generateDueRecurringTransactions,
   },

@@ -22,6 +22,7 @@ import {
 } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
+import { rejectNonOpenFinanceTransaction } from "@/modules/shared/open-finance-only";
 import { logAudit } from "@/modules/shared/audit";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { runRulesOnTransactions } from "@/modules/rules/engine";
@@ -42,6 +43,9 @@ function revalidateImports() {
 
 /** Step 1: upload — parse the CSV, store raw rows, suggest a mapping. */
 export async function uploadImportCore(userId: string, input: UploadImportInput) {
+  // PRD R10: only the Open Finance sync writes ledger rows; a file import is
+  // refused at the first step so nothing is staged for a commit that can't run.
+  rejectNonOpenFinanceTransaction("Importing a file");
   const data = uploadImportSchema.parse(input);
 
   const account = await db.query.accounts.findFirst({
@@ -98,6 +102,7 @@ export async function uploadImportCore(userId: string, input: UploadImportInput)
 
 /** Step 2: mapping — parse every row, detect duplicates, ready the preview. */
 export async function applyImportMappingCore(userId: string, input: ApplyMappingInput) {
+  rejectNonOpenFinanceTransaction("Importing a file");
   const data = applyMappingSchema.parse(input);
 
   const file = await db.query.importFiles.findFirst({
@@ -239,6 +244,7 @@ export async function applyImportMappingCore(userId: string, input: ApplyMapping
 
 /** Step 3: commit — create `imported` transactions and run rules. */
 export async function commitImportCore(userId: string, input: CommitImportInput) {
+  rejectNonOpenFinanceTransaction("Importing a file");
   const data = commitImportSchema.parse(input);
 
   const file = await db.query.importFiles.findFirst({

@@ -95,7 +95,10 @@ export function useQuickAdd(
   );
   const resolvedCategory = resolveCategory(draft?.categoryHint ?? null);
 
-  const canSave = !!draft && !!account;
+  // PRD R10: transactions only come from the Open Finance sync, so quick add
+  // never offers to save. Every surface (Cmd-K, the Home ask bar, the mobile
+  // sheet) gates its "add" preview on this flag, so they all go quiet together.
+  const canSave = false;
 
   const save = React.useCallback(
     async (override?: {

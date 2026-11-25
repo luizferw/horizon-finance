@@ -347,7 +347,7 @@ const readTools: ReadTool[] = [
           : { label: "Add an account", detail: "Balances and net worth need an account.", href: "/accounts" },
         txs.total > 0
           ? null
-          : { label: "Import transactions", detail: "Spending and cashflow need ledger activity.", href: "/transactions/import" },
+          : { label: "Connect Open Finance", detail: "Spending and cashflow need ledger activity, which only Open Finance syncs in.", href: "/settings/open-finance" },
         budgets.length > 0
           ? null
           : { label: "Create a budget", detail: "Budget progress needs at least one budget.", href: "/plan/budgets" },

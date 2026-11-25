@@ -11,6 +11,7 @@ import {
 import { computeImportHash, majorToMinor } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
+import { rejectNonOpenFinanceTransaction } from "@/modules/shared/open-finance-only";
 import { logAudit } from "@/modules/shared/audit";
 import {
   assertCategoriesOwned,
@@ -70,6 +71,8 @@ export async function createTransactionCore(
   userId: string,
   input: CreateTransactionInput,
 ) {
+  // PRD R10: only the Open Finance sync writes ledger rows.
+  rejectNonOpenFinanceTransaction("Creating a transaction by hand");
   const data = createTransactionSchema.parse(input);
 
   const account = await db.query.accounts.findFirst({

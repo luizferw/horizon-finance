@@ -7,7 +7,6 @@ import {
   HealthIcon,
   PlusSignIcon,
   Search01Icon,
-  Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import {
   CommandDialog,
@@ -36,8 +35,6 @@ interface TxResult {
 }
 
 const CREATE_ACTIONS = [
-  { label: "New transaction", href: "/transactions?new=1", icon: PlusSignIcon },
-  { label: "Import CSV", href: "/transactions/import", icon: Upload01Icon },
   { label: "New account", href: "/accounts?new=1", icon: PlusSignIcon },
   { label: "New rule", href: "/automations?new=1", icon: PlusSignIcon },
   { label: "New budget", href: "/plan/budgets?new=1", icon: PlusSignIcon },

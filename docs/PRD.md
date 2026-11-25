@@ -591,6 +591,23 @@ menor saldo projetado = R$3.420
 
 ---
 
+## R10 — Open Finance é a única fonte de transações
+
+Só a sincronização Open Finance cria linhas em `transactions`. Tudo o que o usuário digita, importa ou espera — contas a pagar, recorrências, compras planejadas — é projeção e vive na sua própria entidade, com peso de projeção, nunca no razão.
+
+```text
+Transaction  ← só Open Finance
+Bill, RecurringRule, PurchasePlan  → projeções, reconciliadas quando o fato chega
+```
+
+Consequências:
+
+* não há lançamento manual, quick add, importação de arquivo nem registro manual de compra no cartão;
+* recorrências não geram rascunhos: projetam até a transação do banco chegar;
+* marcar uma conta como paga exige apontar a(s) transação(ões) que a pagaram; sem elas, a conta segue em aberto.
+
+---
+
 # 8. Conceitos financeiros distintos
 
 O produto deve manter separação explícita entre:

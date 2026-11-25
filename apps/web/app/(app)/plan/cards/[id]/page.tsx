@@ -4,11 +4,8 @@ import { requireUser } from "@/lib/session";
 import { formatDate, formatMoney, formatMonth } from "@/lib/format";
 import { getCardStatement, listCardPurchases } from "@/modules/finance/queries";
 import { listAccounts } from "@/modules/accounts/queries";
-import { listCategories } from "@/modules/taxonomy/queries";
-import { todayIso } from "@kosh/domain";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { NewPurchaseDialog } from "./new-purchase-dialog";
 import { EditCardDialog } from "./edit-card-dialog";
 import { ArchiveCardButton } from "./archive-card-button";
 import { ReconcileCycleDialog } from "./reconcile-cycle-dialog";
@@ -31,9 +28,8 @@ export default async function CardDetailPage({
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const [statement, categories, accounts, purchases] = await Promise.all([
+  const [statement, accounts, purchases] = await Promise.all([
     getCardStatement(user.id, id),
-    listCategories(user.id),
     listAccounts(user.id),
     listCardPurchases(user.id, id),
   ]);
@@ -69,11 +65,6 @@ export default async function CardDetailPage({
             paymentAccounts={paymentAccounts}
           />
           <ArchiveCardButton cardId={card.id} cardName={card.name} />
-          <NewPurchaseDialog
-            creditCardId={card.id}
-            categories={categories.map((category) => ({ id: category.id, name: category.name }))}
-            todayIso={todayIso()}
-          />
         </div>
       </div>
 

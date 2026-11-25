@@ -23,7 +23,8 @@ import {
   listCardPurchases,
   listOpenInstallmentPlans,
 } from "./queries";
-import { registerCardPurchaseCore, updateCreditCardCore } from "./mutations";
+import { insertManualCardPurchase } from "@/test-support/manual-card-purchase";
+import { updateCreditCardCore } from "./mutations";
 
 /**
  * What a card statement in the forecast is made of, and that nothing in it is
@@ -152,7 +153,7 @@ beforeAll(async () => {
   // A purchase registered by hand: one full-value transaction, its parcels on
   // recorded cycles.
   manual = await makeCard("Manual", 0);
-  await registerCardPurchaseCore(userId, {
+  await insertManualCardPurchase(userId, {
     creditCardId: manual.cardId,
     purchaseDate: today,
     totalAmount: 100,

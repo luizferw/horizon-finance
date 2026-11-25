@@ -16,7 +16,7 @@ import {
   bulkCategorizeCore,
   createTransactionCore,
 } from "@/modules/transactions/mutations";
-import { getNetWorthSummary } from "@/modules/accounts/queries";
+import { getNetWorthSummary, recomputeAccountBalances } from "@/modules/accounts/queries";
 import { getMonthSummaryFor } from "@/modules/reports/queries";
 
 const stamp = randomUUID();
@@ -63,23 +63,36 @@ beforeAll(async () => {
     .values({ userId: userB, title: `Ownership probe ${stamp}` })
     .returning({ id: aiConversations.id });
   conversationB = conversation!.id;
-  const tx = await createTransactionCore(userA, {
-    accountId: accountA,
-    type: "expense",
-    date: "2026-07-01",
-    amount: 10,
-    description: "ownership probe",
-  });
-  txA = tx.id;
-  txEuro = (
-    await createTransactionCore(userA, {
-      accountId: accountEuro,
-      type: "income",
-      date: "2026-07-01",
-      amount: 2500,
-      description: "foreign-currency probe",
-    })
-  ).id;
+  // Ledger rows arrive only from the Open Finance sync (PRD R10), so the
+  // fixtures are written directly, as the sync would.
+  const [probe, euroProbe] = await db
+    .insert(transactions)
+    .values([
+      {
+        userId: userA,
+        accountId: accountA,
+        type: "expense",
+        status: "posted",
+        date: "2026-07-01",
+        amountMinor: -1000,
+        currencyCode: "INR",
+        description: "ownership probe",
+      },
+      {
+        userId: userA,
+        accountId: accountEuro,
+        type: "income",
+        status: "posted",
+        date: "2026-07-01",
+        amountMinor: 250_000,
+        currencyCode: "EUR",
+        description: "foreign-currency probe",
+      },
+    ])
+    .returning({ id: transactions.id });
+  txA = probe!.id;
+  txEuro = euroProbe!.id;
+  await recomputeAccountBalances([accountA, accountEuro]);
 });
 
 afterAll(async () => {
@@ -91,29 +104,18 @@ afterAll(async () => {
 });
 
 describe("ownership guards", () => {
-  it("rejects a transaction against another user's account", async () => {
-    await expect(
-      createTransactionCore(userA, {
-        accountId: accountB,
-        type: "expense",
-        date: "2026-07-01",
-        amount: 10,
-        description: "cross account",
-      }),
-    ).rejects.toMatchObject({ status: 404 });
-  });
-
-  it("rejects a transaction with another user's category", async () => {
-    await expect(
-      createTransactionCore(userA, {
-        accountId: accountA,
-        type: "expense",
-        date: "2026-07-01",
-        amount: 10,
-        description: "cross category",
-        categoryId: categoryB,
-      }),
-    ).rejects.toMatchObject({ status: 404 });
+  it("refuses a hand-made transaction outright, own account or not (PRD R10)", async () => {
+    for (const accountId of [accountA, accountB]) {
+      await expect(
+        createTransactionCore(userA, {
+          accountId,
+          type: "expense",
+          date: "2026-07-01",
+          amount: 10,
+          description: "manual entry",
+        }),
+      ).rejects.toMatchObject({ status: 409, code: "open_finance_only" });
+    }
   });
 
   it("rejects bulk categorize with another user's category", async () => {

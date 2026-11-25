@@ -264,14 +264,9 @@ export function InboxClient({
             <EmptyDescription>
               {tab === "rejected"
                 ? "Rejected transactions land here for 30 days."
-                : "Imported and recurring transactions wait here for review. Import a CSV to fill it up."}
+                : "Transactions synced from Open Finance wait here for review."}
             </EmptyDescription>
           </EmptyHeader>
-          {tab !== "rejected" && (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/transactions/import">Import CSV</Link>
-            </Button>
-          )}
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">

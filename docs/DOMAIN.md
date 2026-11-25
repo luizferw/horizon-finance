@@ -159,17 +159,19 @@ Nos dois últimos casos `recommendedOptionId` é ausente. O adapter deve mostrar
 
 ## Contas a pagar: pagamento registrado
 
-`lastPaidDate` só é escrito por "Marcar como paga" (`markBillPaidCore`, usado pela tela, pela API e pela tool `mark_bill_paid`) e guarda quando a última ocorrência foi paga, pelo melhor dado disponível:
+Uma conta é projeção; o pagamento é fato, e fato só vem do Open Finance (R10). "Marcar como paga" (`markBillPaidCore`, usado pela tela, pela API e pela tool `mark_bill_paid`) exige apontar **uma ou mais** transações que já estão no razão — uma conta pode ser paga em partes — e nunca cria transação. Se o pagamento ainda não sincronizou, a conta fica em aberto até ele chegar.
 
-| Forma | `lastPaidDate` | `lastPaidTransactionId` |
-| --- | --- | --- |
-| Vincular uma transação | a data da própria transação | a transação |
-| Informar valor (e data) | a data informada (padrão hoje); uma despesa é criada e vinculada | a despesa criada |
-| Clique único (conta fixa) | hoje — o dia em que foi marcada, sem prova de pagamento | `null` |
+Cada transação apontada precisa ser do usuário, estar no razão (`imported`, `reviewed`, `posted`; pendentes e rejeitadas não são dinheiro que saiu), ser saída de dinheiro, estar na moeda da conta e não ser pagamento de nenhuma outra. Reenviar as mesmas transações para a mesma conta não faz nada, então um clique duplo não avança o vencimento duas vezes.
 
-Nenhum job nem a sincronização Open Finance mexem nesse campo. Por isso uma conta fixa marcada com um clique mostra a data em que alguém clicou, não a do pagamento; `get_bills` expõe isso como `paidEvidence` (`transaction` ou `marked_only`).
+O vínculo fica em `bill_payments`: uma linha por transação, com o vencimento (`dueDate`) que ela quitou. O índice único em `transaction_id` garante que uma transação paga no máximo uma ocorrência. Ao marcar:
 
-Só transações que contam no razão (`imported`, `reviewed`, `posted`) podem ser o pagamento de uma conta: pendentes e rejeitadas não são dinheiro que saiu da conta, então não aparecem como candidatas e são recusadas ao vincular.
+- `lastPaidDate` passa a ser a data da transação mais recente do pagamento, e `lastPaidTransactionId` essa transação;
+- `nextDueDate` avança um período;
+- `transactions.bill_id` aponta para a conta, o que tira as transações da lista de candidatas.
+
+Uma conta variável é projetada pela **soma** das transações do seu último pagamento (o maior `dueDate` em `bill_payments`). Contas pagas antes dessa tabela caem no comportamento anterior: a transação mais recente com `bill_id` da conta.
+
+Antes do R10 havia duas outras formas — informar um valor, que criava uma despesa, e o clique único de conta fixa, que só movia datas. Contas marcadas assim aparecem em `get_bills` com `paidEvidence: marked_only`.
 
 ## Regras de automação
 

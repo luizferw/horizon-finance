@@ -1,41 +1,37 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/session";
-import { listAccounts } from "@/modules/accounts/queries";
-import { listImportFiles, listImportMappings } from "@/modules/imports/queries";
+import { listImportFiles } from "@/modules/imports/queries";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ImportWizard } from "./import-wizard";
 
 export const metadata: Metadata = { title: "Import CSV" };
 
 export default async function ImportPage() {
   const user = await requireUser();
-  const [accounts, mappings, files] = await Promise.all([
-    listAccounts(user.id),
-    listImportMappings(user.id),
-    listImportFiles(user.id),
-  ]);
+  // PRD R10: transactions only come from the Open Finance sync, so the import
+  // wizard is gone; past imports stay listed as history.
+  const files = await listImportFiles(user.id);
 
   return (
     <>
       <PageHeader
         title="Import"
-        description="Bank statement CSV → mapped, deduplicated, reviewed"
+        description="Transactions come only from Open Finance"
       />
       <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
-        <ImportWizard
-          accounts={accounts
-            .filter((a) => !a.isArchived)
-            .map((a) => ({ id: a.id, name: a.name, currencyCode: a.currencyCode }))}
-          templates={mappings.map((m) => ({
-            id: m.id,
-            name: m.name,
-            mapping: m.mapping,
-            dateFormat: m.dateFormat,
-          }))}
-        />
+        <Card>
+          <CardContent className="text-sm text-muted-foreground">
+            File imports are disabled: the ledger is fed only by{" "}
+            <Link href="/settings/open-finance" className="underline underline-offset-4">
+              Open Finance
+            </Link>
+            . What you expect to pay or receive belongs in bills, recurring rules or purchase
+            plans, which are projections until the bank row arrives.
+          </CardContent>
+        </Card>
 
         {files.length > 0 && (
           <Card>

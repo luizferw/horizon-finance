@@ -9,7 +9,6 @@ import {
   Delete02Icon,
   Download04Icon,
   FilterIcon,
-  PlusSignIcon,
   Search01Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
@@ -29,7 +28,6 @@ import {
   CategoryPicker,
   type CategoryOption,
 } from "@/components/transactions/category-picker";
-import { NewTransactionDialog } from "./new-transaction-dialog";
 import { PageHeaderStrip, StripStat } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -119,15 +117,11 @@ function useDebounced<T>(value: T, delay = 300): T {
 export function TransactionsClient({
   accounts,
   categories,
-  tags,
-  initialNewOpen,
   initialStatus,
   initialFocusId,
 }: {
   accounts: AccountOption[];
   categories: CategoryOption[];
-  tags: Array<{ id: string; name: string }>;
-  initialNewOpen: boolean;
   initialStatus?: string;
   initialFocusId?: string;
 }) {
@@ -141,7 +135,6 @@ export function TransactionsClient({
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   // Deep link from the command menu (?focus=<id>) opens that transaction.
   const [activeId, setActiveId] = React.useState<string | null>(initialFocusId ?? null);
-  const [newOpen, setNewOpen] = React.useState(initialNewOpen);
   const [showFilters, setShowFilters] = React.useState(false);
   const debouncedQ = useDebounced(filters.q);
 
@@ -287,15 +280,6 @@ export function TransactionsClient({
             <span className="sm:hidden">{selected.size}</span>
           </Button>
         )}
-        <Button
-          size="sm"
-          className="h-8 shrink-0"
-          onClick={() => setNewOpen(true)}
-        >
-          <HugeiconsIcon icon={PlusSignIcon} />
-          <span className="hidden sm:inline">New transaction</span>
-          <span className="sm:hidden">New</span>
-        </Button>
       </PageHeaderStrip>
 
       <div className="space-y-4 p-4 md:p-6">
@@ -394,11 +378,7 @@ export function TransactionsClient({
             >
               Clear filters
             </Button>
-          ) : (
-            <Button size="sm" onClick={() => setNewOpen(true)}>
-              <HugeiconsIcon icon={PlusSignIcon} /> New transaction
-            </Button>
-          )}
+          ) : null}
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
@@ -566,18 +546,6 @@ export function TransactionsClient({
         categories={categories}
         isMobile={isMobile}
         onChanged={() => {
-          refetch();
-          router.refresh();
-        }}
-      />
-
-      <NewTransactionDialog
-        open={newOpen}
-        onOpenChange={setNewOpen}
-        accounts={accounts}
-        categories={categories}
-        tags={tags}
-        onCreated={() => {
           refetch();
           router.refresh();
         }}

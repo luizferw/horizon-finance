@@ -17,7 +17,6 @@ import {
   RepeatIcon,
   Settings01Icon,
   Target01Icon,
-  Upload01Icon,
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -38,12 +37,11 @@ const PRIMARY: { title: string; href: string; icon: IconType }[] = [
   { title: "Future", href: "/plan", icon: PieChart01Icon },
 ];
 
-// Reuses the per-page `?new=1` dialog-open convention (and Import CSV route).
+// Reuses the per-page `?new=1` dialog-open convention.
 const QUICK_ADD: { label: string; href: string; icon: IconType }[] = [
   { label: "New account", href: "/accounts?new=1", icon: Wallet01Icon },
   { label: "New budget", href: "/plan/budgets?new=1", icon: PieChart01Icon },
   { label: "New rule", href: "/automations?new=1", icon: MagicWand01Icon },
-  { label: "Import CSV", href: "/transactions/import", icon: Upload01Icon },
 ];
 
 const MORE: { title: string; href: string; icon: IconType }[] = [

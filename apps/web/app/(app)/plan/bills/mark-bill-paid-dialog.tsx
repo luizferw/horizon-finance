@@ -2,14 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
-import { minorToMajor, todayIso } from "@kosh/domain";
 import { listBillPaymentCandidates, markBillPaid } from "@/modules/bills/mutations";
-import { markBillPaidFormSchema } from "@/modules/bills/validators";
 import { formatAbsAmount, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,8 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 
 export interface PayableBill {
@@ -41,10 +36,10 @@ type Candidate = {
 };
 
 /**
- * Variable bills (PRD §9.10) project from whatever transaction really paid
- * them last, not the typed estimate — so marking one paid must record that
- * real payment: either link an existing unlinked expense, or type what was
- * actually paid so a transaction gets created for it.
+ * A bill is only marked paid against the ledger rows that paid it (PRD R10):
+ * transactions come from Open Finance alone, so this dialog links existing rows
+ * — one or more, a bill may be paid in parts — and never records a payment of
+ * its own. With nothing to pick, the bill stays open until the bank row arrives.
  */
 export function MarkBillPaidDialog({
   bill,
@@ -57,54 +52,40 @@ export function MarkBillPaidDialog({
 }) {
   const router = useRouter();
   const [candidates, setCandidates] = React.useState<Candidate[]>([]);
-  const [loadingCandidates, setLoadingCandidates] = React.useState(false);
-
-  const form = useForm({
-    resolver: zodResolver(markBillPaidFormSchema),
-    defaultValues: {
-      transactionId: undefined as string | undefined,
-      amount: bill.accountId
-        ? minorToMajor(bill.expectedAmountMinor, bill.currencyCode)
-        : undefined,
-      paymentDate: todayIso(),
-    },
-  });
-  const errors = form.formState.errors;
-  const transactionId = form.watch("transactionId");
+  // The list mounts this dialog per bill, so state starts fresh each time.
+  const [loadingCandidates, setLoadingCandidates] = React.useState(true);
+  const [selected, setSelected] = React.useState<string[]>([]);
+  const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
-    form.reset({
-      transactionId: undefined,
-      amount: bill.accountId
-        ? minorToMajor(bill.expectedAmountMinor, bill.currencyCode)
-        : undefined,
-      paymentDate: todayIso(),
-    });
-    setLoadingCandidates(true);
     listBillPaymentCandidates(bill.id)
       .then(setCandidates)
       .catch(() => toast.error("Could not load candidate transactions"))
       .finally(() => setLoadingCandidates(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, bill.id]);
 
-  function selectCandidate(id: string) {
-    const next = transactionId === id ? undefined : id;
-    form.setValue("transactionId", next, { shouldValidate: true });
-    if (next) form.setValue("amount", undefined, { shouldValidate: true });
+  function toggle(id: string) {
+    setSelected((current) =>
+      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+    );
   }
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (selected.length === 0) return;
+    setSubmitting(true);
     try {
-      await markBillPaid({ billId: bill.id, ...values });
+      await markBillPaid({ billId: bill.id, transactionIds: selected });
       toast.success(`${bill.name} marked paid`);
       onOpenChange(false);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not mark bill paid");
+    } finally {
+      setSubmitting(false);
     }
-  });
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -112,105 +93,71 @@ export function MarkBillPaidDialog({
         <DialogHeader>
           <DialogTitle>Mark &quot;{bill.name}&quot; paid</DialogTitle>
           <DialogDescription>
-            This bill&apos;s amount varies, so the next forecast follows what was
-            really paid — pick the transaction that paid it, or enter the amount.
+            Pick the transaction(s) that paid it — expected{" "}
+            {formatAbsAmount(bill.expectedAmountMinor, bill.currencyCode)}. Transactions
+            come only from Open Finance; if the payment hasn&apos;t synced yet, leave the
+            bill open until it does.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} noValidate>
-          <FieldGroup>
-            {loadingCandidates && (
-              <p className="text-xs text-muted-foreground">Loading transactions…</p>
-            )}
-            {!loadingCandidates && candidates.length > 0 && (
-              <Field>
-                <FieldLabel>Pick a transaction</FieldLabel>
-                <ul className="max-h-48 divide-y divide-dashed overflow-y-auto rounded-lg border">
-                  {candidates.map((candidate) => {
-                    const selected = transactionId === candidate.id;
-                    return (
-                      <li key={candidate.id}>
-                        <button
-                          type="button"
-                          onClick={() => selectCandidate(candidate.id)}
-                          className={cn(
-                            "flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted",
-                            selected && "bg-muted",
-                          )}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate">
-                              {candidate.merchant || candidate.description}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {formatDate(candidate.date)}
-                            </span>
-                          </span>
-                          <span className="font-amount shrink-0 text-sm">
-                            {formatAbsAmount(candidate.amountMinor, bill.currencyCode)}
-                          </span>
-                          {selected && (
-                            <HugeiconsIcon
-                              icon={Tick02Icon}
-                              className="size-4 shrink-0 text-primary"
-                            />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Field>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              {!bill.accountId
-                ? "This bill has no account, so an amount can't be recorded as a transaction — pick a transaction above instead."
-                : candidates.length > 0
-                  ? "Or enter what was actually paid:"
-                  : "Enter what was actually paid:"}
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+          {loadingCandidates && (
+            <p className="text-xs text-muted-foreground">Loading transactions…</p>
+          )}
+          {!loadingCandidates && candidates.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No unlinked outgoing transaction{bill.accountId ? " on this bill's account" : ""}{" "}
+              yet. The bill stays open until its payment arrives from Open Finance.
             </p>
+          )}
+          {!loadingCandidates && candidates.length > 0 && (
+            <Field>
+              <FieldLabel>
+                Transactions{selected.length > 0 ? ` · ${selected.length} selected` : ""}
+              </FieldLabel>
+              <ul className="max-h-72 divide-y divide-dashed overflow-y-auto rounded-lg border">
+                {candidates.map((candidate) => {
+                  const isSelected = selected.includes(candidate.id);
+                  return (
+                    <li key={candidate.id}>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => toggle(candidate.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted",
+                          isSelected && "bg-muted",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">
+                            {candidate.merchant || candidate.description}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {formatDate(candidate.date)}
+                          </span>
+                        </span>
+                        <span className="font-amount shrink-0 text-sm">
+                          {formatAbsAmount(candidate.amountMinor, bill.currencyCode)}
+                        </span>
+                        <HugeiconsIcon
+                          icon={Tick02Icon}
+                          className={cn(
+                            "size-4 shrink-0 text-primary",
+                            !isSelected && "invisible",
+                          )}
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Field>
+          )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field data-invalid={!!errors.amount}>
-                <FieldLabel htmlFor="mark-paid-amount">Amount paid</FieldLabel>
-                <Input
-                  id="mark-paid-amount"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  disabled={!!transactionId || !bill.accountId}
-                  {...form.register("amount", {
-                    setValueAs: (v) => (v === "" ? undefined : Number(v)),
-                    onChange: () => {
-                      if (transactionId) form.setValue("transactionId", undefined);
-                    },
-                  })}
-                />
-                {errors.amount && <FieldError>{errors.amount.message}</FieldError>}
-              </Field>
-              <Field data-invalid={!!errors.paymentDate}>
-                <FieldLabel htmlFor="mark-paid-date">Payment date</FieldLabel>
-                <Input
-                  id="mark-paid-date"
-                  type="date"
-                  disabled={!!transactionId || !bill.accountId}
-                  {...form.register("paymentDate", {
-                    setValueAs: (v) => (v === "" ? undefined : v),
-                  })}
-                />
-                {errors.paymentDate && (
-                  <FieldError>{errors.paymentDate.message}</FieldError>
-                )}
-              </Field>
-            </div>
-
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting && <Spinner />}
-              Mark paid
-            </Button>
-          </FieldGroup>
+          <Button type="submit" disabled={submitting || selected.length === 0}>
+            {submitting && <Spinner />}
+            Mark paid
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

@@ -1,14 +1,9 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { bills, db, transactions, transactionSplits } from "@kosh/db";
-import {
-  advanceOnePeriod,
-  computeImportHash,
-  majorToMinor,
-  todayIso,
-} from "@kosh/domain";
+import { billPayments, bills, db, transactions } from "@kosh/db";
+import { advanceOnePeriod, majorToMinor } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";
@@ -16,8 +11,7 @@ import {
   assertAccountsOwned,
   assertCategoriesOwned,
 } from "@/modules/shared/ownership";
-import { recomputeAccountBalances } from "@/modules/accounts/queries";
-import { listUnlinkedExpenseCandidates } from "@/modules/transactions/queries";
+import { LEDGER_STATUSES, listUnlinkedExpenseCandidates } from "@/modules/transactions/queries";
 import {
   createBillSchema,
   markBillPaidSchema,
@@ -119,15 +113,16 @@ export async function updateBill(billId: string, input: UpdateBillInput) {
 }
 
 /**
- * Mark the current cycle paid and advance the due date one period. Three
- * shapes of input, mutually exclusive (enforced by the schema):
- *  - `transactionId` — link an existing transaction; its amount is already a
- *    fact on that row.
- *  - `amount` (+ optional `paymentDate`) — for a variable bill where no
- *    matching transaction exists yet: create the expense that records what
- *    was actually paid, so the next forecast (PRD §9.10) reads real history
- *    instead of the typed estimate.
- *  - neither — today's plain one-click case, unchanged (fixed bills).
+ * Mark the current due date paid by pointing at the ledger rows that paid it,
+ * then advance the due date one period. One or more rows: a bill can be settled
+ * in parts. Nothing is ever inserted into `transactions` — only the Open Finance
+ * sync creates them (PRD R10) — so a bill whose payment hasn't arrived from the
+ * bank yet simply stays open.
+ *
+ * Each row must be the user's, in the ledger (imported, reviewed or posted),
+ * money out, in the bill's currency, and not already a payment of any bill.
+ * Re-sending rows that already paid this bill is a no-op, so a double submit
+ * can't advance the due date twice.
  */
 export async function markBillPaidCore(userId: string, input: MarkBillPaidInput) {
   const data = markBillPaidSchema.parse(input);
@@ -136,97 +131,80 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
   });
   if (!bill) throw new ApiError(404, "not_found", "Bill not found.");
 
-  // Idempotency: re-marking paid with the same linked transaction is a no-op,
-  // so a duplicate submit can't advance the due date twice.
-  if (data.transactionId && bill.lastPaidTransactionId === data.transactionId) {
-    return;
+  const rows = await db.query.transactions.findMany({
+    where: and(
+      inArray(transactions.id, data.transactionIds),
+      eq(transactions.userId, userId),
+      isNull(transactions.deletedAt),
+    ),
+    columns: { id: true, date: true, status: true, amountMinor: true, currencyCode: true, billId: true },
+  });
+  // 404 for another tenant's id too — 403 would confirm it exists.
+  if (rows.length !== data.transactionIds.length) {
+    throw new ApiError(404, "not_found", "Transaction not found.");
   }
 
-  let linkedDate: string | null = null;
-  if (data.transactionId) {
-    const tx = await db.query.transactions.findFirst({
-      where: and(
-        eq(transactions.id, data.transactionId),
-        eq(transactions.userId, userId),
-        isNull(transactions.deletedAt),
-      ),
-    });
-    if (!tx) throw new ApiError(404, "not_found", "Transaction not found.");
+  const existing = await db.query.billPayments.findMany({
+    where: inArray(billPayments.transactionId, data.transactionIds),
+    columns: { billId: true, transactionId: true },
+  });
+  if (existing.length === rows.length && existing.every((p) => p.billId === bill.id)) {
+    return;
+  }
+  if (existing.length > 0) {
+    throw new ApiError(
+      409,
+      "already_paid",
+      "One of those transactions is already recorded as a bill payment.",
+    );
+  }
+
+  for (const tx of rows) {
     // Same rule as the candidate list: only money that is in the ledger can
     // be the payment that settled a bill.
-    if (!["imported", "reviewed", "posted"].includes(tx.status)) {
+    if (!(LEDGER_STATUSES as readonly string[]).includes(tx.status)) {
       throw new ApiError(
         422,
         "not_in_ledger",
         `That transaction is ${tx.status}, so it doesn't count in your balances yet; approve it first.`,
       );
     }
-    linkedDate = tx.date;
+    if (tx.amountMinor >= 0) {
+      throw new ApiError(422, "not_a_payment", "A bill is paid by money going out; that transaction is incoming.");
+    }
+    if (tx.currencyCode !== bill.currencyCode) {
+      throw new ApiError(
+        422,
+        "currency_mismatch",
+        `That transaction is in ${tx.currencyCode}, but the bill is in ${bill.currencyCode}.`,
+      );
+    }
+    if (tx.billId && tx.billId !== bill.id) {
+      throw new ApiError(409, "linked_to_other_bill", "That transaction is already linked to another bill.");
+    }
   }
 
-  if (data.amount !== undefined && !bill.accountId) {
-    throw new ApiError(
-      422,
-      "missing_account",
-      "This bill has no account, so a payment transaction can't be recorded for it.",
-    );
-  }
-
-  let createdTransactionId: string | null = null;
+  // The latest row stands for the payment: its date is when the bill was paid.
+  const latest = [...rows].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0]!;
 
   await db.transaction(async (trx) => {
-    if (data.transactionId) {
-      await trx
-        .update(transactions)
-        .set({ billId: bill.id })
-        .where(eq(transactions.id, data.transactionId));
-    } else if (data.amount !== undefined) {
-      const accountId = bill.accountId!;
-      const date = data.paymentDate ?? todayIso();
-      const amountMinor = -majorToMinor(data.amount, bill.currencyCode);
-
-      const [created] = await trx
-        .insert(transactions)
-        .values({
-          userId,
-          accountId,
-          type: "expense",
-          date,
-          amountMinor,
-          currencyCode: bill.currencyCode,
-          description: bill.name,
-          categoryId: bill.categoryId,
-          billId: bill.id,
-          importHash: computeImportHash({
-            accountId,
-            date,
-            amountMinor,
-            description: bill.name,
-          }),
-        })
-        .returning();
-      createdTransactionId = created!.id;
-
-      await trx.insert(transactionSplits).values({
-        transactionId: created!.id,
-        categoryId: bill.categoryId,
-        amountMinor,
-        sortOrder: 0,
-      });
-
-      await recomputeAccountBalances([accountId], trx);
-    }
-
+    await trx.insert(billPayments).values(
+      rows.map((tx) => ({
+        userId,
+        billId: bill.id,
+        dueDate: bill.nextDueDate,
+        transactionId: tx.id,
+      })),
+    );
+    await trx
+      .update(transactions)
+      .set({ billId: bill.id })
+      .where(inArray(transactions.id, data.transactionIds));
     await trx
       .update(bills)
       .set({
-        // lastPaidDate is when the payment happened, as best known: the linked
-        // transaction's own date, else the payment date the user gave, else
-        // today — the day it was marked paid, with no payment evidence (that
-        // case keeps lastPaidTransactionId null). Using today for a linked
-        // transaction made a bill paid on the 6th read "paid" on the 19th.
-        lastPaidDate: linkedDate ?? data.paymentDate ?? todayIso(),
-        lastPaidTransactionId: data.transactionId ?? createdTransactionId,
+        lastPaidDate: latest.date,
+        lastPaidTransactionId: latest.id,
         nextDueDate: advanceOnePeriod(bill),
       })
       .where(eq(bills.id, bill.id));
@@ -237,10 +215,7 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
     action: "bill.paid",
     entityType: "bill",
     entityId: bill.id,
-    data: {
-      transactionId: data.transactionId ?? createdTransactionId,
-      createdTransaction: createdTransactionId !== null,
-    },
+    data: { dueDate: bill.nextDueDate, transactionIds: data.transactionIds },
   });
 }
 
@@ -250,10 +225,10 @@ export async function markBillPaid(input: MarkBillPaidInput) {
   revalidateBills();
 }
 
-/** Candidate transactions the "mark paid" dialog can offer to link instead of
- * typing an amount — unlinked expenses on the bill's account. Session-bound
+/** Candidate transactions the "mark paid" dialog offers to link — unlinked
+ * expenses on the bill's account. Session-bound
  * wrapper around the `server-only` query so a client component can call it. */
-export async function listBillPaymentCandidates(billId: string, limit = 15) {
+export async function listBillPaymentCandidates(billId: string, limit = 30) {
   const user = await requireUser();
   const bill = await db.query.bills.findFirst({
     where: and(eq(bills.id, billId), eq(bills.userId, user.id)),

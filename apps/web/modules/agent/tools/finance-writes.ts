@@ -32,7 +32,6 @@ import {
   deleteCardPurchaseCore,
   deleteFinancialReserveCore,
   reconcileBillingCycleCore,
-  registerCardPurchaseCore,
   restoreCreditCardCore,
   updateCreditCardCore,
   updateFinancialReserveCore,
@@ -42,7 +41,6 @@ import type {
   CreateCreditCardInput,
   CreateFinancialReserveInput,
   ReconcileBillingCycleInput,
-  RegisterCardPurchaseInput,
   UpdateCreditCardInput,
   UpdateFinancialReserveInput,
   UpsertBalanceSnapshotInput,
@@ -381,76 +379,11 @@ const cardTools: WriteTool[] = [
   }),
 
   write({
-    name: "register_card_purchase",
-    title: "Register card purchase",
-    description:
-      "Register a new purchase on a card, optionally in instalments (the card screen's 'New purchase'). Creates, atomically: one posted expense transaction for the FULL amount on the card's account dated purchaseDate (the economic expense, PRD R4), an instalment plan, and one instalment per parcel. " +
-      "Parcels: each is round(total / installments) in minor units and the last one absorbs the rounding remainder, so they always sum to the total exactly; parcel 1 lands on the statement the card's closing day puts purchaseDate in, each later parcel on the following month's statement, each due on the card's due day (billing cycles are opened as needed). " +
-      "Those parcels then flow into the forecast through the statement settlements, never as a second expense. amount is the total in major units of the card's currency; installments defaults to 1; purchaseDate defaults to today; category is a category name. " +
-      "Use this only for a purchase happening now: an imported card's past purchases are already in the ledger, and registering one again would double it. The result lists every parcel's number, amount and expected date.",
-    risk: "write",
-    requiredScope: "plans:write",
-    input: z.object({
-      cardId: z.string().uuid().describe("card id from get_credit_cards"),
-      description: z.string().min(1).max(200),
-      amount: z.number().positive().describe("total, major units"),
-      installments: z.number().int().positive().default(1),
-      purchaseDate: isoDateSchema.optional().describe("yyyy-MM-dd, defaults to today"),
-      category: z.string().min(1).optional().describe("category name"),
-      merchant: z.string().max(120).optional(),
-    }),
-    async prepare(ctx, args) {
-      const { card, archived } = await findCard(ctx.userId, args.cardId);
-      const category = args.category ? await resolveNamedCategory(ctx.userId, args.category) : null;
-      const purchaseDate = args.purchaseDate ?? todayIso();
-      const payload: RegisterCardPurchaseInput = {
-        creditCardId: card.id,
-        purchaseDate,
-        totalAmount: args.amount,
-        totalInstallments: args.installments,
-        description: args.description,
-        merchant: args.merchant,
-        categoryId: category?.id ?? null,
-      };
-      return {
-        payload,
-        title: "Register card purchase?",
-        summary: `${args.description} on ${card.name}`,
-        fields: compact([
-          { label: "Card", value: card.name },
-          { label: "Description", value: args.description },
-          { label: "Total", value: formatMajor(args.amount, card.currencyCode) },
-          { label: "Installments", value: String(args.installments) },
-          { label: "Purchase date", value: purchaseDate },
-          { label: "Category", value: category?.name ?? "Uncategorised" },
-          args.merchant ? { label: "Merchant", value: args.merchant } : null,
-        ]),
-        warning: archived
-          ? `${card.name} is archived, so these instalments will not reach the forecast until it is restored.`
-          : "Only for a new purchase: if this purchase was already imported, registering it doubles the expense.",
-        undoable: true,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as RegisterCardPurchaseInput;
-      const result = await registerCardPurchaseCore(ctx.userId, p);
-      const currency = result.transaction.currencyCode;
-      const schedule = result.installments
-        .map((item) => `${item.number}/${p.totalInstallments} ${formatMoney(item.amountMinor, currency)} (${item.amountMinor} minor) due ${item.expectedAt}`)
-        .join("; ");
-      return completed(
-        "Card purchase registered",
-        `${result.transaction.description}: ${formatMoney(result.purchase.totalAmountMinor, currency)} (purchase id ${result.purchase.id}, transaction id ${result.transaction.id}). Parcels: ${schedule}.`,
-      );
-    },
-  }),
-
-  write({
     name: "delete_card_purchase",
     title: "Delete card purchase",
     description:
       "Undo a registered card purchase whole (the card screen's purchase list delete): permanently deletes its expense transaction together with its instalment plan and every instalment, so none of its parcels reach future statements or the forecast any more, and recomputes the card account's balance. Billing cycles are kept (they are shared). " +
-      "purchaseId is the id returned by register_card_purchase. Cannot be undone. Deleting the same expense from the transactions screen is different — that soft-deletes only the transaction and leaves the parcels projecting.",
+      "purchaseId comes from get_card_purchases. Cannot be undone. Deleting the same expense from the transactions screen is different — that soft-deletes only the transaction and leaves the parcels projecting.",
     risk: "sensitive",
     requiredScope: "plans:write",
     input: z.object({ purchaseId: z.string().uuid() }),
@@ -719,54 +652,40 @@ const billTools: WriteTool[] = [
     name: "mark_bill_paid",
     title: "Mark bill paid",
     description:
-      "Mark a bill's current occurrence paid (the Bills screen's 'Mark paid'). Always: nextDueDate advances one recurrence period (shown in the confirmation), so this occurrence leaves the forecast, and lastPaidDate records when the payment happened as best known — the linked transaction's date in form (1), paymentDate (default today) in form (2), today in form (3). Three mutually exclusive forms: " +
-      "(1) transactionId — link an existing transaction as the payment (candidates from get_bill_payment_candidates); nothing new is created, lastPaidDate is that transaction's date, and a variable bill will project at that transaction's amount next time. The transaction must count in the ledger (imported, reviewed or posted); a pending or rejected one is refused. Re-sending the same transactionId is a no-op. " +
-      "(2) amount (major units, what was actually paid) with optional paymentDate — creates a posted expense on the bill's account, dated paymentDate, in the bill's category and linked to the bill, and recomputes that account's balance; requires the bill to have an account. Use this for a variable bill with no matching transaction. " +
-      "(3) neither — the plain one-click case for a fixed bill: only the dates move; lastPaidDate becomes today (the day it was marked, not proven payment) and lastPaidTransactionId stays null. Never pass both transactionId and amount.",
+      "Mark a bill's current occurrence paid (the Bills screen's 'Mark paid') by pointing at the ledger transaction(s) that paid it — one or more, since a bill can be paid in parts (candidates from get_bill_payment_candidates). " +
+      "Nothing is created: only the Open Finance sync creates transactions (PRD R10), so a bill whose payment hasn't synced yet must stay open — never mark it paid without the bank rows. " +
+      "Each transaction must be yours, in the ledger (imported, reviewed or posted; pending and rejected are refused), money out, in the bill's currency, and not already a payment of any bill. " +
+      "Effects: the rows are recorded as the payment of the current nextDueDate and linked to the bill; lastPaidDate becomes the latest row's date and lastPaidTransactionId that row; nextDueDate advances one recurrence period (shown in the confirmation), so this occurrence leaves the forecast. A variable bill then projects at the sum of the rows of its latest payment. Re-sending rows that already paid this bill is a no-op.",
     risk: "write",
     requiredScope: "plans:write",
     input: z.object({
       id: z.string().uuid().describe("bill id"),
-      transactionId: z.string().uuid().optional(),
-      amount: z.number().positive().optional().describe("major units"),
-      paymentDate: isoDateSchema.optional().describe("yyyy-MM-dd, defaults to today"),
+      transactionIds: z.array(z.string().uuid()).min(1).max(20).describe("the ledger rows that paid this occurrence"),
     }),
     async prepare(ctx, args) {
-      if (args.transactionId && args.amount !== undefined) {
-        throw new Error("Pick a transaction or enter an amount, not both.");
-      }
       const bill = await findBill(ctx.userId, args.id);
-      if (args.amount !== undefined && !bill.accountId) {
-        throw new Error("This bill has no account, so an amount can't be recorded as a transaction; link a transaction instead.");
+      const rows = await Promise.all(args.transactionIds.map((id) => getTransaction(ctx.userId, id)));
+      if (rows.some((tx) => !tx)) throw new Error("Transaction not found.");
+      for (const tx of rows) {
+        if (!["imported", "reviewed", "posted"].includes(tx!.status)) {
+          throw new Error(`That transaction is ${tx!.status}, so it doesn't count in your balances yet; approve it first.`);
+        }
       }
-      const tx = args.transactionId ? await getTransaction(ctx.userId, args.transactionId) : null;
-      if (args.transactionId && !tx) throw new Error("Transaction not found.");
-      if (tx && !["imported", "reviewed", "posted"].includes(tx.status)) {
-        throw new Error(`That transaction is ${tx.status}, so it doesn't count in your balances yet; approve it first.`);
-      }
-      const payload: MarkBillPaidInput = {
-        billId: bill.id,
-        transactionId: args.transactionId,
-        amount: args.amount,
-        paymentDate: args.paymentDate,
-      };
+      const payload: MarkBillPaidInput = { billId: bill.id, transactionIds: args.transactionIds };
+      const latestDate = rows.map((tx) => tx!.date).sort().at(-1)!;
       return {
         payload,
         title: "Mark bill paid?",
         summary: bill.name,
-        fields: compact([
+        fields: [
           { label: "Bill", value: bill.name },
-          tx && {
-            label: "Linked transaction",
-            value: `${tx.description} · ${tx.date} · ${formatMoney(Math.abs(tx.amountMinor), tx.currencyCode)}`,
-          },
-          args.amount !== undefined && {
-            label: "New expense",
-            value: `${formatMajor(args.amount, bill.currencyCode)} on ${bill.account?.name ?? "its account"}`,
-          },
-          { label: "Paid on", value: tx?.date ?? args.paymentDate ?? todayIso() },
+          ...rows.map((tx, index) => ({
+            label: rows.length > 1 ? `Transaction ${index + 1}` : "Transaction",
+            value: `${tx!.description} · ${tx!.date} · ${formatMoney(Math.abs(tx!.amountMinor), tx!.currencyCode)}`,
+          })),
+          { label: "Paid on", value: latestDate },
           { label: "Next due", value: `${bill.nextDueDate} → ${advanceOnePeriod(bill)}` },
-        ]),
+        ],
         undoable: false,
       };
     },
@@ -781,7 +700,7 @@ const billTools: WriteTool[] = [
 /* ── recurring ──────────────────────────────────────────────────────────── */
 
 const RECURRING_NOTE =
-  "Effects: on each nextRunDate a background job drafts a pending transaction into the review inbox (nothing posts without review) and moves nextRunDate one interval ahead. While active and in your default currency, income and expense items are also projected in the forecast every interval (HIGH confidence), except occurrences a ledger row already settled — an early salary is not counted twice — while one past its date but within the match window stays projected on today at MEDIUM (see get_recurring_transactions.occurrences); transfers between your own accounts net to zero and are never projected. A categorised expense also counts as committed spending of budgets covering that category.";
+  "Effects: a recurring item is a projection and never creates a transaction — only the Open Finance sync does (PRD R10); once its nextRunDate passes, a background job moves nextRunDate one interval ahead. While active and in your default currency, income and expense items are also projected in the forecast every interval (HIGH confidence), except occurrences a ledger row already settled — an early salary is not counted twice — while one past its date but within the match window stays projected on today at MEDIUM (see get_recurring_transactions.occurrences); transfers between your own accounts net to zero and are never projected. A categorised expense also counts as committed spending of budgets covering that category.";
 
 const recurringTools: WriteTool[] = [
   write({
@@ -932,7 +851,7 @@ const recurringTools: WriteTool[] = [
     name: "set_recurring_active",
     title: "Pause / resume recurring",
     description:
-      "Pause (isActive=false) or resume (isActive=true) a recurring item by id. A paused item drafts no inbox transactions and is not projected in the forecast or counted as budget commitment; resuming restores both from its current nextRunDate (if that date has passed, the job drafts every missed period up to today, at most 24).",
+      "Pause (isActive=false) or resume (isActive=true) a recurring item by id. A paused item is not projected in the forecast or counted as budget commitment; resuming restores both from its current nextRunDate (if that date has passed, the job rolls it forward past today).",
     risk: "write",
     requiredScope: "plans:write",
     input: z.object({ id: z.string().uuid(), isActive: z.boolean() }),
@@ -961,7 +880,7 @@ const recurringTools: WriteTool[] = [
     name: "delete_recurring",
     title: "Delete recurring",
     description:
-      "Permanently delete a recurring item by id: it stops drafting transactions and leaves the forecast. Transactions it already drafted stay in the ledger/inbox. To stop it temporarily use set_recurring_active instead. Cannot be undone.",
+      "Permanently delete a recurring item by id: it leaves the forecast. Ledger rows it was reconciled with stay in the ledger. To stop it temporarily use set_recurring_active instead. Cannot be undone.",
     risk: "sensitive",
     requiredScope: "plans:write",
     input: z.object({ id: z.string().uuid() }),
@@ -1519,12 +1438,12 @@ export const financeWritesReadTools: ReadTool[] = [
     name: "get_bill_payment_candidates",
     title: "Bill payment candidates",
     description:
-      "Transactions that mark_bill_paid can link as a bill's payment — the same list the 'Mark paid' dialog offers. Returns expense transactions not yet linked to any bill and not deleted, in a ledger status (imported, reviewed or posted: pending and rejected rows are not money that left the account and are never offered), on the bill's account (or on every account when the bill has none), newest first (by date, then creation), up to limit (default 15 like the dialog, max 100). " +
+      "Transactions that mark_bill_paid can link as a bill's payment — the same list the 'Mark paid' dialog offers. Returns expense transactions not yet linked to any bill and not deleted, in a ledger status (imported, reviewed or posted: pending and rejected rows are not money that left the account and are never offered), on the bill's account (or on every account when the bill has none), newest first (by date, then creation), up to limit (default 30 like the dialog, max 100). Select every row that paid the occurrence — several when it was paid in parts. " +
       "Each row: id, date, description, merchant, amountMinor (signed ledger amount in minor units, negative for an expense) and currency (the bill's currency, which the dialog formats them in).",
     requiredScope: "finance:read",
     input: z.object({
       billId: z.string().uuid(),
-      limit: z.number().int().min(1).max(100).default(15),
+      limit: z.number().int().min(1).max(100).default(30),
     }),
     async execute(ctx, args) {
       const bill = await findBill(ctx.userId, args.billId);

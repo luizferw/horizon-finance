@@ -11,7 +11,7 @@ export const createBillSchema = z.object({
   recurrence: recurrenceSchema.default("monthly"),
   /**
    * A fixed bill always projects at `expectedAmount`. A variable one prefers
-   * the amount of whichever transaction last actually paid it, falling back
+   * the sum of the transactions linked as its latest payment, falling back
    * to `expectedAmount` only until that history exists.
    */
   amountStrategy: amountStrategySchema.default("fixed"),
@@ -26,38 +26,23 @@ export const updateBillSchema = createBillSchema.partial().extend({
 });
 
 /**
- * Marking a bill paid can link an existing transaction, record a new one from
- * a typed amount (variable bills — PRD §9.10 wants the real payment, not the
- * estimate), or neither (fixed bills' plain one-click case). Never both an id
- * and an amount: that would be ambiguous about which fact is the real one.
+ * Marking a bill paid points at the ledger rows that paid it — one or more,
+ * since a bill can be settled in parts. It never records a payment of its own:
+ * only the Open Finance sync creates transactions (PRD R10), so a bill whose
+ * payment hasn't arrived from the bank stays open until it does.
  */
 export const markBillPaidFields = {
-  transactionId: z.string().uuid().optional(),
-  /** Major units — what was actually paid. */
-  amount: z.coerce.number().positive("Amount must be positive").optional(),
-  paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd").optional(),
+  transactionIds: z
+    .array(z.string().uuid())
+    .min(1, "Pick the transaction(s) that paid this bill")
+    .max(20, "At most 20 transactions per payment")
+    .transform((ids) => [...new Set(ids)]),
 };
 
-function refineMarkBillPaid<T extends { transactionId?: string; amount?: number }>(
-  v: T,
-) {
-  return !(v.transactionId && v.amount !== undefined);
-}
-
 /** Used by the "mark paid" dialog, which supplies `billId` separately. */
-export const markBillPaidFormSchema = z
-  .object(markBillPaidFields)
-  .refine(refineMarkBillPaid, {
-    message: "Pick a transaction or enter an amount, not both",
-    path: ["amount"],
-  });
+export const markBillPaidFormSchema = z.object(markBillPaidFields);
 
-export const markBillPaidSchema = z
-  .object({ billId: z.string().uuid(), ...markBillPaidFields })
-  .refine(refineMarkBillPaid, {
-    message: "Pick a transaction or enter an amount, not both",
-    path: ["amount"],
-  });
+export const markBillPaidSchema = z.object({ billId: z.string().uuid(), ...markBillPaidFields });
 
 export type CreateBillInput = z.infer<typeof createBillSchema>;
 export type UpdateBillInput = z.infer<typeof updateBillSchema>;

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { BillState } from "@kosh/domain";
-import { deleteBill, markBillPaid, updateBill } from "@/modules/bills/mutations";
+import { deleteBill, updateBill } from "@/modules/bills/mutations";
 import { formatAbsAmount, formatDate, formatRelativeDays } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CategoryOption } from "@/components/transactions/category-picker";
@@ -68,13 +68,9 @@ export function BillList({
   const [payingBill, setPayingBill] = React.useState<BillRow | null>(null);
 
   function markPaid(bill: BillRow) {
-    // A variable bill's amount isn't known upfront (PRD §9.10) — ask what was
-    // really paid instead of assuming the estimate. A fixed one stays one-click.
-    if (bill.amountStrategy === "variable") {
-      setPayingBill(bill);
-      return;
-    }
-    act(bill.id, () => markBillPaid({ billId: bill.id }), `${bill.name} marked paid`);
+    // Every bill, fixed or variable, is paid by ledger rows the user points at
+    // (PRD R10) — there is no one-click "paid" without evidence.
+    setPayingBill(bill);
   }
 
   function act(billId: string, action: () => Promise<unknown>, message: string) {

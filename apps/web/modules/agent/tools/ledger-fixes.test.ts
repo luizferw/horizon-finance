@@ -139,12 +139,6 @@ describe("account names fail loudly", () => {
       }),
     ).rejects.toThrow(/No account matching "Conta Inexistente"/);
   });
-
-  it("create_transaction rejects an unknown account name", async () => {
-    await expect(
-      prepare("create_transaction", { description: "x", amount: 1, account: "Conta Inexistente" }),
-    ).rejects.toThrow(/No account matching/);
-  });
 });
 
 describe("propose_rule", () => {
@@ -249,11 +243,11 @@ describe("bills", () => {
   });
 
   it("refuses to link a pending transaction as the payment", async () => {
-    await expect(prepare("mark_bill_paid", { id: ids.bill, transactionId: ids.pending })).rejects.toThrow(/pending/);
+    await expect(prepare("mark_bill_paid", { id: ids.bill, transactionIds: [ids.pending] })).rejects.toThrow(/pending/);
   });
 
   it("dates the payment at the linked transaction, not today", async () => {
-    await write("mark_bill_paid", { id: ids.bill, transactionId: ids.utility });
+    await write("mark_bill_paid", { id: ids.bill, transactionIds: [ids.utility] });
     const bill = await db.query.bills.findFirst({ where: eq(bills.id, ids.bill) });
     expect(bill).toMatchObject({ lastPaidDate: lastMonthDay, lastPaidTransactionId: ids.utility });
     const listed = (await read("get_bills")).bills.find((b: any) => b.id === ids.bill);

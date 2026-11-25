@@ -127,6 +127,13 @@
       "when": 1794700491537,
       "tag": "0017_recurring_occurrence_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795638294584,
+      "tag": "0018_bill_payments",
+      "breakpoints": true
     }
   ]
 }

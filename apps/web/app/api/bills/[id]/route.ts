@@ -11,12 +11,12 @@ export const PATCH = withUser(async (req, { params }) => {
 
 const paySchema = z.object({
   action: z.literal("mark_paid"),
-  transactionId: z.string().uuid().optional(),
+  transactionIds: z.array(z.string().uuid()).min(1),
 });
 
 export const POST = withUser(async (req, { params }) => {
   const input = await parseBody(req, paySchema);
-  await markBillPaid({ billId: params.id!, transactionId: input.transactionId });
+  await markBillPaid({ billId: params.id!, transactionIds: input.transactionIds });
   return ok({ paid: true });
 });
 

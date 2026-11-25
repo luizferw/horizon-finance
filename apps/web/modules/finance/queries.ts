@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import {
   accounts,
+  billPayments,
   bills,
   balanceSnapshots,
   creditCardBillingCycles,
@@ -445,8 +446,8 @@ export async function buildUserForecastDetailed(
   const cardByAccountId = new Map(cards.map((card) => [card.accountId, card]));
 
   // 2. Bills: a fixed one always projects at its typed amount. A variable
-  // one (PRD §9.10) prefers the amount of whichever transaction last actually
-  // paid it — real history beats a manually typed guess — and only falls
+  // one (PRD §9.10) prefers what its latest payment actually cost — the sum
+  // of the rows linked to it; real history beats a typed guess — and only falls
   // back to the typed estimate until that history exists.
   const activeBills = await db.query.bills.findMany({
     where: and(eq(bills.userId, userId), eq(bills.isActive, true), eq(bills.currencyCode, settings.currencyCode)),
@@ -454,15 +455,42 @@ export async function buildUserForecastDetailed(
   const variableBillIds = activeBills.filter((bill) => bill.amountStrategy === "variable").map((bill) => bill.id);
   const lastPaidMinorByBill = new Map<string, number>();
   if (variableBillIds.length > 0) {
-    const paidTransactions = await db.query.transactions.findMany({
-      where: inArray(transactions.billId, variableBillIds),
-      orderBy: [desc(transactions.date)],
-      columns: { billId: true, amountMinor: true },
-    });
-    for (const paid of paidTransactions) {
-      // Rows arrive most-recent-first; keep only each bill's first (latest) hit.
-      if (paid.billId && !lastPaidMinorByBill.has(paid.billId)) {
-        lastPaidMinorByBill.set(paid.billId, Math.abs(paid.amountMinor));
+    // A payment is every row recorded against one due date (a bill may be paid
+    // in parts), so the amount to project is their sum for the latest due date.
+    const payments = await db
+      .select({
+        billId: billPayments.billId,
+        dueDate: billPayments.dueDate,
+        amountMinor: transactions.amountMinor,
+      })
+      .from(billPayments)
+      .innerJoin(transactions, eq(transactions.id, billPayments.transactionId))
+      .where(and(inArray(billPayments.billId, variableBillIds), isNull(transactions.deletedAt)))
+      .orderBy(desc(billPayments.dueDate));
+    const latestDueByBill = new Map<string, string>();
+    for (const payment of payments) {
+      const latestDue = latestDueByBill.get(payment.billId) ?? payment.dueDate;
+      latestDueByBill.set(payment.billId, latestDue);
+      if (payment.dueDate !== latestDue) continue;
+      lastPaidMinorByBill.set(
+        payment.billId,
+        (lastPaidMinorByBill.get(payment.billId) ?? 0) + Math.abs(payment.amountMinor),
+      );
+    }
+    // Bills paid before payments were recorded per due date: fall back to the
+    // latest single row linked to them, as before.
+    const unrecorded = variableBillIds.filter((id) => !lastPaidMinorByBill.has(id));
+    if (unrecorded.length > 0) {
+      const paidTransactions = await db.query.transactions.findMany({
+        where: and(inArray(transactions.billId, unrecorded), isNull(transactions.deletedAt)),
+        orderBy: [desc(transactions.date)],
+        columns: { billId: true, amountMinor: true },
+      });
+      for (const paid of paidTransactions) {
+        // Rows arrive most-recent-first; keep only each bill's first (latest) hit.
+        if (paid.billId && !lastPaidMinorByBill.has(paid.billId)) {
+          lastPaidMinorByBill.set(paid.billId, Math.abs(paid.amountMinor));
+        }
       }
     }
   }

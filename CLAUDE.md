@@ -14,7 +14,7 @@ MCP) is preserved as-is; Hermes work goes into `packages/forecast`, `packages/pl
 tables. No existing Kosh table has been altered, which is what keeps upstream merges predictable.
 Weigh that before editing anything under `packages/db/src/schema/` that Kosh already owned.
 
-`docs/PRD.md` is the spec. Its numbered principles (R1–R9) and sections are load-bearing, and
+`docs/PRD.md` is the spec. Its numbered principles (R1–R10) and sections are load-bearing, and
 commits cite them (`feat: ... (PRD §29, §9.10)`). Read the relevant section before implementing a
 finance behavior — several non-obvious rules (a card purchase and its statement payment are
 different events; a projection and a fact are never the same entity) come from there, not from the
@@ -90,10 +90,35 @@ and a production-container check (`scripts/ci-container.sh`).
 The HTTP smoke scripts (`scripts/verify-security.mjs`, `verify-flows.mjs`, `verify-onboarding.mjs`)
 create real users and data against a running server; they are deliberately outside `pnpm test`.
 
+### Production
+
+Production is a **Coolify** instance on a Hetzner VPS, deploying this repo's `docker-compose.yml`
+(build pack `dockercompose`, app `hermes-finance`, branch `main`).
+
+- **A push to `origin/main` is a production deploy.** A GitHub webhook triggers Coolify on every
+  push, so push only when explicitly asked, and treat `main` as what is live.
+- **The database is the compose `db` service, not a managed database.** It is `postgres:16-alpine`
+  in its own container on the VPS, with data in a Docker named volume prefixed by the Coolify app
+  id (`<app-uuid>_postgres-data`). `DATABASE_URL` in production is `db:5432/kosh` over the compose
+  network. Coolify has no managed databases on this server.
+- The same `migrate` → `web` gating below applies there: each deploy runs `db:migrate:safe` against
+  the production data, with its backups bind-mounted to
+  `/data/coolify/applications/<app-uuid>/backups` on the VPS. **A migration that ships to `main`
+  runs on real data on the next deploy** — rehearse it locally first.
+- Coolify edits the compose at deploy time (container names, labels, Caddy routing for `web`'s
+  domain) and injects `restart: unless-stopped` into services that leave it unset — which is why
+  `migrate` declares `restart: "no"`.
+- Production env vars live in Coolify, not in the repo `.env`. There, `TZ=America/Sao_Paulo`,
+  `PLUGGY_ENABLED=true`, `KOSH_MCP_ENABLED=true` and `KOSH_MCP_ALLOW_ANONYMOUS=false` (the MCP
+  endpoint requires a bearer token in production).
+- To inspect it, use the Coolify API (`/api/v1/applications`, `/applications/<uuid>/envs`,
+  `/deployments/applications/<uuid>`) with the token from the `segredos` MCP (`COOLIFY_TOKEN`).
+  Env values include secrets: list keys, never print values.
+
 ### Local deploy
 
-**Docker Compose owns the running app** — the `web` service, built from the Dockerfile's `runner`
-target, on `127.0.0.1:3000` (`KOSH_BIND_ADDRESS` × `PORT`). Deploying a change is a rebuild:
+Locally, **Docker Compose owns the running app** — the `web` service, built from the Dockerfile's
+`runner` target, on `127.0.0.1:3000` (`KOSH_BIND_ADDRESS` × `PORT`). Deploying a change is a rebuild:
 
 ```bash
 docker compose up -d --build web
@@ -126,6 +151,13 @@ DATABASE_URL="postgres://kosh:$POSTGRES_PASSWORD@127.0.0.1:${POSTGRES_HOST_PORT:
 `pnpm db:backup` and `db:dedupe-imports` shell out to them and fail with "not found" if they are
 missing; `docker compose exec -T db pg_dump -U kosh --format=custom kosh > backups/<name>.dump` is
 the way around that.
+
+**The local `kosh` database holds real data, not the demo seed.** Running `pnpm db:seed` there adds
+a second user, and `KOSH_MCP_ALLOW_ANONYMOUS` stops resolving (it needs exactly one user). Run the
+database tests against a throwaway `kosh_vitest` database in the same container instead: create it
+(`docker compose exec -T db psql -U kosh -d kosh -c "create database kosh_vitest;"`), then with
+`DATABASE_URL` pointing at `127.0.0.1/kosh_vitest` run `db:migrate`, `db:seed`,
+`--filter @kosh/db seed:prd-scenario`, and the tests.
 
 ## Architecture
 
@@ -231,6 +263,15 @@ recommendation, say so — inventing one is worse than reporting `NO_FEASIBLE_OP
   `matchesRule` still judges every row in memory. A condition with no SQL form (`raw_text_contains`,
   because narration is encrypted) is dropped from an `AND` and forces a full scan in an `OR`.
   `modules/rules/pushdown-db.test.ts` pins this; keep it passing when adding a condition type.
+- **Only the Open Finance sync creates transactions (PRD R10).** `modules/open-finance/sync.ts` is
+  the one writer of `transactions`. Manual entry and file import are refused by
+  `rejectNonOpenFinanceTransaction` (`modules/shared/open-finance-only.ts`) in their `xCore`, so the
+  screens, REST routes and MCP all get the same `409 open_finance_only`; their UI and MCP tools are
+  gone. Manual card purchase registration was removed outright — tests that need such a legacy row
+  use `apps/web/test-support/manual-card-purchase.ts`. Recurring rules no longer draft rows. Anything expected — bills,
+  recurring rules, purchase plans — is a projection; "Mark paid" on a bill links one or more
+  existing rows via `bill_payments` and never inserts one. A new feature that seems to need a
+  hand-made transaction needs a projection entity instead.
 - **A transaction is a fact; a projected event is not.** They are separate entities, reconciled when
   the fact arrives (PRD R2). A card purchase is an economic expense dated at purchase; the statement
   settlement is a cash-flow event and must not create a second categorized expense (R4). A transfer

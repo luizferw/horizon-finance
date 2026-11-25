@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   accounts,
   automationRules,
@@ -15,6 +15,8 @@ import {
   users,
 } from "@kosh/db";
 import type { ToolContext, WriteTool } from "../types";
+import { recomputeAccountBalances } from "@/modules/accounts/queries";
+import { commitImportCore, uploadImportCore } from "@/modules/imports/mutations";
 import { ledgerWritesTools } from "./ledger-writes";
 
 /**
@@ -86,39 +88,32 @@ describe("categories and tags", () => {
 describe("transactions", () => {
   let txId: string;
 
-  it("creates an expense with category, tags, notes and status", async () => {
-    const { data } = await run("create_transaction", {
-      description: "Market",
-      amount: 12.5,
-      account: "Probe Bank",
-      category: "Groceries",
-      tags: ["trip"],
-      notes: "weekly",
-      date: "2026-10-01",
-    });
-    txId = data.id as string;
-    expect(data).toMatchObject({ amountMinor: -1250, currency: "BRL", status: "posted", type: "expense" });
+  // Ledger rows come only from the Open Finance sync (PRD R10): the fixture is
+  // written directly, as the sync would, and no tool can create one.
+  beforeAll(async () => {
+    const [row] = await db
+      .insert(transactions)
+      .values({
+        userId,
+        accountId: bankId,
+        type: "expense",
+        status: "posted",
+        date: "2026-10-01",
+        amountMinor: -1250,
+        currencyCode: "BRL",
+        description: "Market",
+      })
+      .returning({ id: transactions.id });
+    txId = row!.id;
+    await recomputeAccountBalances([bankId]);
     expect(await balance(bankId)).toBe(100_000 - 1250);
   });
 
-  it("creates a transfer that nets to zero across both accounts", async () => {
-    const { data } = await run("create_transaction", {
-      description: "Top up",
-      amount: 100,
-      type: "transfer",
-      account: "Probe Bank",
-      toAccount: "Probe Wallet",
-    });
-    expect(data).toMatchObject({ type: "transfer", transferAccountId: walletId, amountMinor: -10_000 });
-    expect(await balance(walletId)).toBe(10_000);
-    expect(await balance(bankId)).toBe(100_000 - 1250 - 10_000);
-  });
-
-  it("refuses a category on a transfer", async () => {
-    const t = tool("create_transaction");
-    await expect(
-      t.prepare(ctx, t.input.parse({ description: "x", amount: 1, type: "transfer", account: "Probe Bank", toAccount: "Probe Wallet", category: "Groceries" })),
-    ).rejects.toThrow(/no category/);
+  it("offers no tool that creates a transaction", () => {
+    const names = ledgerWritesTools.map((t) => t.name);
+    for (const gone of ["create_transaction", "upload_import", "apply_import_mapping", "commit_import"]) {
+      expect(names).not.toContain(gone);
+    }
   });
 
   it("updates fields and replaces tags", async () => {
@@ -133,7 +128,7 @@ describe("transactions", () => {
   it("rejects, restores and bulk-categorises by id", async () => {
     const rejected = await run("reject_transactions", { ids: [txId] });
     expect(rejected.data).toEqual({ rejected: 1 });
-    expect(await balance(bankId)).toBe(100_000 - 10_000);
+    expect(await balance(bankId)).toBe(100_000);
 
     const restored = await run("restore_transactions", { ids: [txId] });
     expect(restored.data).toEqual({ restored: 1 });
@@ -150,7 +145,7 @@ describe("transactions", () => {
     expect(result.status).toBe("completed");
     const row = await db.query.transactions.findFirst({ where: eq(transactions.id, txId) });
     expect(row?.deletedAt).not.toBeNull();
-    expect(await balance(bankId)).toBe(100_000 - 10_000);
+    expect(await balance(bankId)).toBe(100_000);
   });
 });
 
@@ -215,88 +210,23 @@ describe("accounts", () => {
 });
 
 describe("imports", () => {
-  const csv = [
-    "Date,Description,Amount,Ref",
-    "01/10/2026,Coffee,-8.50,A1",
-    "02/10/2026,Salary,1000.00,A2",
-    "02/10/2026,Salary,1000.00,A2",
-    "bad,Broken,1,A3",
-  ].join("\n");
-
-  it("uploads, maps, commits, and refuses OFX", async () => {
-    const t = tool("upload_import");
+  it("refuses every import step in the core (PRD R10)", async () => {
     await expect(
-      t.prepare(ctx, t.input.parse({ account: "Probe Wallet", fileName: "x.ofx", csvText: "OFXHEADER:100\n<OFX>" })),
-    ).rejects.toThrow(/OFX/);
-
-    const up = await run("upload_import", { account: "Probe Wallet", fileName: "probe.csv", csvText: csv });
-    expect(up.data).toMatchObject({ rowCount: 4, headers: ["Date", "Description", "Amount", "Ref"] });
-    const importFileId = up.data.importFileId as string;
-
-    const mapped = await run("apply_import_mapping", {
-      importFileId,
-      mapping: { date: "Date", description: "Description", amount: "Amount", externalId: "Ref" },
-      dateFormat: "dd/MM/yyyy",
-      saveAsTemplate: "Probe template",
+      uploadImportCore(userId, { accountId: walletId, fileName: "probe.csv", csvText: "Date,Amount\n01/10/2026,1" }),
+    ).rejects.toMatchObject({ status: 409, code: "open_finance_only" });
+    await expect(commitImportCore(userId, { importFileId: randomUUID() } as never)).rejects.toMatchObject({
+      status: 409,
+      code: "open_finance_only",
     });
-    expect(mapped.data.counts).toMatchObject({ total: 4, ready: 2, duplicates: 1, errors: 1 });
-    const rows = mapped.data.rows as Array<{ id: string; status: string; amountMinor: number | null }>;
-    expect(rows.find((r) => r.status === "pending")?.amountMinor).toBe(-850);
-    const dupe = rows.find((r) => r.status === "duplicate")!;
-
-    // The forced duplicate reuses external id A2, which is unique per account.
-    const commit = tool("commit_import");
-    await expect(
-      commit.prepare(ctx, commit.input.parse({ importFileId, includeDuplicateRowIds: [dupe.id] })),
-    ).rejects.toThrow(/external id "A2"/);
-
-    const committed = await run("commit_import", { importFileId });
-    expect(committed.data).toMatchObject({ created: 2 });
-    const imported = await db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.userId, userId), eq(transactions.importFileId, importFileId)));
-    expect(imported.every((tx) => tx.status === "imported")).toBe(true);
   });
 
-  it("imports a near-duplicate anyway when asked, and refuses an exact one", async () => {
-    const again = ["Date,Description,Amount", "01/10/2026,Coffee,-8.50", "02/10/2026,Coffee shop,-8.50"].join("\n");
-    const up = await run("upload_import", { account: "Probe Wallet", fileName: "again.csv", csvText: again });
-    const importFileId = up.data.importFileId as string;
-    const mapped = await run("apply_import_mapping", {
-      importFileId,
-      mapping: { date: "Date", description: "Description", amount: "Amount" },
-    });
-    expect(mapped.data.counts).toMatchObject({ ready: 0, duplicates: 2 });
-    const rows = mapped.data.rows as Array<{ id: string; description: string; duplicateOf: { id: string | null } | null }>;
-    const exact = rows.find((r) => r.description === "Coffee")!;
-    const near = rows.find((r) => r.description === "Coffee shop")!;
-
-    const commit = tool("commit_import");
-    await expect(
-      commit.prepare(ctx, commit.input.parse({ importFileId, includeDuplicateRowIds: [exact.id] })),
-    ).rejects.toThrow(/same date, amount and description/);
-
-    const committed = await run("commit_import", { importFileId, includeDuplicateRowIds: [near.id] });
-    expect(committed.data).toMatchObject({ created: 1 });
-    const [tx] = await db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.userId, userId), eq(transactions.importFileId, importFileId)));
-    expect(tx?.description).toBe("Coffee shop");
-    expect(tx?.suspectedDuplicateOfId).toBe(near.duplicateOf?.id);
-  });
-
-  it("re-applies a saved template and deletes an uncommitted import", async () => {
-    const up = await run("upload_import", { account: "Probe Wallet", fileName: "second.csv", csvText: csv });
-    const importFileId = up.data.importFileId as string;
-    expect((up.data.templates as Array<{ name: string }>).map((t) => t.name)).toContain("Probe template");
-    const mapped = await run("apply_import_mapping", { importFileId, template: "probe template", pageSize: 1 });
-    expect((mapped.data.rows as unknown[]).length).toBe(1);
-    expect(mapped.data.totalPages).toBe(4);
-
-    await run("delete_import", { importFileId });
-    expect(await db.query.importFiles.findFirst({ where: eq(importFiles.id, importFileId) })).toBeUndefined();
+  it("still deletes an import left over from before the rule", async () => {
+    const [file] = await db
+      .insert(importFiles)
+      .values({ userId, accountId: walletId, fileName: "old.csv" })
+      .returning({ id: importFiles.id });
+    await run("delete_import", { importFileId: file!.id });
+    expect(await db.query.importFiles.findFirst({ where: eq(importFiles.id, file!.id) })).toBeUndefined();
   });
 });
 

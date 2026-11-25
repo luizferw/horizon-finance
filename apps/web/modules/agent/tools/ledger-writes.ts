@@ -1,13 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { computeImportHash, formatMoney, majorToMinor, todayIso } from "@kosh/domain";
+import { formatMoney, majorToMinor, todayIso } from "@kosh/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { createAccountCore, updateAccountCore } from "@/modules/accounts/mutations";
 import { accountTypeSchema } from "@/modules/accounts/validators";
 import { getTransaction } from "@/modules/transactions/queries";
 import {
   bulkCategorizeCore,
-  createTransactionCore,
   deleteTransactionCore,
   rejectTransactionsCore,
   restoreTransactionsCore,
@@ -24,15 +23,8 @@ import {
 } from "@/modules/rules/core";
 import { previewRuleDefinition } from "@/modules/rules/engine";
 import type { CreateRuleInput } from "@/modules/rules/validators";
-import { getImportFile, listImportMappings } from "@/modules/imports/queries";
-import {
-  applyImportMappingCore,
-  commitImportCore,
-  deleteImportCore,
-  includeDuplicateRowsCore,
-  uploadImportCore,
-} from "@/modules/imports/mutations";
-import { importFieldSchema, type ApplyMappingInput } from "@/modules/imports/validators";
+import { getImportFile } from "@/modules/imports/queries";
+import { deleteImportCore } from "@/modules/imports/mutations";
 import { getUserSettings } from "@/modules/settings/queries";
 import { updateUserSettingsCore } from "@/modules/settings/mutations";
 import { listConnections } from "@/modules/open-finance/queries";
@@ -47,7 +39,6 @@ import {
   currencyCodeInput,
   formatMajor,
   isoDateSchema,
-  resolveAccount,
   resolveCategory,
   resolveNamedAccount,
   write,
@@ -254,64 +245,10 @@ export const RULE_SEMANTICS =
 
 /* ── import wizard ─────────────────────────────────────────────────────── */
 
-/** Characters accepted in one upload over MCP. The wizard's own limit is 5 MB. */
-const MAX_IMPORT_CHARS = 2_000_000;
-const IMPORT_DATE_FORMATS = ["dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "dd-MM-yyyy", "dd/MM/yy", "dd MMM yyyy"] as const;
-
 async function requireImport(userId: string, importFileId: string) {
   const file = await getImportFile(userId, importFileId);
   if (!file) throw new Error("Import not found.");
   return file;
-}
-
-/** The preview the wizard renders at step 3, from the same query it fetches. */
-async function importPreview(userId: string, importFileId: string, page: number, pageSize: number) {
-  const file = await requireImport(userId, importFileId);
-  const currency = file.account?.currencyCode ?? "INR";
-  const rows = file.rows;
-  const count = (status: string) => rows.filter((r) => r.status === status).length;
-  const start = (page - 1) * pageSize;
-  return {
-    importFileId: file.id,
-    fileName: file.fileName,
-    status: file.status,
-    account: file.account ? { id: file.account.id, name: file.account.name } : null,
-    currency,
-    mapping: file.mapping,
-    dateFormat: file.dateFormat,
-    counts: {
-      total: rows.length,
-      ready: count("pending"),
-      duplicates: count("duplicate"),
-      errors: count("error"),
-      approved: count("approved"),
-      rejected: count("rejected"),
-    },
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(rows.length / pageSize)),
-    rows: rows.slice(start, start + pageSize).map((r) => ({
-      id: r.id,
-      rowNumber: r.rowIndex + 1,
-      status: r.status,
-      date: r.parsedDate,
-      amountMinor: r.parsedAmountMinor,
-      currency,
-      description: r.parsedDescription,
-      externalId: r.parsedExternalId,
-      parseError: r.parseError,
-      duplicateOf: r.duplicateOfTransaction
-        ? {
-            id: r.duplicateOfTransaction.id,
-            description: r.duplicateOfTransaction.description,
-            date: r.duplicateOfTransaction.date,
-            amountMinor: r.duplicateOfTransaction.amountMinor,
-          }
-        : r.status === "duplicate"
-          ? { id: null, description: "an identical row earlier in this same file", date: r.parsedDate, amountMinor: r.parsedAmountMinor }
-          : null,
-    })),
-  };
 }
 
 /* ── settings (the options the settings screen offers) ──────────────────── */
@@ -336,93 +273,6 @@ function connectionName(connection: { label: string | null; id: string }) {
 
 export const ledgerWritesTools: WriteTool[] = [
   /* ── transactions ── */
-  write({
-    name: "create_transaction",
-    title: "Add transaction",
-    description:
-      "Record an expense, income or transfer, exactly like the New transaction dialog. `amount` is a positive number in MAJOR units of the account's currency (e.g. 49.90); the sign is derived from `type`: expense and transfer are stored negative on `account`, income positive, converted to integer minor units with the account currency's exponent. `account` is an account name (exact, else partial match; an unknown name fails). When omitted it defaults to the first non-archived account, so pass it when it matters. type=transfer moves money between two of your own accounts: `toAccount` is required, both accounts must share a currency, the source is debited and the destination credited by the same amount (nets to zero, PRD R5), and it takes no category (a transfer is neither income nor expense). `category` and `tags` are names (tags must already exist; unknown names fail). status=posted (default) counts in account balances, reports and the forecast immediately; status=pending parks the entry in the Inbox and keeps it out of balances until approved with mark_transaction_reviewed. `date` defaults to today. Returns the new transaction id and stored amountMinor.",
-    risk: "write",
-    requiredScope: "transactions:write",
-    input: z.object({
-      description: z.string().min(1).max(300),
-      amount: z.number().positive().describe("major units, always positive"),
-      type: z.enum(["income", "expense", "transfer"]).default("expense"),
-      account: z.string().optional().describe("account name (the source account for a transfer)"),
-      toAccount: z.string().optional().describe("destination account name; required for type=transfer"),
-      category: z.string().optional().describe("category name; not allowed for transfers"),
-      tags: z.array(z.string()).max(20).optional().describe("existing tag names"),
-      notes: z.string().max(2000).optional(),
-      merchant: z.string().max(150).optional(),
-      date: isoDateSchema.optional(),
-      status: z.enum(["posted", "pending"]).default("posted"),
-    }),
-    async prepare(ctx, args) {
-      // A named account must exist: falling back to the first account would
-      // post the money somewhere the user did not say. Only an omitted
-      // account defaults to the first non-archived one.
-      const account = args.account
-        ? await resolveNamedAccount(ctx.userId, args.account)
-        : await resolveAccount(ctx.userId);
-      if (!account) throw new Error("No account found to add this to.");
-      let toAccount: Awaited<ReturnType<typeof resolveNamedAccount>> | null = null;
-      if (args.type === "transfer") {
-        if (!args.toAccount) throw new Error("A transfer needs `toAccount`, the destination account.");
-        if (args.category) throw new Error("A transfer between your own accounts takes no category (PRD R5).");
-        toAccount = await resolveNamedAccount(ctx.userId, args.toAccount);
-        if (toAccount.id === account.id) throw new Error("Source and destination must differ.");
-        if (toAccount.currencyCode !== account.currencyCode) {
-          throw new Error("Transfers between accounts in different currencies are not supported.");
-        }
-      } else if (args.toAccount) {
-        throw new Error("`toAccount` only applies to type=transfer.");
-      }
-      const category = args.category ? await requireCategory(ctx.userId, args.category) : null;
-      const tags = await resolveTags(ctx.userId, args.tags ?? []);
-      const date = args.date ?? todayIso();
-      const payload = {
-        accountId: account.id,
-        transferAccountId: toAccount?.id,
-        type: args.type,
-        amount: args.amount,
-        description: args.description,
-        merchant: args.merchant,
-        categoryId: category?.id ?? null,
-        notes: args.notes,
-        tagIds: tags.map((t) => t.id),
-        status: args.status,
-        date,
-      };
-      return {
-        payload,
-        title: "Add transaction?",
-        summary: args.description,
-        fields: [
-          { label: "Amount", value: `${formatMajor(args.amount, account.currencyCode)} ${args.type}` },
-          { label: args.type === "transfer" ? "From" : "Account", value: account.name },
-          ...(toAccount ? [{ label: "To", value: toAccount.name }] : []),
-          ...(args.type !== "transfer" ? [{ label: "Category", value: category?.name ?? "Uncategorised" }] : []),
-          ...(tags.length ? [{ label: "Tags", value: tags.map((t) => `#${t.name}`).join(" ") }] : []),
-          { label: "Date", value: date },
-          { label: "Status", value: args.status === "pending" ? "Pending (Inbox, not in balances yet)" : "Posted (counts now)" },
-        ],
-        undoable: true,
-      };
-    },
-    async execute(ctx, payload) {
-      const tx = await createTransactionCore(ctx.userId, payload as never);
-      return completed("Transaction added", `${tx.description} · ${formatMoney(tx.amountMinor, tx.currencyCode)}`, {
-        id: tx.id,
-        type: tx.type,
-        status: tx.status,
-        date: tx.date,
-        amountMinor: tx.amountMinor,
-        currency: tx.currencyCode,
-        accountId: tx.accountId,
-        transferAccountId: tx.transferAccountId,
-      });
-    },
-  }),
-
   write({
     name: "update_transaction",
     title: "Edit transaction",
@@ -912,211 +762,6 @@ export const ledgerWritesTools: WriteTool[] = [
   }),
 
   /* ── imports (the three-step wizard) ── */
-  write({
-    name: "upload_import",
-    title: "Upload statement CSV",
-    description: `Step 1 of the import wizard: upload a bank statement CSV for one account. Pass the file's text in \`csvText\` (max ${MAX_IMPORT_CHARS.toLocaleString("en-US")} characters over MCP; the wizard allows 5 MB) and its \`fileName\`. The first line must be the header row; up to 5,000 data rows. Only CSV is supported, as on screen: OFX/QFX content is refused. Nothing reaches the ledger yet: the raw rows are stored on an import in status \`uploaded\`. Returns importFileId, the CSV headers, rowCount, the suggested column mapping (field → header, guessed from header names), the first 5 raw rows, and your saved mapping templates. Next: apply_import_mapping.`,
-    risk: "write",
-    requiredScope: "transactions:write",
-    input: z.object({
-      account: z.string().min(1).describe("name of the account this statement belongs to; duplicates are detected against its transactions"),
-      fileName: z.string().min(1).max(200),
-      csvText: z.string().min(1).max(MAX_IMPORT_CHARS),
-    }),
-    async prepare(ctx, args) {
-      const account = await resolveNamedAccount(ctx.userId, args.account);
-      const head = args.csvText.slice(0, 2000).toUpperCase();
-      if (head.includes("OFXHEADER") || head.includes("<OFX>")) {
-        throw new Error("This looks like an OFX file. The import wizard only accepts CSV; export the statement as CSV.");
-      }
-      return {
-        payload: { accountId: account.id, fileName: args.fileName, csvText: args.csvText },
-        title: "Upload this statement?",
-        summary: `${args.fileName} → ${account.name}`,
-        fields: [
-          { label: "File", value: args.fileName },
-          { label: "Account", value: account.name },
-          { label: "Size", value: `${args.csvText.length.toLocaleString("en-US")} characters` },
-        ],
-        undoable: true,
-      };
-    },
-    async execute(ctx, payload) {
-      const result = await uploadImportCore(ctx.userId, payload as never);
-      const templates = await listImportMappings(ctx.userId);
-      return completed("Statement uploaded", `${result.rowCount} rows`, {
-        ...result,
-        templates: templates.map((t) => ({ name: t.name, mapping: t.mapping, dateFormat: t.dateFormat })),
-      });
-    },
-  }),
-
-  write({
-    name: "apply_import_mapping",
-    title: "Map import columns",
-    description: `Step 2 of the import wizard: map CSV columns to fields and parse every row. Give either \`mapping\` (field → exact CSV header; fields: date, valueDate, description, amount, debit, credit, externalId, upiReference, utrNumber, narration; required: date, description and amount or debit/credit) or \`template\` (name of a saved mapping, which also supplies its date format). \`dateFormat\` is one of ${IMPORT_DATE_FORMATS.join(", ")} (default dd/MM/yyyy, as on screen). Amounts are parsed into minor units of the account's currency: a single signed amount column keeps its sign; with debit/credit, a debit becomes negative and a credit positive. A row is an \`error\` (skipped) when its date, amount or description can't be parsed; a \`duplicate\` when it matches an existing transaction on the account (same external id, or same date+amount+description hash, or same amount within ±1 day) or an identical earlier row in the same file; otherwise \`pending\` (ready). \`saveAsTemplate\` stores the mapping for reuse. Can be re-run until committed. Returns counts and the preview rows (page/pageSize, all rows reachable).`,
-    risk: "write",
-    requiredScope: "transactions:write",
-    input: z.object({
-      importFileId: z.string().uuid(),
-      mapping: z.partialRecord(importFieldSchema, z.string().min(1)).optional(),
-      template: z.string().optional().describe("saved template name, instead of mapping"),
-      dateFormat: z.enum(IMPORT_DATE_FORMATS).optional(),
-      saveAsTemplate: z.string().max(100).optional(),
-      page: z.number().int().min(1).default(1),
-      pageSize: z.number().int().min(1).max(5000).default(200),
-    }),
-    async prepare(ctx, args) {
-      const file = await requireImport(ctx.userId, args.importFileId);
-      if (file.status === "committed") throw new Error("Import already committed.");
-      let mapping = args.mapping;
-      let dateFormat: string = args.dateFormat ?? "dd/MM/yyyy";
-      if (args.template) {
-        if (args.mapping) throw new Error("Pass either `mapping` or `template`, not both.");
-        const templates = await listImportMappings(ctx.userId);
-        const template = templates.find((t) => t.name.toLowerCase() === args.template!.toLowerCase());
-        if (!template) {
-          throw new Error(`No saved template named "${args.template}". Saved: ${templates.map((t) => t.name).join(", ") || "none"}.`);
-        }
-        mapping = template.mapping as typeof mapping;
-        if (!args.dateFormat && template.dateFormat) dateFormat = template.dateFormat;
-      }
-      if (!mapping) throw new Error("Pass `mapping` or `template`.");
-      if (!mapping.date || !mapping.description || !(mapping.amount || mapping.debit || mapping.credit)) {
-        throw new Error("Map at least a date, a description, and an amount (or debit/credit).");
-      }
-      const headers = file.columns ?? [];
-      const unknown = Object.values(mapping).filter((h) => h && !headers.includes(h));
-      if (unknown.length) {
-        throw new Error(`Not a column in this file: ${unknown.join(", ")}. Columns: ${headers.join(", ")}.`);
-      }
-      const input: ApplyMappingInput = {
-        importFileId: file.id,
-        mapping: mapping as ApplyMappingInput["mapping"],
-        dateFormat,
-        saveAsTemplate: args.saveAsTemplate?.trim() || undefined,
-      };
-      return {
-        payload: { input, page: args.page, pageSize: args.pageSize },
-        title: "Apply this mapping?",
-        summary: file.fileName,
-        fields: [
-          ...Object.entries(mapping).map(([field, header]) => ({ label: field, value: String(header) })),
-          { label: "Date format", value: dateFormat },
-          ...(input.saveAsTemplate ? [{ label: "Save as template", value: input.saveAsTemplate }] : []),
-        ],
-        undoable: true,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as { input: ApplyMappingInput; page: number; pageSize: number };
-      const counts = await applyImportMappingCore(ctx.userId, p.input);
-      const preview = await importPreview(ctx.userId, p.input.importFileId, p.page, p.pageSize);
-      return completed(
-        "Mapping applied",
-        `${counts.ready} ready, ${counts.duplicates} duplicates, ${counts.errors} unparseable`,
-        preview,
-      );
-    },
-  }),
-
-  write({
-    name: "commit_import",
-    title: "Commit import",
-    description:
-      "Step 3 of the import wizard: write the previewed rows into the ledger. Every `pending` row not listed in `excludeRowIds` becomes a transaction with status `imported` (type income when the amount is >= 0, else expense; dated at the parsed date; in the account's currency). Imported transactions count in the account balance immediately and wait in the Inbox for review. Duplicates are excluded by default, as on screen, and marked rejected; list the ones you want anyway in `includeDuplicateRowIds` (they are imported flagged as a suspected duplicate of the matched transaction; only near-duplicates can be forced: a row whose external id is already used on the account, or that has the same date+amount+description as an already imported transaction, is refused because the ledger keeps both unique per account). Error rows are always skipped. All-or-nothing: the account balance is recomputed and the import sealed in one transaction, then every active rule with runOnImport runs on the new transactions. A committed import can't be committed again or deleted. Returns created and rulesApplied.",
-    risk: "sensitive",
-    requiredScope: "transactions:write",
-    input: z.object({
-      importFileId: z.string().uuid(),
-      excludeRowIds: z.array(z.string().uuid()).max(5000).default([]).describe("ready rows to skip"),
-      includeDuplicateRowIds: z.array(z.string().uuid()).max(5000).default([]).describe("duplicate rows to import anyway"),
-    }),
-    async prepare(ctx, args) {
-      const file = await requireImport(ctx.userId, args.importFileId);
-      if (file.status !== "previewed") {
-        throw new Error(
-          file.status === "committed" ? "Import already committed." : "Map and preview the file (apply_import_mapping) before committing.",
-        );
-      }
-      const byId = new Map(file.rows.map((r) => [r.id, r]));
-      for (const id of args.excludeRowIds) if (!byId.has(id)) throw new Error(`Row ${id} is not part of this import.`);
-      for (const id of args.includeDuplicateRowIds) {
-        const row = byId.get(id);
-        if (!row) throw new Error(`Row ${id} is not part of this import.`);
-        if (row.status !== "duplicate") throw new Error(`Row ${row.rowIndex + 1} is not a duplicate (status ${row.status}).`);
-      }
-      const include = new Set(args.includeDuplicateRowIds);
-      const excluded = new Set(args.excludeRowIds.filter((id) => !include.has(id)));
-      for (const row of file.rows) if (row.status === "duplicate" && !include.has(row.id)) excluded.add(row.id);
-      const importing = file.rows.filter(
-        (r) => (r.status === "pending" || include.has(r.id)) && !excluded.has(r.id),
-      );
-      const willImport = importing.length;
-      // The ledger keeps two per-account unique keys: the provider reference
-      // (external id) and, among imported rows, the date+amount+description
-      // hash. A forced duplicate that collides on either — with the matched
-      // transaction or another row of this batch — would abort the whole
-      // all-or-nothing commit, so it is refused up front, by row number.
-      const hashOf = (r: (typeof file.rows)[number]) =>
-        r.parsedDate && r.parsedAmountMinor !== null
-          ? computeImportHash({
-              accountId: file.accountId!,
-              date: r.parsedDate,
-              amountMinor: r.parsedAmountMinor,
-              description: r.parsedDescription ?? "Imported transaction",
-            })
-          : null;
-      for (const id of include) {
-        const row = byId.get(id)!;
-        const ref = row.parsedExternalId;
-        const hash = hashOf(row);
-        const others = importing.filter((r) => r.id !== row.id);
-        const matched = row.duplicateOfTransaction
-          ? await getTransaction(ctx.userId, row.duplicateOfTransaction.id)
-          : null;
-        if (ref && (others.some((r) => r.parsedExternalId === ref) || matched?.externalId === ref)) {
-          throw new Error(
-            `Row ${row.rowIndex + 1} can't be imported anyway: its external id "${ref}" is already used on this account (each reference is unique per account).`,
-          );
-        }
-        if (
-          hash &&
-          (others.some((r) => hashOf(r) === hash) || (matched?.importFileId && matched.importHash === hash))
-        ) {
-          throw new Error(
-            `Row ${row.rowIndex + 1} can't be imported anyway: an imported transaction with the same date, amount and description already exists on this account (imports are unique on that triple).`,
-          );
-        }
-      }
-      const errors = file.rows.filter((r) => r.status === "error").length;
-      return {
-        payload: { importFileId: file.id, excludedRowIds: [...excluded], includeDuplicateRowIds: [...include] },
-        title: "Commit this import?",
-        summary: `${willImport} transaction(s) from ${file.fileName} into ${file.account?.name ?? "the account"}.`,
-        fields: [
-          { label: "Will import", value: String(willImport) },
-          { label: "Excluded / rejected", value: String(excluded.size) },
-          { label: "Duplicates included", value: String(include.size) },
-          { label: "Unparseable (skipped)", value: String(errors) },
-        ],
-        affectedCount: willImport,
-        undoable: false,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as { importFileId: string; excludedRowIds: string[]; includeDuplicateRowIds: string[] };
-      if (p.includeDuplicateRowIds.length) {
-        await includeDuplicateRowsCore(ctx.userId, { rowIds: p.includeDuplicateRowIds });
-      }
-      const r = await commitImportCore(ctx.userId, { importFileId: p.importFileId, excludedRowIds: p.excludedRowIds });
-      return completed(`Imported ${r.created}`, `${r.rulesApplied} rule change(s) applied`, {
-        importFileId: p.importFileId,
-        ...r,
-      });
-    },
-  }),
-
   write({
     name: "delete_import",
     title: "Delete import",

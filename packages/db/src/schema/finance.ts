@@ -18,7 +18,7 @@ import { users } from "./auth";
 import { accounts } from "./accounts";
 import { categories } from "./taxonomy";
 import { transactions } from "./transactions";
-import { recurringTransactions } from "./planning";
+import { bills, recurringTransactions } from "./planning";
 
 export const confidenceEnum = pgEnum("forecast_confidence", ["actual", "confirmed", "high", "medium", "low"]);
 export const reserveKindEnum = pgEnum("financial_reserve_kind", ["hard", "soft"]);
@@ -175,6 +175,28 @@ export const recurringOccurrenceSettlements = pgTable("recurring_occurrence_sett
   uniqueIndex("recurring_settlements_occurrence_unique").on(t.recurringTransactionId, t.occurrenceDate),
   uniqueIndex("recurring_settlements_transaction_unique").on(t.transactionId),
   index("recurring_settlements_user_idx").on(t.userId),
+]);
+
+/**
+ * Which ledger facts paid which due date of a bill (PRD R2, R3, R10).
+ *
+ * A bill is a projection; only Open Finance creates transactions, so marking a
+ * bill paid never writes one — it points at the rows that already paid it. One
+ * due date may be settled by several rows (a bill paid in two transfers), and a
+ * row pays at most one bill occurrence, which the unique index enforces.
+ */
+export const billPayments = pgTable("bill_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  billId: uuid("bill_id").notNull().references(() => bills.id, { onDelete: "cascade" }),
+  /** The due date this payment settled — the bill's nextDueDate when it was marked paid. */
+  dueDate: date("due_date", { mode: "string" }).notNull(),
+  transactionId: uuid("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  createdAt: date("created_at", { mode: "string" }).notNull().default(sql`CURRENT_DATE`),
+}, (t) => [
+  uniqueIndex("bill_payments_transaction_unique").on(t.transactionId),
+  index("bill_payments_bill_due_idx").on(t.billId, t.dueDate),
+  index("bill_payments_user_idx").on(t.userId),
 ]);
 
 export const purchasePlans = pgTable("purchase_plans", {

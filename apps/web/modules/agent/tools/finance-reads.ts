@@ -127,7 +127,7 @@ export const METHODOLOGY = {
     rule: "The forecast keeps only the highest-confidence event per logicalKey (tie: lowest id). An event with resolvedByTransactionId has been settled by a real transaction and leaves the active projection (R2/R3), so an estimate and the confirmed bill, or a real and a projected parcel, never both count.",
     confidenceBySource: [
       "Persisted projected events: the confidence stored with them.",
-      "Fixed bill: HIGH. Variable bill: MEDIUM when the amount comes from the last transaction that actually paid it, LOW while only the typed estimate exists (PRD §9.10).",
+      "Fixed bill: HIGH. Variable bill: MEDIUM when the amount comes from the transactions linked as its latest payment, LOW while only the typed estimate exists (PRD §9.10).",
       "Recurring rule: HIGH; MEDIUM for an occurrence past its date, still inside the match window and not yet settled (projected on today, as owed).",
       "Card statement: HIGH, or CONFIRMED once the real statement total is recorded (one cash event per cycle carries one confidence; a card-charged bill's own confidence is folded into it).",
       "Budget estimate: LOW (a manual estimate).",

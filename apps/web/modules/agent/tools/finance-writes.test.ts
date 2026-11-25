@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
+  billPayments,
   accounts,
   balanceSnapshots,
   bills,
@@ -20,6 +21,7 @@ import {
 } from "@kosh/db";
 import { todayIso } from "@kosh/domain";
 import { getCardStatement, getFinancePosition } from "@/modules/finance/queries";
+import { insertManualCardPurchase } from "@/test-support/manual-card-purchase";
 import type { Scope, ToolContext } from "../types";
 import { financeWritesReadTools, financeWritesTools } from "./finance-writes";
 
@@ -115,16 +117,22 @@ describe("cards", () => {
     expect(card).toMatchObject({ creditLimitMinor: 600_000, defaultDueDay: 7, defaultClosingDay: 25 });
   });
 
-  it("register_card_purchase creates the expense and parcels summing to the total", async () => {
-    const { result } = await run("register_card_purchase", {
-      cardId,
-      description: "Notebook",
-      amount: 100,
-      installments: 3,
-      purchaseDate: todayIso(),
-      category: `Groceries ${stamp}`,
+  it("offers no tool to register a card purchase by hand (PRD R10)", async () => {
+    expect(financeWritesTools.map((t) => t.name)).not.toContain("register_card_purchase");
+  });
+
+  it("reads a purchase registered before R10: the expense and parcels summing to the total", async () => {
+    const category = await db.query.categories.findFirst({
+      where: and(eq(categories.userId, userId), eq(categories.name, `Groceries ${stamp}`)),
     });
-    expect(result.detail).toMatch(/3\/3/);
+    await insertManualCardPurchase(userId, {
+      creditCardId: cardId,
+      description: "Notebook",
+      totalAmount: 100,
+      totalInstallments: 3,
+      purchaseDate: todayIso(),
+      categoryId: category?.id,
+    });
     const purchase = await db.query.creditCardPurchases.findFirst({
       where: eq(creditCardPurchases.creditCardId, cardId),
       with: { installmentPlans: { with: { installments: true } } },
@@ -220,12 +228,33 @@ describe("bills", () => {
     expect(out.candidates).toEqual([expect.objectContaining({ description: "Streaming charge", amountMinor: -4_200 })]);
   });
 
-  it("mark_bill_paid with an amount records the payment and advances the due date", async () => {
-    await run("mark_bill_paid", { id: billId, amount: 41.5, paymentDate: "2030-01-09" });
+  it("mark_bill_paid links the rows that paid it, creates none, and advances the due date", async () => {
+    const parts = await db
+      .insert(transactions)
+      .values([
+        { userId, accountId: bankId, type: "expense", status: "posted", date: "2030-01-08", amountMinor: -2_000, currencyCode: "BRL", description: "Part 1" },
+        { userId, accountId: bankId, type: "expense", status: "posted", date: "2030-01-09", amountMinor: -2_150, currencyCode: "BRL", description: "Part 2" },
+      ])
+      .returning({ id: transactions.id });
+    const before = await db.$count(transactions, eq(transactions.userId, userId));
+
+    await run("mark_bill_paid", { id: billId, transactionIds: parts.map((p) => p.id) });
+
+    expect(await db.$count(transactions, eq(transactions.userId, userId))).toBe(before);
     const bill = await db.query.bills.findFirst({ where: eq(bills.id, billId) });
-    expect(bill).toMatchObject({ nextDueDate: "2030-02-10", lastPaidDate: "2030-01-09" });
-    const paid = await db.query.transactions.findFirst({ where: eq(transactions.billId, billId) });
-    expect(paid).toMatchObject({ amountMinor: -4_150, accountId: bankId, date: "2030-01-09" });
+    expect(bill).toMatchObject({ nextDueDate: "2030-02-10", lastPaidDate: "2030-01-09", lastPaidTransactionId: parts[1]!.id });
+    const payments = await db.query.billPayments.findMany({ where: eq(billPayments.billId, billId) });
+    expect(payments.map((p) => p.dueDate)).toEqual(["2030-01-10", "2030-01-10"]);
+
+    // Re-sending the same rows is a no-op; the due date does not move twice.
+    await run("mark_bill_paid", { id: billId, transactionIds: parts.map((p) => p.id) });
+    expect((await db.query.bills.findFirst({ where: eq(bills.id, billId) }))!.nextDueDate).toBe("2030-02-10");
+  });
+
+  it("mark_bill_paid refuses without a transaction", () => {
+    const tool = financeWritesTools.find((t) => t.name === "mark_bill_paid")!;
+    expect(() => tool.input.parse({ id: billId, transactionIds: [] })).toThrow();
+    expect(() => tool.input.parse({ id: billId, amount: 41.5 })).toThrow();
   });
 
   it("delete_bill removes it", async () => {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accounts, bills, db, transactions, users } from "@kosh/db";
+import { accounts, billPayments, bills, db, transactions, users } from "@kosh/db";
 import { todayIso } from "@kosh/domain";
 import { buildUserForecastDetailed } from "./queries";
 
@@ -17,6 +17,7 @@ const userId = `amount_strategy_${stamp}`;
 let fixedBillId: string;
 let variableWithHistoryId: string;
 let variableNoHistoryId: string;
+let variableSplitId: string;
 
 beforeAll(async () => {
   await db.insert(users).values({ id: userId, name: "Amount strategy probe", email: `${userId}@kosh.test` });
@@ -80,6 +81,36 @@ beforeAll(async () => {
     })
     .returning({ id: bills.id });
   variableNoHistoryId = noHistory!.id;
+
+  // Paid in two parts for its latest due date; an older, larger payment must
+  // not leak into the sum (PRD R10: payments are recorded per due date).
+  const [split] = await db
+    .insert(bills)
+    .values({
+      userId,
+      name: "Condo",
+      expectedAmountMinor: 50_000,
+      currencyCode: "INR",
+      recurrence: "monthly",
+      amountStrategy: "variable",
+      nextDueDate,
+    })
+    .returning({ id: bills.id });
+  variableSplitId = split!.id;
+  const accountId = (await db.query.accounts.findFirst({ where: eq(accounts.userId, userId) }))!.id;
+  const rows = await db
+    .insert(transactions)
+    .values([
+      { userId, accountId, type: "expense", status: "posted", date: "2026-07-10", amountMinor: -90_000, currencyCode: "INR", description: "Condo July", billId: variableSplitId },
+      { userId, accountId, type: "expense", status: "posted", date: "2026-08-09", amountMinor: -30_000, currencyCode: "INR", description: "Condo Aug 1/2", billId: variableSplitId },
+      { userId, accountId, type: "expense", status: "posted", date: "2026-08-10", amountMinor: -12_500, currencyCode: "INR", description: "Condo Aug 2/2", billId: variableSplitId },
+    ])
+    .returning({ id: transactions.id });
+  await db.insert(billPayments).values([
+    { userId, billId: variableSplitId, dueDate: "2026-07-10", transactionId: rows[0]!.id },
+    { userId, billId: variableSplitId, dueDate: "2026-08-10", transactionId: rows[1]!.id },
+    { userId, billId: variableSplitId, dueDate: "2026-08-10", transactionId: rows[2]!.id },
+  ]);
 });
 
 afterAll(async () => {
@@ -100,6 +131,14 @@ describe("bill amount strategy", () => {
     const event = forecast.events.find((item) => item.sourceType === "bill" && item.id.includes(variableWithHistoryId));
 
     expect(event?.amountMinor).toBe(-24_730);
+    expect(event?.confidence).toBe("MEDIUM");
+  });
+
+  it("projects a variable bill paid in parts at the sum of its latest payment", async () => {
+    const { forecast } = await buildUserForecastDetailed(userId, 5);
+    const event = forecast.events.find((item) => item.sourceType === "bill" && item.id.includes(variableSplitId));
+
+    expect(event?.amountMinor).toBe(-42_500);
     expect(event?.confidence).toBe("MEDIUM");
   });
 
