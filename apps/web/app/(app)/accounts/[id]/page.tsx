@@ -1,29 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { addDays, todayIso } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
+import { getAccount, getAccountBalanceHistory, getAccountTransactions } from "@/modules/accounts/queries";
+import { listConnections } from "@/modules/open-finance/queries";
+import { getUserSettings } from "@/modules/settings/queries";
+import { formatDayHeading, formatDayMonth, formatMoney } from "@/lib/format";
 import {
-  getAccount,
-  getAccountBalanceHistory,
-  getAccountTransactions,
-} from "@/modules/accounts/queries";
-import { formatDate, formatDateShort, formatMoney } from "@/lib/format";
-import { todayIso } from "@kosh/domain";
+  BigNumber,
+  CategoryAvatar,
+  ItemRow,
+  Panel,
+  PanelLabel,
+  ScreenBody,
+  ScreenHeader,
+} from "@/components/horizon/kit";
+import { Marks } from "@/components/horizon/marks";
+import { Button } from "@/components/ui/button";
 import { RecordBalanceDialog } from "./record-balance-dialog";
 import { EditAccountDialog } from "./edit-account-dialog";
-import { PageHeader } from "@/components/app-shell/page-header";
-import { Amount } from "@/components/transactions/amount";
-import { CategoryBadge } from "@/components/transactions/category-badge";
-import { StatusBadge } from "@/components/transactions/status-badge";
-import { BalanceChart } from "@/components/charts/balance-chart";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -32,176 +28,117 @@ const TYPE_LABEL: Record<string, string> = {
   cash: "Cash",
   wallet: "Wallet",
   credit_card: "Credit card",
-  liability: "Liability",
+  liability: "Loan",
   investment: "Investment",
 };
 
-export default async function AccountDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+/** Account detail (frame 12): balance with its recent history as marks, then its activity. */
+export default async function AccountDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   const account = await getAccount(user.id, id);
   if (!account) notFound();
 
-  const [history, recentTransactions] = await Promise.all([
+  const [history, recent, settings, connections] = await Promise.all([
     getAccountBalanceHistory(user.id, id),
     getAccountTransactions(user.id, id, 25),
+    getUserSettings(user.id),
+    listConnections(user.id),
   ]);
+  const today = todayIso();
+  const money = (minor: number, signed = false) =>
+    formatMoney(minor, account.currencyCode, { locale: settings.locale, signDisplay: signed && minor > 0 ? "always" : "auto" });
+  const connection = connections.find((c) => c.links.some((link) => link.accountId === account.id));
+  const marks = history.slice(-30);
 
   return (
     <>
-      <PageHeader title={account.name} description={TYPE_LABEL[account.type]}>
-        <EditAccountDialog
-          account={{
-            id: account.id,
-            name: account.name,
-            currencyCode: account.currencyCode,
-            institution: account.institution,
-            limitMinor: account.limitMinor,
-            includeInNetWorth: account.includeInNetWorth,
-            isArchived: account.isArchived,
-          }}
-        />
-        <RecordBalanceDialog accountId={account.id} todayIso={todayIso()} />
-        <Button asChild variant="outline" size="sm" className="h-8">
-          <Link href={`/transactions?accountId=${account.id}`}>
-            All transactions
-          </Link>
-        </Button>
-      </PageHeader>
-      <main className="flex flex-col gap-5 p-4 md:p-6">
-        <section className="grid gap-4 lg:grid-cols-3">
-          <Card className="gap-2 px-5 py-4">
-            <p className="micro-label">Current balance</p>
-            <Amount
-              amountMinor={account.currentBalanceMinor}
-              currencyCode={account.currencyCode}
-              className="text-2xl font-medium"
-              muted={account.currentBalanceMinor < 0}
-            />
-            <div className="space-y-0.5 text-xs text-muted-foreground">
-              {account.institution && <p>{account.institution}</p>}
-              {account.accountNumberMask && (
-                <p className="font-amount">{account.accountNumberMask}</p>
-              )}
-              {account.upiId && <p className="font-amount">{account.upiId}</p>}
-              {account.openingBalanceDate && (
-                <p>
-                  Opened with{" "}
-                  <span className="font-amount">
-                    {formatMoney(account.openingBalanceMinor, account.currencyCode)}
-                  </span>{" "}
-                  on {formatDate(account.openingBalanceDate)}
-                </p>
-              )}
-              {account.limitMinor !== null && (
-                <p>
-                  {account.type === "credit_card" ? "Limit" : "Principal"}:{" "}
-                  <span className="font-amount">
-                    {formatMoney(account.limitMinor, account.currencyCode)}
-                  </span>
-                </p>
-              )}
-            </div>
-            <div className="mt-1 flex gap-1.5">
-              {!account.includeInNetWorth && (
-                <Badge variant="outline" className="text-[10px]">
-                  excluded from net worth
-                </Badge>
-              )}
-              {account.isArchived && (
-                <Badge variant="outline" className="text-[10px]">
-                  archived
-                </Badge>
-              )}
-            </div>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="micro-label">Balance · 4 months</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {history.length > 1 ? (
-                <BalanceChart
-                  data={history.map((h) => ({
-                    date: h.date,
-                    balanceMinor: h.balanceMinor,
-                  }))}
-                  currencyCode={account.currencyCode}
-                  className="h-48 w-full"
-                />
-              ) : (
-                <div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-                  Balance history builds up as transactions arrive.
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </section>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="micro-label">Recent activity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentTransactions.length === 0 ? (
-              <div className="flex h-32 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-                No transactions on this account yet.
-              </div>
+      <ScreenHeader
+        back={{ href: "/accounts", label: "Accounts" }}
+        eyebrow={connection ? `Open Finance · ${connection.connectorName ?? connection.label ?? "bank"}` : TYPE_LABEL[account.type]}
+        title={account.name}
+      />
+      <ScreenBody className="lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="flex flex-col gap-3 lg:gap-4">
+          <Panel className="gap-2.5">
+            <PanelLabel>{account.type === "credit_card" ? "Balance on the card" : "Balance"}</PanelLabel>
+            <BigNumber>{money(account.currentBalanceMinor)}</BigNumber>
+            {marks.length > 1 ? (
+              <Marks
+                size="small"
+                className="pt-1.5"
+                values={marks.map((m) => m.balanceMinor)}
+                lit={new Set([marks.length - 1])}
+                label={`Balance over the last ${marks.length} recorded days.`}
+                startLabel={formatDayMonth(marks[0]!.date)}
+                endLabel="Today"
+              />
             ) : (
-              <ul className="divide-y divide-dashed">
-                {recentTransactions.map((tx) => {
-                  const incoming =
-                    tx.type === "transfer" && tx.transferAccountId === account.id;
-                  const effectiveAmount = incoming ? -tx.amountMinor : tx.amountMinor;
-                  return (
-                    <li
-                      key={tx.id}
-                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm">
-                          {tx.merchant ?? tx.description}
-                          {tx.type === "transfer" && (
-                            <span className="text-muted-foreground">
-                              {incoming
-                                ? ` ← ${tx.account?.name}`
-                                : tx.transferAccount
-                                  ? ` → ${tx.transferAccount.name}`
-                                  : ""}
-                            </span>
-                          )}
-                        </p>
-                        <div className="mt-0.5 flex items-center gap-2">
-                          <span className="font-amount text-xs text-muted-foreground">
-                            {formatDateShort(tx.date)}
-                          </span>
-                          <CategoryBadge
-                            category={tx.category}
-                            className="px-1.5 py-0 text-[10px]"
-                          />
-                          {tx.status !== "posted" && (
-                            <StatusBadge status={tx.status} className="text-[10px]" />
-                          )}
-                        </div>
-                      </div>
-                      <Amount
-                        amountMinor={effectiveAmount}
-                        currencyCode={tx.currencyCode}
-                        className="text-sm"
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
+              <p className="text-[13px] font-medium text-ink-3">The balance history builds up as the bank reports it.</p>
             )}
-          </CardContent>
-        </Card>
-      </main>
+            {account.limitMinor !== null && (
+              <p className="text-[13px] font-medium text-ink-3">
+                {account.type === "credit_card" ? "Limit" : "Principal"} {money(account.limitMinor)}
+                {!account.includeInNetWorth ? " · off net worth" : ""}
+              </p>
+            )}
+          </Panel>
+          <div className="flex flex-wrap gap-2">
+            <EditAccountDialog
+              account={{
+                id: account.id,
+                name: account.name,
+                currencyCode: account.currencyCode,
+                institution: account.institution,
+                limitMinor: account.limitMinor,
+                includeInNetWorth: account.includeInNetWorth,
+                isArchived: account.isArchived,
+              }}
+            />
+            <RecordBalanceDialog accountId={account.id} todayIso={today} />
+            <Button asChild variant="secondary" size="sm">
+              <Link href={`/transactions?accountId=${account.id}`}>All activity</Link>
+            </Button>
+          </div>
+        </div>
+
+        <Panel className="gap-3.5">
+          <PanelLabel>This account</PanelLabel>
+          {recent.length === 0 ? (
+            <p className="text-base text-ink-2">No activity on this account yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-3.5">
+              {recent.map((tx) => {
+                // Seen from this account, an incoming transfer is money in.
+                const incoming = tx.type === "transfer" && tx.transferAccountId === account.id;
+                const shown = incoming ? -tx.amountMinor : tx.amountMinor;
+                const day = formatDayHeading(tx.date, today, addDays(today, -1));
+                return (
+                  <li key={tx.id}>
+                    <Link
+                      href={`/transactions?focus=${tx.id}&accountId=${account.id}`}
+                      className="flex min-h-12 items-center rounded-[14px] outline-none focus-visible:outline-2 focus-visible:outline-ink"
+                    >
+                      <ItemRow
+                        leading={<CategoryAvatar color={tx.type === "transfer" ? null : tx.category?.color} seed={tx.type === "transfer" ? null : tx.category?.name} />}
+                        title={tx.merchant ?? tx.description}
+                        subtitle={
+                          tx.type === "transfer"
+                            ? `${day} · ${incoming ? `from ${tx.account?.name ?? "account"}` : `to ${tx.transferAccount?.name ?? "account"}`}`
+                            : `${day} · ${tx.category?.name ?? "Uncategorized"}`
+                        }
+                        value={tx.type === "transfer" ? money(Math.abs(shown)) : money(shown, true)}
+                        note={tx.status === "pending" ? "Pending" : tx.status === "rejected" ? "Excluded" : undefined}
+                        muted={tx.status === "rejected"}
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      </ScreenBody>
     </>
   );
 }

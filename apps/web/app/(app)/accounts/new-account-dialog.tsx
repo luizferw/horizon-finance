@@ -104,10 +104,9 @@ export function NewAccountDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="h-8">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
-          <span className="hidden sm:inline">New account</span>
-          <span className="sm:hidden">New</span>
+          New account
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">

@@ -58,7 +58,7 @@ export function RecordBalanceDialog({ accountId, todayIso }: { accountId: string
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8">
+        <Button variant="secondary" size="sm">
           <HugeiconsIcon icon={CheckmarkCircle02Icon} />
           Record balance
         </Button>

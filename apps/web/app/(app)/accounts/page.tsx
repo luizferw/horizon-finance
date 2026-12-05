@@ -1,36 +1,39 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { requireUser } from "@/lib/session";
+import { getNetWorthSummary, listAccounts, type AccountRow } from "@/modules/accounts/queries";
+import { listConnections } from "@/modules/open-finance/queries";
+import { getUserSettings } from "@/modules/settings/queries";
+import { todayIso } from "@kosh/domain";
+import { formatDayMonth, formatMoney } from "@/lib/format";
 import {
-  listAccounts,
-  getNetWorthSummary,
-  type AccountRow,
-} from "@/modules/accounts/queries";
-import { PageHeader } from "@/components/app-shell/page-header";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { cn } from "@/lib/utils";
+  BigNumber,
+  EmptyState,
+  ItemRow,
+  Panel,
+  PanelLabel,
+  RuleList,
+  ScreenBody,
+  ScreenHeader,
+} from "@/components/horizon/kit";
 import { NewAccountDialog } from "./new-account-dialog";
-import { formatMoney } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Accounts" };
 
-const TYPE_META: Record<string, { label: string; explainer: string }> = {
-  asset: { label: "Bank accounts", explainer: "Savings and current — money you own" },
-  cash: { label: "Cash", explainer: "Physical wallets and petty cash" },
-  wallet: { label: "Wallets", explainer: "UPI and prepaid — PhonePe, Paytm, GPay" },
-  investment: { label: "Investments", explainer: "Stocks, funds, FD/RD, gold, PPF/EPF/NPS" },
-  credit_card: { label: "Credit cards", explainer: "Balances are what you owe this cycle" },
-  liability: { label: "Liabilities", explainer: "Loans and debts that shrink over time" },
-};
-const TYPE_ORDER = Object.keys(TYPE_META);
+const GROUPS: Array<{ label: string; types: AccountRow["type"][] }> = [
+  { label: "Cash", types: ["asset", "cash", "wallet"] },
+  { label: "Investments", types: ["investment"] },
+  { label: "Cards", types: ["credit_card"] },
+  { label: "Loans", types: ["liability"] },
+];
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** "Synced today, 09:27" — when the bank last answered, in the server's time zone. */
+function syncedLabel(at: Date, today: string): string {
+  const day = at.toLocaleDateString("en-CA");
+  return `Synced ${day === today ? "today" : formatDayMonth(day)}, ${clock.format(at)}`;
+}
 
 export default async function AccountsPage({
   searchParams,
@@ -39,272 +42,105 @@ export default async function AccountsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const [accounts, netWorth] = await Promise.all([
+  const [accounts, netWorth, settings, connections] = await Promise.all([
     listAccounts(user.id),
     getNetWorthSummary(user.id),
+    getUserSettings(user.id),
+    listConnections(user.id),
   ]);
+  const currency = netWorth.currencyCode;
+  const money = (minor: number, code = currency) => formatMoney(minor, code, { locale: settings.locale });
   const active = accounts.filter((a) => !a.isArchived);
   const archived = accounts.filter((a) => a.isArchived);
-  const currency = netWorth.currencyCode;
 
-  const groups = TYPE_ORDER.map((type) => ({
-    type,
-    ...TYPE_META[type]!,
-    accounts: active.filter((a) => a.type === type),
-  })).filter((g) => g.accounts.length > 0);
+  // Which bank connection feeds each account, for "Synced … ago".
+  const syncedAt = new Map<string, Date>();
+  for (const connection of connections) {
+    if (!connection.lastSyncedAt) continue;
+    for (const link of connection.links) {
+      if (link.accountId) syncedAt.set(link.accountId, connection.lastSyncedAt);
+    }
+  }
+  const today = todayIso();
+  const subtitle = (account: AccountRow) => {
+    const synced = syncedAt.get(account.id);
+    if (synced) return syncedLabel(synced, today);
+    if (account.type === "credit_card") return account.limitMinor ? `Limit ${money(account.limitMinor, account.currencyCode)}` : "Card";
+    if (!account.includeInNetWorth) return "Off net worth";
+    return account.institution ?? "Manual balance";
+  };
+
+  const newAccount = <NewAccountDialog defaultCurrency={currency} defaultOpen={params.new === "1"} />;
 
   return (
     <>
-      <PageHeader
-        title="Accounts"
-        description={`Net worth uses ${currency}; foreign-currency accounts are listed but excluded from the total.`}
-      >
-        <NewAccountDialog defaultCurrency={currency} defaultOpen={params.new === "1"} />
-      </PageHeader>
-
-      <main className="mx-auto w-full max-w-screen-2xl space-y-10 px-4 py-6 md:space-y-14 md:px-8 md:py-8">
-        {/* ── Movement I · The standing ─────────────────────────────────── */}
-        <section
-          className="row-in"
-          style={{ "--i": 0 } as React.CSSProperties}
-          aria-label="Net worth"
-        >
-          <span className="micro-label">Net worth</span>
-          <p className="mt-1.5 font-amount text-[clamp(2.25rem,5.5vw,3.25rem)] leading-[0.95] font-medium tracking-[-0.03em] text-foreground tabular-nums">
-            {formatMoney(netWorth.netWorthMinor, currency)}
-          </p>
-          <Meter
-            assets={netWorth.assetsMinor}
-            liabilities={netWorth.liabilitiesMinor}
-            currency={currency}
-          />
-        </section>
-
-        {/* ── Movement II · What you hold ───────────────────────────────── */}
-        {active.length === 0 ? (
-          <Empty className="border border-dashed py-16">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <HugeiconsIcon icon={Wallet01Icon} />
-              </EmptyMedia>
-              <EmptyTitle>No accounts yet</EmptyTitle>
-              <EmptyDescription>
-                Start with the account your salary lands in. Opening balances keep
-                history honest.
-              </EmptyDescription>
-            </EmptyHeader>
-            <NewAccountDialog defaultCurrency={currency} />
-          </Empty>
-        ) : (
-          <div
-            className="row-in space-y-10"
-            style={{ "--i": 1 } as React.CSSProperties}
-          >
-            {groups.map((group) => {
-              const subtotal = group.accounts.reduce(
-                (s, a) => s + a.currentBalanceMinor,
-                0,
-              );
-              return (
-                <section key={group.type}>
-                  <div className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-medium text-foreground">
-                        {group.label}
-                      </h2>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {group.explainer}
-                      </p>
-                    </div>
-                    <LedgerFigure
-                      minor={subtotal}
-                      currency={currency}
-                      className="text-sm"
-                    />
-                  </div>
-                  <ul>
-                    {group.accounts.map((account, i) => (
-                      <AccountRowItem
-                        key={account.id}
-                        account={account}
-                        currency={currency}
-                        index={i}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
+      <ScreenHeader title="Accounts" />
+      {active.length === 0 ? (
+        <EmptyState title="No accounts yet" action={newAccount}>
+          Connect a bank in Settings › Open Finance, or add an account to record its balance by hand.
+        </EmptyState>
+      ) : (
+        <ScreenBody className="lg:grid lg:grid-cols-2 lg:items-start">
+          <div className="flex flex-col gap-3 lg:gap-4">
+            <Panel className="row-in">
+              <PanelLabel>Net worth</PanelLabel>
+              <BigNumber>{money(netWorth.netWorthMinor)}</BigNumber>
+              <p className="text-base text-ink-2">
+                {money(netWorth.assetsMinor)} held · {money(netWorth.liabilitiesMinor)} owed
+              </p>
+            </Panel>
+            {GROUPS.slice(0, 2).map((group) => (
+              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => group.types.includes(a.type))} subtitle={subtitle} money={money} />
+            ))}
           </div>
-        )}
-
-        {archived.length > 0 && (
-          <section>
-            <h2 className="micro-label">Archived</h2>
-            <ul className="mt-2.5">
-              {archived.map((account) => (
-                <li key={account.id} className="border-b border-border/50 last:border-0">
-                  <Link
-                    href={`/accounts/${account.id}`}
-                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.025] hover:text-foreground"
-                  >
-                    <span className="truncate">{account.name}</span>
-                    <LedgerFigure
-                      minor={account.currentBalanceMinor}
-                      currency={currency}
-                      className="text-xs"
-                      muted
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </main>
+          <div className="flex flex-col gap-3 lg:gap-4">
+            {GROUPS.slice(2).map((group) => (
+              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => group.types.includes(a.type))} subtitle={subtitle} money={money} />
+            ))}
+            {archived.length > 0 && (
+              <AccountGroup label="Archived" accounts={archived} subtitle={() => "Archived"} money={money} muted />
+            )}
+            <div className="flex justify-center pt-1 lg:justify-start">{newAccount}</div>
+          </div>
+        </ScreenBody>
+      )}
     </>
   );
 }
 
-/* ─────────────────────────────── Pieces ─────────────────────────────── */
-
-/**
- * Owned against owed as one proportional rule — fern carries assets, clay
- * liabilities; the split width is the truth of the ratio, legible before the
- * figures are read.
- */
-function Meter({
-  assets,
-  liabilities,
-  currency,
+function AccountGroup({
+  label,
+  accounts,
+  subtitle,
+  money,
+  muted = false,
 }: {
-  assets: number;
-  liabilities: number;
-  currency: string;
-}) {
-  const total = assets + liabilities;
-  const assetPct = total > 0 ? (assets / total) * 100 : 100;
-  return (
-    <div className="mt-5 max-w-xl">
-      <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full">
-        <span
-          className="grow-x h-full rounded-full bg-primary"
-          style={{ width: `${assetPct}%`, "--i": 0 } as React.CSSProperties}
-        />
-        {liabilities > 0 && (
-          <span
-            className="grow-x h-full flex-1 rounded-full bg-destructive/55"
-            style={{ "--i": 1 } as React.CSSProperties}
-          />
-        )}
-      </div>
-      <div className="mt-2.5 flex items-center justify-between text-xs">
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-muted-foreground">Assets</span>
-          <span className="font-amount text-foreground tabular-nums">
-            {formatMoney(assets, currency)}
-          </span>
-        </span>
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-muted-foreground">Owe</span>
-          <span className="font-amount text-foreground tabular-nums">
-            {formatMoney(liabilities, currency)}
-          </span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** A ledger amount: mono, tabular, plain ink; negatives drop to a quiet clay. */
-function LedgerFigure({
-  minor,
-  currency,
-  className,
-  muted,
-}: {
-  minor: number;
-  currency: string;
-  className?: string;
+  label: string;
+  accounts: AccountRow[];
+  subtitle: (account: AccountRow) => string;
+  money: (minor: number, code?: string) => string;
   muted?: boolean;
 }) {
+  if (accounts.length === 0) return null;
   return (
-    <span
-      className={cn(
-        "font-amount tabular-nums whitespace-nowrap",
-        muted
-          ? "text-muted-foreground"
-          : minor < 0
-            ? "text-destructive/80"
-            : "text-foreground",
-        className,
-      )}
-    >
-      {formatMoney(minor, currency)}
-    </span>
-  );
-}
-
-function AccountRowItem({
-  account,
-  currency,
-  index,
-}: {
-  account: AccountRow;
-  currency: string;
-  index: number;
-}) {
-  const meta: string[] = [];
-  if (account.institution) meta.push(account.institution);
-  if (account.accountNumberMask) meta.push(account.accountNumberMask);
-  else if (account.upiId) meta.push(account.upiId);
-
-  return (
-    <li
-      className="border-b border-border/50 last:border-0"
-      style={{ "--i": index } as React.CSSProperties}
-    >
-      <Link
-        href={`/accounts/${account.id}`}
-        className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-3 transition-colors duration-[var(--duration-state)] ease-[var(--ease-out-quint)] hover:bg-foreground/[0.025]"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">
-            {account.name}
-          </p>
-          {meta.length > 0 && (
-            <p className="truncate text-xs text-muted-foreground">
-              {meta.join(" · ")}
-            </p>
-          )}
-        </div>
-
-        {account.type === "credit_card" && account.limitMinor ? (
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            of{" "}
-            <span className="font-amount tabular-nums">
-              {formatMoney(account.limitMinor, currency)}
-            </span>{" "}
-            limit
-          </span>
-        ) : null}
-        {!account.includeInNetWorth && (
-          <span className="hidden rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground sm:inline">
-            off net worth
-          </span>
-        )}
-
-        <LedgerFigure
-          minor={account.currentBalanceMinor}
-          currency={account.currencyCode}
-          className="text-[0.9375rem]"
-        />
-        <HugeiconsIcon
-          icon={ArrowRight01Icon}
-          className="size-4 shrink-0 text-muted-foreground/40 transition-transform duration-[var(--duration-state)] ease-[var(--ease-out-quint)] group-hover:translate-x-0.5 group-hover:text-muted-foreground"
-          strokeWidth={2}
-        />
-      </Link>
-    </li>
+    <Panel>
+      <PanelLabel>{label}</PanelLabel>
+      <RuleList>
+        {accounts.map((account) => (
+          <Link
+            key={account.id}
+            href={`/accounts/${account.id}`}
+            className="-mx-2 flex min-h-12 items-center rounded-[14px] px-2 outline-none hover:bg-raised/50 focus-visible:outline-2 focus-visible:outline-ink"
+          >
+            <ItemRow
+              title={account.name}
+              subtitle={subtitle(account)}
+              value={money(account.currentBalanceMinor, account.currencyCode)}
+              muted={muted}
+            />
+          </Link>
+        ))}
+      </RuleList>
+    </Panel>
   );
 }
