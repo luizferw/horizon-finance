@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@kosh/db", "@kosh/domain"],
   serverExternalPackages: ["pg", "pg-boss"],
   output: "standalone",
+  // No `X-Powered-By: Next.js`: there is no reason to tell a scanner which
+  // framework and, by extension, which advisories to try.
+  poweredByHeader: false,
   // Pin the monorepo root. Without this Next infers it by walking up looking
   // for a lockfile, so an unrelated lockfile in a parent directory silently
   // changes the standalone output layout and breaks `node apps/web/server.js`.
