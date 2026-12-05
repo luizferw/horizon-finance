@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.stubEnv("PLUGGY_ENABLED", "false");
   vi.stubEnv("PLUGGY_CLIENT_ID", "");
   vi.stubEnv("PLUGGY_CLIENT_SECRET", "");
+  vi.stubEnv("KOSH_ALLOW_SIGN_UP", "false");
   vi.stubEnv("NODE_ENV", "production");
 });
 
@@ -39,6 +40,18 @@ describe("production env validation", () => {
     vi.stubEnv("APP_URL", "https://kosh.example.com");
     const { env } = await loadEnv();
     expect(env().APP_URL).toBe("https://kosh.example.com");
+  });
+
+  it("keeps sign-up closed by default", async () => {
+    vi.stubEnv("KOSH_ALLOW_SIGN_UP", undefined);
+    const { env } = await loadEnv();
+    expect(env().KOSH_ALLOW_SIGN_UP).toBe(false);
+  });
+
+  it("refuses to open sign-up in production", async () => {
+    vi.stubEnv("KOSH_ALLOW_SIGN_UP", "true");
+    const { env } = await loadEnv();
+    expect(() => env()).toThrow(/KOSH_ALLOW_SIGN_UP is for development and tests only/);
   });
 
   it("accepts loopback HTTP for local Docker deployments", async () => {

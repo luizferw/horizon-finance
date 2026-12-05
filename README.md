@@ -93,6 +93,21 @@ demo@kosh.local / demo1234
 Do not run `pnpm db:seed` against a database containing data you care about:
 it deliberately replaces the demo user and its related records.
 
+Sign-up over HTTP is closed: Horizon has one owner. On a fresh instance, create
+that user from the command line (the password is read from stdin), then sign in
+and turn on two-factor authentication in Settings → Security:
+
+```bash
+KOSH_USER_EMAIL=you@example.com KOSH_USER_NAME="You" pnpm user:create
+```
+
+In the Compose stack, run it in the one-shot `migrate` service, which carries the
+workspace tooling (the `web` image is a bare standalone server):
+
+```bash
+docker compose run --rm -e KOSH_USER_EMAIL=you@example.com migrate pnpm user:create
+```
+
 ## Docker Compose
 
 The Compose stack starts PostgreSQL, runs migrations, then starts Horizon. Its
@@ -125,11 +140,18 @@ ones are:
 | `POSTGRES_PASSWORD` | Compose | Password for the bundled PostgreSQL service. |
 | `KOSH_ENCRYPTION_KEY` | Production | Base64 32-byte key for selected sensitive columns. |
 | `KOSH_DISABLE_JOBS` | No | Disables in-process background jobs. |
+| `KOSH_ALLOW_SIGN_UP` | No | Opens HTTP sign-up for development and smoke tests; refused in production. |
 | `KOSH_AI_ENABLED` / `GEMINI_API_KEY` | No | Enables the optional Gemini integration. |
 | `KOSH_MCP_ENABLED` | No | Enables the optional external, read-only MCP endpoint. |
 
 Production startup rejects default database credentials, a weak/default auth
-secret, non-HTTPS non-loopback `APP_URL`, and a missing encryption key.
+secret, non-HTTPS non-loopback `APP_URL`, a missing encryption key, and open
+sign-up.
+
+Sessions last 90 days (refreshed at most daily). With two-factor
+authentication on, sign-in asks for an authenticator code after the password;
+a device marked as trusted skips it for 90 days, and backup codes cover a lost
+phone.
 
 ## Database, migrations, and backup
 

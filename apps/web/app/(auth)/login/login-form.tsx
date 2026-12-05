@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { signIn } from "@/lib/auth-client";
+import { SESSION_DAYS } from "@/lib/auth-policy";
+import { TwoFactorChallenge } from "@/components/auth/two-factor-challenge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -28,6 +29,7 @@ type FormValues = z.infer<typeof schema>;
 export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
@@ -36,17 +38,44 @@ export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
-    const { error } = await signIn.email({
+    const { data, error } = await signIn.email({
       email: values.email,
       password: values.password,
     });
     if (error) {
-      setServerError("Could not sign in. Check your email and password.");
+      setServerError(
+        error.status === 429
+          ? "Too many attempts. Wait a minute and try again."
+          : "Could not sign in. Check your email and password.",
+      );
       return;
     }
+    // Two-factor accounts get no session from the password alone: the server
+    // answers with a redirect flag and the code step takes over.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      setNeedsCode(true);
+      return;
+    }
+    enter();
+  });
+
+  function enter() {
     router.push("/overview");
     router.refresh();
-  });
+  }
+
+  if (needsCode) {
+    return (
+      <TwoFactorChallenge
+        trustDays={SESSION_DAYS}
+        onVerified={enter}
+        onCancel={() => {
+          setNeedsCode(false);
+          form.reset({ email: form.getValues("email"), password: "" });
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -101,16 +130,6 @@ export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
           <span className="font-amount text-foreground">demo1234</span>
         </p>
       )}
-
-      <p className="text-sm text-muted-foreground">
-        No account?{" "}
-        <Link
-          href="/register"
-          className="rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/40"
-        >
-          Create an account
-        </Link>
-      </p>
     </div>
   );
 }

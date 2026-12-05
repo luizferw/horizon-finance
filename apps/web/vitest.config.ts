@@ -9,6 +9,9 @@ export default defineConfig({
       BETTER_AUTH_SECRET: "test-secret-0123456789abcdef-please",
       KOSH_AI_ENABLED: "false",
       KOSH_MCP_ENABLED: "true",
+      // Pinned closed: the auth tests assert that sign-up is refused, whatever
+      // a developer's .env says.
+      KOSH_ALLOW_SIGN_UP: "false",
       // Pinned so assertions on formatted output do not depend on whatever
       // locale the developer happens to have in their .env.
       NEXT_PUBLIC_KOSH_LOCALE: "en-IN",

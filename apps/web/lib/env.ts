@@ -22,6 +22,16 @@ const envSchema = z.object({
       (v) => v === undefined || v.trim() === "" || Buffer.from(v, "base64").length === 32,
       "KOSH_ENCRYPTION_KEY must decode to 32 bytes (openssl rand -base64 32).",
     ),
+  /**
+   * Open the public sign-up endpoint. Horizon has one user, so it is closed
+   * unless a development or test run asks for it by name (the HTTP smoke
+   * scripts create throwaway users this way); production refuses it below. The
+   * first user of a fresh instance comes from `pnpm user:create`.
+   */
+  KOSH_ALLOW_SIGN_UP: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   KOSH_DISABLE_JOBS: z
     .enum(["true", "false"])
     .default("false")
@@ -95,6 +105,14 @@ const envSchema = z.object({
   const placeholders = ["change-me-to-a-long-random-string", "change-me"];
   if (cfg.NODE_ENV !== "production" || isProductionBuild) return;
 
+  if (cfg.KOSH_ALLOW_SIGN_UP) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["KOSH_ALLOW_SIGN_UP"],
+      message:
+        "KOSH_ALLOW_SIGN_UP is for development and tests only. Create users with `pnpm user:create`.",
+    });
+  }
   if (!process.env.DATABASE_URL) {
     ctx.addIssue({
       code: "custom",

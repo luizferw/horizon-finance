@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
-import { RegisterForm } from "./register-form";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Create account" };
-
+/**
+ * Sign-up is closed: Horizon has one owner. Old links land on the sign-in page;
+ * a fresh instance gets its user from `pnpm user:create`.
+ */
 export default function RegisterPage() {
-  return <RegisterForm />;
+  redirect("/login");
 }

@@ -80,6 +80,23 @@ export default async function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
+                <HugeiconsIcon icon={Shield01Icon} className="size-4" />
+                Security
+              </CardTitle>
+              <CardDescription>
+                Two-factor authentication with an authenticator app, and backup codes.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/settings/security">Manage sign-in security</Link>
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <HugeiconsIcon icon={BankIcon} className="size-4" />
                 Open Finance
               </CardTitle>

@@ -3,6 +3,10 @@
  * `recomputeAccountBalances` array-binding bug previously broke: the three-step
  * CSV import and reject. Runs against a live server with a fresh user.
  *
+ * Creates throwaway users over HTTP, so the server must run with sign-up opened
+ * for the purpose (closed by default, refused in production):
+ *   KOSH_ALLOW_SIGN_UP=true pnpm dev
+ *
  *   BASE_URL=http://localhost:3000 node scripts/verify-flows.mjs
  */
 

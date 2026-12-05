@@ -33,7 +33,9 @@ Antes de absorver upstream:
 | Forecast | Novo pacote puro, sem Next.js, PostgreSQL ou MCP. |
 | Planning | Novo pacote que depende apenas do Forecast. |
 | Cartões BR | Modelado em tabelas explícitas (`credit_cards`, `credit_card_billing_cycles`, `credit_card_purchases`, `installment_plans`, `installments`); cartão não é somente uma conta genérica. |
-| Domínio aditivo | Migration `0008` acrescenta as tabelas de finance/planning. Nenhuma tabela do Kosh foi alterada, o que mantém o merge de upstream previsível. |
+| Domínio aditivo | Migration `0008` acrescenta as tabelas de finance/planning. Fora a exceção da linha abaixo, nenhuma tabela do Kosh foi alterada, o que mantém o merge de upstream previsível. |
+| Autenticação (exceção aprovada) | Migration `0019_two_factor` acrescenta a coluna `two_factor_enabled` em `users`, tabela do Kosh, e cria a tabela `two_factor`, ambas exigidas pelo plugin `twoFactor` do Better Auth (2FA por app autenticador). É a única alteração deliberada numa tabela do Kosh, aprovada pelo dono. Num merge de upstream que mexa em `users` ou em `lib/auth.ts`, conferir esta coluna e o plugin. |
+| Cadastro fechado | `emailAndPassword.disableSignUp`: o Horizon tem um único usuário. `KOSH_ALLOW_SIGN_UP=true` reabre o endpoint só em desenvolvimento e testes (produção recusa); o primeiro usuário de uma instância nova vem de `pnpm user:create`. A página `/register` do Kosh virou redirect para `/login`. |
 | Imports | `packages/domain/src/imports/ofx.ts` é aditivo e reutiliza o `dedupe.ts` do Kosh. |
 | MCP | Tools financeiras entram em `readTools` do registry existente, sob o scope `finance:read` já presente. |
 | Compose | O serviço `db` passa a publicar a porta em `127.0.0.1` para permitir migrations e testes a partir do host. |

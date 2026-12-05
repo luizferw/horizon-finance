@@ -11,6 +11,12 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
+  /**
+   * Set by better-auth's twoFactor plugin once an authenticator code has been
+   * verified. Horizon addition to a Kosh-owned table, approved as a deliberate
+   * exception to the additive-fork rule (docs/UPSTREAM.md).
+   */
+  twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
   ...timestamps,
 });
 
@@ -63,3 +69,24 @@ export const verifications = pgTable("verifications", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   ...timestamps,
 });
+
+/**
+ * TOTP secret and backup codes for better-auth's twoFactor plugin (model
+ * `twoFactor`). Both columns hold ciphertext the plugin encrypts with
+ * BETTER_AUTH_SECRET; nothing here is readable without it. One row per user:
+ * enabling again replaces it.
+ */
+export const twoFactors = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** False between "enable" and the first correct code; login ignores it. */
+    verified: boolean("verified").default(true).notNull(),
+  },
+  (t) => [index("two_factor_user_id_idx").on(t.userId)],
+);

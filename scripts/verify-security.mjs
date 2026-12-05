@@ -1,7 +1,11 @@
 /**
- * End-to-end security + financial-correctness checks against a running Kosh
+ * End-to-end security + financial-correctness checks against a running Horizon
  * server. Exercises cross-tenant access (IDOR) and ledger balance math over
  * the real HTTP API with two separate authenticated users.
+ *
+ * Creates throwaway users over HTTP, so the server must run with sign-up opened
+ * for the purpose (closed by default, refused in production):
+ *   KOSH_ALLOW_SIGN_UP=true pnpm dev
  *
  * Usage (server must be running and pointed at a disposable database):
  *   BASE_URL=http://localhost:3000 node scripts/verify-security.mjs

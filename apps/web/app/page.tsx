@@ -77,12 +77,6 @@ function TopBar() {
           >
             Sign in
           </Link>
-          <Link
-            href="/register"
-            className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85"
-          >
-            Create account
-          </Link>
         </nav>
       </div>
     </header>
@@ -105,13 +99,6 @@ function Hero({ showDemo }: { showDemo: boolean }) {
             and nothing here sells or studies what you spend.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link
-              href="/register"
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/85"
-            >
-              Create your account
-              <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
-            </Link>
             <Link
               href="/login"
               className="inline-flex items-center rounded-md border border-border px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
@@ -425,10 +412,10 @@ function FinalCta() {
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex items-center gap-1.5 rounded-md bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/85"
             >
-              Create your account
+              Sign in
               <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
             </Link>
             <a
@@ -480,9 +467,6 @@ function Footer() {
             </div>
           </div>
           <nav className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
-            <Link href="/register" className="text-muted-foreground transition-colors hover:text-foreground">
-              Create account
-            </Link>
             <Link href="/login" className="text-muted-foreground transition-colors hover:text-foreground">
               Sign in
             </Link>

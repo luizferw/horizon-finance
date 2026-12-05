@@ -3,6 +3,10 @@
  * user_settings row) must be redirected from the app to /onboarding, and the
  * /onboarding page itself must render.
  *
+ * Creates throwaway users over HTTP, so the server must run with sign-up opened
+ * for the purpose (closed by default, refused in production):
+ *   KOSH_ALLOW_SIGN_UP=true pnpm dev
+ *
  *   BASE_URL=http://localhost:3000 node scripts/verify-onboarding.mjs
  */
 

@@ -27,7 +27,8 @@
     "db:dedupe-imports": "./scripts/db-dedupe-imported-transactions.sh",
     "db:seed": "pnpm --filter @kosh/db seed",
     "db:encrypt": "pnpm --filter @kosh/db encrypt",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "user:create": "pnpm --filter @kosh/db create-user"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
