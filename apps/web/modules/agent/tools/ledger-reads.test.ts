@@ -30,6 +30,7 @@ import {
 } from "@kosh/db";
 import { addMonthsClamped, monthRange, todayIso } from "@kosh/domain";
 import { ledgerReadsTools } from "./ledger-reads";
+import { TOOLS } from "../registry";
 import type { ReadTool, ToolContext } from "../types";
 
 /**
@@ -359,19 +360,21 @@ describe("ledger read tools", () => {
     expect(missing.forModel.error).toBe("not_found");
   });
 
-  it("lists the inbox with duplicate context and the rejected tab", async () => {
-    const inbox = await run<{
-      totalAwaitingReview: number;
-      items: Array<{ id: string; importFileName: string | null; suspectedDuplicateOf: { id: string; amountMinor: number } | null }>;
-    }>("get_review_inbox");
-    expect(inbox.forModel.totalAwaitingReview).toBe(1);
-    expect(inbox.forModel.items[0]).toMatchObject({
-      id: ids.dupe,
-      importFileName: "extrato.csv",
-      suspectedDuplicateOf: { id: ids.grocery, amountMinor: -12_345 },
+  it("lists excluded transactions through search_transactions, as the page's status filter does", async () => {
+    const excluded = await run<{ transactions: Array<{ id: string }> }>("search_transactions", {
+      status: "rejected",
+      account: `Banco ${stamp}`,
     });
-    const rejected = await run<{ transactions: Array<{ id: string }> }>("get_rejected_transactions");
-    expect(rejected.forModel.transactions.map((t) => t.id)).toEqual([ids.rejected]);
+    expect(excluded.forModel.transactions.map((t) => t.id)).toEqual([ids.rejected]);
+  });
+
+  it("no longer exposes the review inbox (PRD R10)", () => {
+    const names = TOOLS.map((tool) => tool.name);
+    expect(names).not.toContain("get_review_inbox");
+    expect(names).not.toContain("get_rejected_transactions");
+    expect(names).not.toContain("mark_transaction_reviewed");
+    expect(names).toContain("reject_transactions");
+    expect(names).toContain("restore_transactions");
   });
 
   it("explains rules with resolved names, runs and suggestions", async () => {

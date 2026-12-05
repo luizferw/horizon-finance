@@ -57,11 +57,10 @@ export function QuickAddPreview({
 
   const uncategorized = selectedCategory === NONE;
 
-  async function commit(review = false) {
+  async function commit() {
     const ok = await qa.save({
       accountId: selectedAccount,
       categoryId: uncategorized ? null : selectedCategory,
-      review,
     });
     if (ok) onCommitted?.();
   }
@@ -145,20 +144,9 @@ export function QuickAddPreview({
       </div>
 
       <div className="mt-3 flex gap-2">
-        <Button onClick={() => commit(false)} disabled={saving} className="flex-1" size="sm">
+        <Button onClick={() => commit()} disabled={saving} className="flex-1" size="sm">
           {saving ? "Saving…" : "Add transaction"}
         </Button>
-        {uncategorized && (
-          <Button
-            onClick={() => commit(true)}
-            disabled={saving}
-            variant="ghost"
-            size="sm"
-            title="Save without a category — it waits in your inbox until you confirm it"
-          >
-            Review later
-          </Button>
-        )}
       </div>
     </div>
   );

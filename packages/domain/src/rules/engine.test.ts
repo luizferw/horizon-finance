@@ -81,8 +81,11 @@ describe("evaluateActions / previewRule", () => {
       setCategoryId: "cat-food",
       addTagIds: ["tag-1", "tag-2"],
       renameMerchant: "Swiggy",
-      markReviewed: true,
     });
+  });
+
+  it("treats the retired mark_reviewed action as a no-op (PRD R10)", () => {
+    expect(evaluateActions([{ type: "mark_reviewed", value: null }])).toEqual({});
   });
 
   it("previews only matching transactions", () => {

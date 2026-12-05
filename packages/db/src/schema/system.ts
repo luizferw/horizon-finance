@@ -93,7 +93,10 @@ export const confidenceSnapshots = pgTable(
     score: smallint("score").notNull(),
     /** Band slug: secure | steady | finding | stretched. */
     band: text("band").notNull(),
-    /** Inbox clear AND nothing overdue on this day — the streak signal. */
+    /**
+     * No bill overdue on this day — the streak signal. Before PRD R10 it also
+     * required an empty review inbox; rows from then carry that stricter read.
+     */
     onTop: boolean("on_top").notNull().default(false),
     /** Per-factor breakdown at snapshot time, for later analysis. */
     factors: jsonb("factors").$type<

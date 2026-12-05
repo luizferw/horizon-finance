@@ -25,7 +25,7 @@ export interface CategoryOption {
   color: string | null;
 }
 
-/** Searchable category picker used in the inbox, drawers, and forms. */
+/** Searchable category picker used in drawers and forms. */
 export function CategoryPicker({
   categories,
   value,

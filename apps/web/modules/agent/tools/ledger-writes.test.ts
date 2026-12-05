@@ -133,7 +133,8 @@ describe("transactions", () => {
     const restored = await run("restore_transactions", { ids: [txId] });
     expect(restored.data).toEqual({ restored: 1 });
     const row = await db.query.transactions.findFirst({ where: eq(transactions.id, txId) });
-    expect(row?.status).toBe("imported");
+    // Back into the ledger as final: there is no review state since PRD R10.
+    expect(row?.status).toBe("posted");
 
     await db.insert(categories).values({ userId, name: "Food" });
     const bulk = await run("bulk_categorise_transactions", { ids: [txId], category: "Food" });
@@ -176,7 +177,7 @@ describe("rules", () => {
       id: ruleId,
       name: "Renamed",
       conditions: [{ field: "account_is", value: "Probe Bank" }],
-      actions: [{ type: "mark_reviewed" }],
+      actions: [{ type: "rename_merchant", value: "Renamed" }],
     });
     const row = await db.query.automationRules.findFirst({
       where: eq(automationRules.id, ruleId),

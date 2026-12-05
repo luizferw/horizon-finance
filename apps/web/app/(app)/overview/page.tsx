@@ -4,7 +4,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
   CheckmarkCircle02Icon,
-  InboxIcon,
   Invoice01Icon,
   MagicWand01Icon,
   PieChart01Icon,
@@ -20,10 +19,7 @@ import {
   getNetWorthSeries,
   getSpendingByCategory,
 } from "@/modules/reports/queries";
-import {
-  getInboxCount,
-  getRecentTransactions,
-} from "@/modules/transactions/queries";
+import { getRecentTransactions } from "@/modules/transactions/queries";
 import { listBills } from "@/modules/bills/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { getRuleSuggestions } from "@/modules/rules/queries";
@@ -50,7 +46,6 @@ export default async function OverviewPage() {
     monthSummary,
     netWorthData,
     spending,
-    inboxCount,
     recent,
     bills,
     budgets,
@@ -65,7 +60,6 @@ export default async function OverviewPage() {
     getMonthSummary(user.id),
     getNetWorthSeries(user.id),
     getSpendingByCategory(user.id),
-    getInboxCount(user.id),
     getRecentTransactions(user.id, 8),
     listBills(user.id),
     listBudgetsWithProgress(user.id),
@@ -169,7 +163,6 @@ export default async function OverviewPage() {
           aria-label="What needs you"
         >
           <AttentionRow
-            inboxCount={inboxCount}
             bills={upcomingBills}
             overBudgets={overBudgets.length}
             suggestions={suggestions.length}
@@ -822,14 +815,12 @@ type BillState = Awaited<ReturnType<typeof listBills>>;
  * decoration — every item is a place to go act.
  */
 function AttentionRow({
-  inboxCount,
   bills,
   overBudgets,
   suggestions,
   healthOk,
   healthIssues,
 }: {
-  inboxCount: number;
   bills: BillState;
   overBudgets: number;
   suggestions: number;
@@ -840,18 +831,6 @@ function AttentionRow({
   const next = bills[0];
   const items: React.ReactNode[] = [];
 
-  if (inboxCount > 0) {
-    items.push(
-      <AttentionPill
-        key="inbox"
-        href="/inbox"
-        icon={InboxIcon}
-        tone="primary"
-        count={inboxCount}
-        label={inboxCount === 1 ? "to review" : "to review"}
-      />,
-    );
-  }
   if (bills.length > 0 && next) {
     items.push(
       <AttentionPill
@@ -934,7 +913,7 @@ function AttentionPill({
   tone,
 }: {
   href: string;
-  icon: typeof InboxIcon;
+  icon: typeof Invoice01Icon;
   count: number;
   label: string;
   tone: "primary" | "default" | "warning" | "destructive";

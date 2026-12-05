@@ -2,12 +2,15 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 const STATUS_STYLES: Record<string, { label: string; className: string }> = {
+  // A bank authorization that has not settled yet (PRD R3). It settles on a
+  // later sync; nobody has to act on it.
   pending: {
-    label: "Draft",
+    label: "Pending",
     className: "bg-warning/12 text-warning-foreground dark:text-warning border-transparent",
   },
+  // Legacy statuses from before PRD R10: every row now lands `posted`.
   imported: {
-    label: "Needs review",
+    label: "Imported",
     className: "bg-chart-2/12 text-chart-2 border-transparent",
   },
   reviewed: {
@@ -19,7 +22,7 @@ const STATUS_STYLES: Record<string, { label: string; className: string }> = {
     className: "bg-muted text-muted-foreground border-transparent",
   },
   rejected: {
-    label: "Rejected",
+    label: "Excluded",
     className: "bg-destructive/10 text-destructive border-transparent",
   },
 };

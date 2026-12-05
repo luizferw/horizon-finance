@@ -8,7 +8,6 @@ import {
   ilike,
   inArray,
   isNull,
-  isNotNull,
   lte,
   or,
   sql,
@@ -45,19 +44,6 @@ export async function listUnlinkedExpenseCandidates(userId: string, accountId: s
     limit,
     columns: { id: true, date: true, amountMinor: true, description: true, merchant: true },
   });
-}
-
-export async function getInboxCount(userId: string): Promise<number> {
-  const [row] = await db
-    .select({ value: count() })
-    .from(transactions)
-    .where(
-      and(
-        baseWhere(userId),
-        inArray(transactions.status, ["pending", "imported"]),
-      ),
-    );
-  return row?.value ?? 0;
 }
 
 export type TransactionWithRelations = Awaited<
@@ -202,39 +188,6 @@ export async function getTransaction(userId: string, id: string) {
   });
 }
 
-/** Inbox: everything imported or pending review, with duplicate context. */
-export async function getInboxItems(userId: string) {
-  return db.query.transactions.findMany({
-    where: and(
-      baseWhere(userId),
-      inArray(transactions.status, ["pending", "imported"]),
-    ),
-    with: {
-      account: { columns: { id: true, name: true, type: true } },
-      category: { columns: { id: true, name: true, icon: true, color: true } },
-      suspectedDuplicateOf: {
-        columns: { id: true, description: true, date: true, amountMinor: true, status: true },
-      },
-      importFile: { columns: { id: true, fileName: true } },
-    },
-    orderBy: [desc(transactions.date), desc(transactions.createdAt)],
-    limit: 200,
-  });
-}
-
-/** Recently rejected items, for the inbox "rejected" tab. */
-export async function getRecentlyRejected(userId: string, limit = 50) {
-  return db.query.transactions.findMany({
-    where: and(baseWhere(userId), eq(transactions.status, "rejected")),
-    with: {
-      account: { columns: { id: true, name: true, type: true } },
-      category: { columns: { id: true, name: true, icon: true, color: true } },
-    },
-    orderBy: [desc(transactions.updatedAt)],
-    limit,
-  });
-}
-
 export async function getRecentTransactions(userId: string, limit = 8) {
   return db.query.transactions.findMany({
     where: and(
@@ -248,21 +201,6 @@ export async function getRecentTransactions(userId: string, limit = 8) {
     orderBy: [desc(transactions.date), desc(transactions.createdAt)],
     limit,
   });
-}
-
-/** Count of uncategorized, review-needing transactions (rule suggestions input). */
-export async function getUncategorizedInboxCount(userId: string): Promise<number> {
-  const [row] = await db
-    .select({ value: count() })
-    .from(transactions)
-    .where(
-      and(
-        baseWhere(userId),
-        inArray(transactions.status, ["pending", "imported"]),
-        isNull(transactions.categoryId),
-      ),
-    );
-  return row?.value ?? 0;
 }
 
 /**
@@ -294,18 +232,4 @@ export async function recallMerchant(
     .orderBy(desc(transactions.date), desc(transactions.createdAt))
     .limit(1);
   return row ?? null;
-}
-
-export async function getDuplicateSuspectCount(userId: string): Promise<number> {
-  const [row] = await db
-    .select({ value: count() })
-    .from(transactions)
-    .where(
-      and(
-        baseWhere(userId),
-        inArray(transactions.status, ["pending", "imported"]),
-        isNotNull(transactions.suspectedDuplicateOfId),
-      ),
-    );
-  return row?.value ?? 0;
 }

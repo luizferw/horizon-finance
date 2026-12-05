@@ -2,7 +2,7 @@
  * Financial confidence — an honest composite of how safe and in-control the
  * money actually is, derived only from real signals (no invented gauge).
  *
- * Six factors, each scored 0–100 from existing data and each weighted by how
+ * Five factors, each scored 0–100 from existing data and each weighted by how
  * much it drives the *felt* sense of safety. A factor that doesn't apply yet
  * (no budgets, no goals, no income recorded this month) is dropped and its
  * weight redistributed across the rest, so the score never punishes someone
@@ -21,8 +21,7 @@ export type FactorKey =
   | "cashflow"
   | "plan"
   | "obligations"
-  | "goals"
-  | "upkeep";
+  | "goals";
 
 export interface ConfidenceFactor {
   key: FactorKey;
@@ -50,7 +49,7 @@ export interface ConfidenceResult {
   lifting: ConfidenceFactor[];
   /** Factors below the steady threshold, weakest first. */
   weighing: ConfidenceFactor[];
-  /** Inbox clear AND nothing overdue — the daily "stayed on top" signal. */
+  /** No bill overdue — the daily "stayed on top" signal. */
   onTop: boolean;
 }
 
@@ -74,8 +73,6 @@ export interface ConfidenceInput {
   /** Savings goals and how many are on/ahead of pace (achieved counts). */
   goalsTotal: number;
   goalsOnTrack: number;
-  /** Items waiting in the inbox to review. */
-  inboxCount: number;
 }
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
@@ -86,7 +83,6 @@ const BASE_WEIGHTS: Record<FactorKey, number> = {
   plan: 0.15,
   obligations: 0.15,
   goals: 0.1,
-  upkeep: 0.1,
 };
 
 const LABELS: Record<FactorKey, string> = {
@@ -95,7 +91,6 @@ const LABELS: Record<FactorKey, string> = {
   plan: "On plan",
   obligations: "Obligations",
   goals: "Goals",
-  upkeep: "Upkeep",
 };
 
 const HREFS: Record<FactorKey, string> = {
@@ -104,7 +99,6 @@ const HREFS: Record<FactorKey, string> = {
   plan: "/plan/budgets",
   obligations: "/plan/bills",
   goals: "/plan/goals",
-  upkeep: "/inbox",
 };
 
 const LIFTING_AT = 65;
@@ -219,17 +213,6 @@ export function computeConfidence(input: ConfidenceInput): ConfidenceResult {
     });
   }
 
-  // ── Upkeep — the habit layer. A clear inbox means the numbers can be trusted;
-  //    a backlog erodes that quietly. Floors at 30 so it nudges, never dominates.
-  raw.push({
-    key: "upkeep",
-    score: input.inboxCount === 0 ? 100 : clamp(100 - input.inboxCount * 4, 30, 95),
-    note:
-      input.inboxCount === 0
-        ? "Inbox clear — numbers are current"
-        : `${input.inboxCount} to review`,
-  });
-
   // Redistribute base weights across the factors that actually applied.
   const totalBase = raw.reduce((s, f) => s + BASE_WEIGHTS[f.key], 0) || 1;
   const factors: ConfidenceFactor[] = raw.map((f) => ({
@@ -241,6 +224,22 @@ export function computeConfidence(input: ConfidenceInput): ConfidenceResult {
     href: HREFS[f.key],
     weight: BASE_WEIGHTS[f.key] / totalBase,
   }));
+
+  // With nothing to judge there is no composite to report. A weighted mean over
+  // zero factors is undefined, and reading it as 0 ("Stretched") would punish
+  // someone for having no data yet, which is the opposite of the rule above.
+  // This used to be unreachable: the inbox factor always applied.
+  if (factors.length === 0) {
+    return {
+      score: 0,
+      band: "finding",
+      read: "Not enough data yet. Confidence appears once money starts moving.",
+      factors,
+      lifting: [],
+      weighing: [],
+      onTop: input.billsOverdue === 0,
+    };
+  }
 
   const score = clamp(
     Math.round(factors.reduce((s, f) => s + f.score * f.weight, 0)),
@@ -261,7 +260,7 @@ export function computeConfidence(input: ConfidenceInput): ConfidenceResult {
     factors,
     lifting,
     weighing,
-    onTop: input.inboxCount === 0 && input.billsOverdue === 0,
+    onTop: input.billsOverdue === 0,
   };
 }
 

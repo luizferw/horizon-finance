@@ -135,7 +135,7 @@ describe("account names fail loudly", () => {
       read("propose_rule", {
         name: "x",
         conditions: [{ field: "account_is", value: "Conta Inexistente" }],
-        actions: [{ type: "mark_reviewed" }],
+        actions: [{ type: "rename_merchant", value: "Renamed" }],
       }),
     ).rejects.toThrow(/No account matching "Conta Inexistente"/);
   });

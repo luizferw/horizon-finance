@@ -65,7 +65,7 @@ export default async function AutomationsPage({
     <>
       <PageHeader
         title="Automations"
-        description="Rules for import cleanup and review"
+        description="Rules that clean up what the bank sends"
       >
         <NewRuleDialog
           accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
@@ -128,8 +128,7 @@ export default async function AutomationsPage({
                 </EmptyMedia>
                 <EmptyTitle>No automation rules</EmptyTitle>
                 <EmptyDescription>
-                  Create rules for repeated merchants, categories, tags, and
-                  review status.
+                  Create rules for repeated merchants, categories, and tags.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

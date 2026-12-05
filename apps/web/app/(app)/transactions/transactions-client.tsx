@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Cancel01Icon,
   Delete02Icon,
   Download04Icon,
   FilterIcon,
@@ -14,8 +15,9 @@ import {
 } from "@hugeicons/core-free-icons";
 import { minorToMajor } from "@kosh/domain";
 import {
-  approveTransactions,
   deleteTransaction,
+  rejectTransactions,
+  restoreTransactions,
   updateTransaction,
 } from "@/modules/transactions/mutations";
 import { formatDate, formatDateCompact } from "@/lib/format";
@@ -304,10 +306,8 @@ export function TransactionsClient({
             onChange={(v) => setFilter("status", v)}
             options={[
               { value: "posted", label: "Posted" },
-              { value: "reviewed", label: "Reviewed" },
-              { value: "imported", label: "Needs review" },
-              { value: "pending", label: "Draft" },
-              { value: "rejected", label: "Rejected" },
+              { value: "pending", label: "Pending" },
+              { value: "rejected", label: "Excluded" },
             ]}
           />
           <FilterSelect
@@ -786,15 +786,29 @@ function TransactionDetailSheet({
               </dl>
 
               <div className="flex gap-2 pt-2">
-                {(tx.status === "imported" || tx.status === "pending") && (
+                {/* Excluding keeps the row for provenance but takes it out of
+                    balances, reports and the forecast; restoring undoes it. */}
+                {tx.status === "rejected" ? (
                   <Button
+                    variant="outline"
                     className="flex-1"
                     disabled={isPending}
                     onClick={() =>
-                      act(() => approveTransactions({ ids: [tx.id] }), "Approved")
+                      act(() => restoreTransactions({ ids: [tx.id] }), "Restored")
                     }
                   >
-                    <HugeiconsIcon icon={Tick02Icon} /> Approve
+                    <HugeiconsIcon icon={Tick02Icon} /> Restore
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    disabled={isPending}
+                    onClick={() =>
+                      act(() => rejectTransactions({ ids: [tx.id] }), "Excluded from the ledger")
+                    }
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} /> Exclude
                   </Button>
                 )}
                 <Button

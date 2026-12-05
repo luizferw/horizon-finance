@@ -1,7 +1,7 @@
 /**
  * End-to-end smoke test of the recompute-dependent ledger flows that the
- * `recomputeAccountBalances` array-binding bug previously broke: inbox approve
- * and the three-step CSV import. Runs against a live server with a fresh user.
+ * `recomputeAccountBalances` array-binding bug previously broke: the three-step
+ * CSV import and reject. Runs against a live server with a fresh user.
  *
  *   BASE_URL=http://localhost:3000 node scripts/verify-flows.mjs
  */
@@ -39,8 +39,7 @@ async function main() {
 
   const acc = (await c.req("POST", "/api/accounts", { name: "Flow Checking", type: "asset", openingBalance: 100 })).json.data;
 
-  // --- Inbox approve: create a pending txn, approve it, balance updates ---
-  // Pending/imported are created via import; simulate by importing one row.
+  // --- CSV import, then reject: balance follows each step ---
   const csv = ["Date,Description,Amount",
     "2026-06-01,Salary,5000.00",
     "2026-06-02,Groceries,-250.50",
@@ -64,16 +63,9 @@ async function main() {
   let checking = accounts.find((x) => x.id === acc.id);
   check("balance correct after import (imported status counts)", checking.currentBalanceMinor === 484950, `got ${checking.currentBalanceMinor}`);
 
-  // Inbox shows imported items; approve all -> still counts, status posted.
-  const inbox = (await c.req("GET", "/api/transactions?status=imported&pageSize=50")).json.data;
-  const ids = inbox.items.map((t) => t.id);
+  const listed = (await c.req("GET", "/api/transactions?status=imported&pageSize=50")).json.data;
+  const ids = listed.items.map((t) => t.id);
   check("imported items visible in list", ids.length === 2, `got ${ids.length}`);
-  const appr = await c.req("POST", "/api/transactions/bulk", { action: "approve", ids });
-  check("approve succeeds", appr.status === 200 && appr.json.data.approved === 2, JSON.stringify(appr.json));
-
-  accounts = (await c.req("GET", "/api/accounts")).json.data;
-  checking = accounts.find((x) => x.id === acc.id);
-  check("balance stable after approve", checking.currentBalanceMinor === 484950, `got ${checking.currentBalanceMinor}`);
 
   // Reject one posted txn -> excluded from ledger, balance drops by its amount.
   const rej = await c.req("POST", "/api/transactions/bulk", { action: "reject", ids: [ids[0]] });

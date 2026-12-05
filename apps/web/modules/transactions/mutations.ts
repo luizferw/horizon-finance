@@ -35,7 +35,6 @@ export async function recallMerchantMemory(merchant: string) {
 
 function revalidateLedger() {
   revalidatePath("/overview");
-  revalidatePath("/inbox");
   revalidatePath("/transactions");
   revalidatePath("/accounts");
 }
@@ -234,42 +233,10 @@ export async function updateTransaction(
   revalidateLedger();
 }
 
-/** Inbox approve: imported/pending/reviewed → posted. */
-export async function approveTransactionsCore(
-  userId: string,
-  input: { ids: string[] },
-) {
-  const { ids } = bulkIdsSchema.parse(input);
-  const rows = await ownedTransactions(userId, ids);
-  const eligible = rows.filter((r) =>
-    ["imported", "pending", "reviewed"].includes(r.status),
-  );
-  if (eligible.length === 0) return { approved: 0 };
-
-  await db.transaction(async (trx) => {
-    await trx
-      .update(transactions)
-      .set({ status: "posted", suspectedDuplicateOfId: null })
-      .where(inArray(transactions.id, eligible.map((r) => r.id)));
-    await recomputeAccountBalances(affectedAccounts(eligible), trx);
-  });
-  await logAudit({
-    userId,
-    action: "transaction.approved",
-    entityType: "transaction",
-    data: { count: eligible.length, ids: eligible.map((r) => r.id) },
-  });
-  return { approved: eligible.length };
-}
-
-export async function approveTransactions(input: { ids: string[] }) {
-  const user = await requireUser();
-  const result = await approveTransactionsCore(user.id, input);
-  revalidateLedger();
-  return result;
-}
-
-/** Inbox reject: excluded from the ledger but kept for provenance. */
+/**
+ * Exclude rows from the ledger. The row is kept for provenance, and the Open
+ * Finance sync never brings it back (its upsert skips `rejected` rows).
+ */
 export async function rejectTransactionsCore(
   userId: string,
   input: { ids: string[] },
@@ -300,7 +267,12 @@ export async function rejectTransactions(input: { ids: string[] }) {
   return result;
 }
 
-/** Restore a rejected transaction back into the inbox. */
+/**
+ * Put excluded rows back in the ledger. They come back `posted`: since PRD R10
+ * every row is final when it lands, and there is no review state to return to.
+ * A bank authorization that was still pending comes back `posted` too, and the
+ * next sync resets it to whatever the bank reports for it.
+ */
 export async function restoreTransactionsCore(
   userId: string,
   input: { ids: string[] },
@@ -312,7 +284,7 @@ export async function restoreTransactionsCore(
 
   await db
     .update(transactions)
-    .set({ status: "imported" })
+    .set({ status: "posted" })
     .where(inArray(transactions.id, eligible.map((r) => r.id)));
 
   await recomputeAccountBalances(affectedAccounts(eligible));

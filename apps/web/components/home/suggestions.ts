@@ -2,7 +2,6 @@ import {
   CreditCardIcon,
   Invoice01Icon,
   PieChart01Icon,
-  InboxIcon,
   BankIcon,
 } from "@hugeicons/core-free-icons";
 
@@ -20,7 +19,7 @@ export type SuggestionAction =
 
 export interface Suggestion {
   label: string;
-  icon: typeof InboxIcon;
+  icon: typeof PieChart01Icon;
   action: SuggestionAction;
 }
 
@@ -29,5 +28,4 @@ export const SUGGESTIONS: Suggestion[] = [
   { label: "What's due soon?", icon: Invoice01Icon, action: { type: "ask", text: "what's due soon" } },
   { label: "Show subscriptions", icon: CreditCardIcon, action: { type: "ask", text: "show subscriptions" } },
   { label: "Log a cash expense", icon: BankIcon, action: { type: "prefill", text: "cash " } },
-  { label: "Review inbox", icon: InboxIcon, action: { type: "route", href: "/inbox" } },
 ];

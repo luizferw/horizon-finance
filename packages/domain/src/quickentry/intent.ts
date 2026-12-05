@@ -18,7 +18,7 @@ export type AskIntent =
   | { kind: "find_above"; amountMinor: number }
   /** "what's due soon", "upcoming bills" */
   | { kind: "due_soon" }
-  /** "show pending entries", "what needs review" */
+  /** "show pending entries": bank authorizations that have not settled yet */
   | { kind: "pending" }
   /** "show subscriptions", "recurring" */
   | { kind: "recurring" }
@@ -30,7 +30,7 @@ export type AskIntent =
 export type NavTarget =
   | "imports"
   | "accounts"
-  | "inbox"
+  | "transactions"
   | "reports"
   | "goals"
   | "budgets"
@@ -41,8 +41,8 @@ const NAV_WORDS: Record<string, NavTarget> = {
   imports: "imports",
   account: "accounts",
   accounts: "accounts",
-  inbox: "inbox",
-  review: "inbox",
+  transaction: "transactions",
+  transactions: "transactions",
   report: "reports",
   reports: "reports",
   trends: "reports",
@@ -100,7 +100,7 @@ export function parseAskIntent(input: string): AskIntent | null {
   if (/\b(due|upcoming)\b/.test(text) && /bill|due|soon|upcoming/.test(text)) {
     return { kind: "due_soon" };
   }
-  if (/\bpending\b|needs? review|to review|unreviewed/.test(text)) {
+  if (/\bpending\b/.test(text)) {
     return { kind: "pending" };
   }
   if (/spend|spent|spending|where.*money|money.*go/.test(text)) {

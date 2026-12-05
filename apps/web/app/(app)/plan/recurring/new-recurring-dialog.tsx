@@ -92,7 +92,8 @@ export function NewRecurringDialog({
         <DialogHeader>
           <DialogTitle>New recurring transaction</DialogTitle>
           <DialogDescription>
-            Kosh creates pending drafts on schedule so you can review them.
+            A projection, not a transaction: it is matched to the bank&apos;s row
+            when that arrives.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate>

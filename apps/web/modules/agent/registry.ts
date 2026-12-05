@@ -39,7 +39,6 @@ import {
 import { listCategories } from "@/modules/taxonomy/queries";
 import {
   updateTransactionCore,
-  approveTransactionsCore,
   bulkCategorizeCore,
 } from "@/modules/transactions/mutations";
 import {
@@ -399,7 +398,7 @@ const readTools: ReadTool[] = [
   read({
     name: "propose_rule",
     title: "Propose a rule (dry run)",
-    description: `Build a deterministic rule from typed conditions and actions — the same vocabulary and name resolution as create_rule — and DRY-RUN it against the ledger. Does NOT save or activate anything. ${RULE_SEMANTICS} Scan: every non-deleted transaction in status pending, imported, reviewed or posted (rejected rows are never touched by rules); scannedCount is that total, matchedCount how many the conditions select. alreadyInTargetCount is how many of those matches the actions would leave unchanged (category already set, merchant already renamed, already reviewed or posted, every tag already present), so matchedCount − alreadyInTargetCount is what run_rule would report as applied right now. sample: up to 8 matched rows, newest first, each with date, description, signed amount in minor units, currency, current category and status, and wouldChange. resolved echoes the conditions and actions as stored (names resolved to ids, amounts converted to minor units). Always propose before creating.`,
+    description: `Build a deterministic rule from typed conditions and actions — the same vocabulary and name resolution as create_rule — and DRY-RUN it against the ledger. Does NOT save or activate anything. ${RULE_SEMANTICS} Scan: every non-deleted transaction in status pending, imported, reviewed or posted (rejected rows are never touched by rules); scannedCount is that total, matchedCount how many the conditions select. alreadyInTargetCount is how many of those matches the actions would leave unchanged (category already set, merchant already renamed, every tag already present), so matchedCount − alreadyInTargetCount is what run_rule would report as applied right now. sample: up to 8 matched rows, newest first, each with date, description, signed amount in minor units, currency, current category and status, and wouldChange. resolved echoes the conditions and actions as stored (names resolved to ids, amounts converted to minor units). Always propose before creating.`,
     requiredScope: "rules:read",
     input: ruleDefinitionInput,
     async execute(ctx, args) {
@@ -807,31 +806,6 @@ const writeTools: WriteTool[] = [
   }),
 
   write({
-    name: "mark_transaction_reviewed",
-    title: "Mark reviewed",
-    description:
-      "Approve transactions by id, as the Inbox's Approve button does: every id in status pending, imported or reviewed becomes `posted` (there is no separate 'reviewed' result; `reviewed` is what a rule's mark_reviewed action sets, and approving promotes it to posted too) and its suspected-duplicate flag is cleared. Posted, rejected, deleted and other users' ids are skipped. A pending row starts counting in account balances, reports and the forecast now (imported and reviewed rows already counted); the affected account balances, both legs of a transfer, are recomputed. Applies immediately when called; returns how many were approved.",
-    risk: "write",
-    requiredScope: "reviews:write",
-    input: z.object({ ids: z.array(z.string().uuid()).min(1).max(100) }),
-    async prepare(_ctx, args) {
-      return {
-        payload: { ids: args.ids },
-        title: "Mark reviewed?",
-        summary: `${args.ids.length} transaction(s) will be approved into your ledger.`,
-        fields: [{ label: "Count", value: String(args.ids.length) }],
-        affectedCount: args.ids.length,
-        undoable: false,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as { ids: string[] };
-      const r = await approveTransactionsCore(ctx.userId, p);
-      return { status: "completed" as ExecStatus, title: `Approved ${r.approved}` };
-    },
-  }),
-
-  write({
     name: "bulk_categorise_matching_transactions",
     title: "Bulk categorise",
     description:
@@ -902,7 +876,7 @@ const writeTools: WriteTool[] = [
     name: "run_rule",
     title: "Run rule now",
     description:
-      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, add_tag adds the tag, rename_merchant sets the merchant, mark_reviewed moves pending/imported rows to `reviewed`. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed, tag already present, already reviewed or posted — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
+      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, add_tag adds the tag, rename_merchant sets the merchant; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed, tag already present — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
     risk: "sensitive",
     requiredScope: "rules:write",
     input: z.object({ id: z.string().uuid() }),

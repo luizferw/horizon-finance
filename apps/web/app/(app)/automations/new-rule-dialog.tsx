@@ -58,7 +58,6 @@ const ACTION_OPTIONS = [
   { value: "set_category", label: "Set category" },
   { value: "add_tag", label: "Add tag" },
   { value: "rename_merchant", label: "Rename merchant" },
-  { value: "mark_reviewed", label: "Mark reviewed" },
 ] as const;
 
 /** Mirrors `createRuleSchema.conditions.max(10)`. */
@@ -106,7 +105,7 @@ export function NewRuleDialog({
         { field: "description_contains", value: defaultContains ?? "" },
       ],
       matchAll: true,
-      actionType: defaultCategoryId ? "set_category" : "mark_reviewed",
+      actionType: "set_category",
       actionValue: defaultCategoryId ?? "",
       runOnImport: true,
     },
@@ -128,10 +127,7 @@ export function NewRuleDialog({
   function normalizedAction(values: RuleForm): RuleActionInput {
     return {
       type: values.actionType,
-      value:
-        values.actionType === "mark_reviewed"
-          ? null
-          : values.actionValue.trim() || null,
+      value: values.actionValue.trim() || null,
     };
   }
 
@@ -147,7 +143,7 @@ export function NewRuleDialog({
       });
       return;
     }
-    if (values.actionType !== "mark_reviewed" && !values.actionValue.trim()) {
+    if (!values.actionValue.trim()) {
       form.setError("actionValue", { message: "Action value is required" });
       return;
     }
@@ -470,17 +466,6 @@ function ActionValueField({
   register: UseFormRegisterReturn;
   error?: string;
 }) {
-  if (type === "mark_reviewed") {
-    return (
-      <Field>
-        <FieldLabel>Value</FieldLabel>
-        <div className="flex h-7 items-center rounded-md border border-dashed px-2 text-xs text-muted-foreground">
-          No value needed
-        </div>
-      </Field>
-    );
-  }
-
   if (type === "set_category") {
     return (
       <Field data-invalid={!!error}>

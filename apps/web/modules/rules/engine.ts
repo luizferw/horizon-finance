@@ -214,12 +214,6 @@ function columnChanges(
   if (diff.renameMerchant && diff.renameMerchant !== tx.merchant) {
     update.merchant = diff.renameMerchant;
   }
-  if (
-    diff.markReviewed &&
-    (tx.status === "imported" || tx.status === "pending")
-  ) {
-    update.status = "reviewed";
-  }
   if (diff.linkBillId && diff.linkBillId !== tx.billId) {
     update.billId = diff.linkBillId;
   }

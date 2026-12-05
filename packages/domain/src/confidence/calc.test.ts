@@ -16,7 +16,6 @@ const base: ConfidenceInput = {
   billsOverdue: 0,
   goalsTotal: 0,
   goalsOnTrack: 0,
-  inboxCount: 0,
 };
 
 describe("confidenceBand", () => {
@@ -30,11 +29,40 @@ describe("confidenceBand", () => {
 
 describe("computeConfidence", () => {
   it("drops factors that don't apply and renormalises weights", () => {
-    // Only upkeep applies → its weight is 1, score == its score (100).
-    const r = computeConfidence({ ...base, inboxCount: 0 });
-    expect(r.factors.map((f) => f.key)).toEqual(["upkeep"]);
+    // Only goals applies (one of two on pace) → its weight is 1 and the score
+    // is its score.
+    const r = computeConfidence({ ...base, goalsTotal: 2, goalsOnTrack: 1 });
+    expect(r.factors.map((f) => f.key)).toEqual(["goals"]);
     expect(r.factors[0]!.weight).toBeCloseTo(1);
-    expect(r.score).toBe(100);
+    expect(r.score).toBe(50);
+  });
+
+  it("has no upkeep factor: the review inbox is gone (PRD R10)", () => {
+    const r = computeConfidence({
+      ...base,
+      liquidAssetsMinor: 6_000_00,
+      avgMonthlySpendMinor: 1_000_00,
+      goalsTotal: 1,
+      goalsOnTrack: 0,
+    });
+    expect(r.factors.map((f) => f.key)).toEqual(["runway", "goals"]);
+    // Base weights 30% and 10%, renormalised over the two that apply.
+    expect(r.factors[0]!.weight).toBeCloseTo(0.75);
+    expect(r.factors[1]!.weight).toBeCloseTo(0.25);
+    // runway 6 months = 100, goals 0 on pace = 0 → 0.75·100 + 0.25·0.
+    expect(r.score).toBe(75);
+  });
+
+  it("reports no composite when no factor applies", () => {
+    const r = computeConfidence(base);
+    expect(r.factors).toEqual([]);
+    expect(r.score).toBe(0);
+    expect(r.band).toBe("finding");
+    expect(r.onTop).toBe(true);
+  });
+
+  it("onTop only depends on overdue bills", () => {
+    expect(computeConfidence({ ...base, billsOverdue: 1 }).onTop).toBe(false);
   });
 
   it("obligations are not covered when the net liquid balance is negative", () => {
@@ -63,7 +91,6 @@ describe("computeConfidence", () => {
       billsOverdue: 0,
       goalsTotal: 2,
       goalsOnTrack: 2,
-      inboxCount: 0,
     });
     expect(r.band).toBe("secure");
     expect(r.weighing).toHaveLength(0);
@@ -81,7 +108,6 @@ describe("computeConfidence", () => {
       budgetsOver: 3,
       upcomingBillsTotalMinor: 500_00,
       billsOverdue: 2,
-      inboxCount: 40,
     });
     expect(r.score).toBeLessThan(42);
     expect(r.band).toBe("stretched");

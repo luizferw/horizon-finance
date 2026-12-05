@@ -15,9 +15,6 @@ import {
   getRecentCashflow,
 } from "@/modules/reports/queries";
 import {
-  getInboxCount,
-  getInboxItems,
-  getRecentlyRejected,
   getTransaction,
   listTransactions,
   sumTransactions,
@@ -244,7 +241,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_transaction",
     title: "Get transaction",
     description:
-      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), tags, notes, account and transfer destination, raw bank description, narration, UPI reference, counterparty UPI id, UTR number, external id, extra metadata key/values, the linked bill, the suspected duplicate original (see get_review_inbox), and the source: 'Imported from <file>' when it came from a CSV import, 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry'; sourceKind is the same as import, open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so import, recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
+      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), tags, notes, account and transfer destination, raw bank description, narration, UPI reference, counterparty UPI id, UTR number, external id, extra metadata key/values, the linked bill, suspectedDuplicateOf (on an excluded legacy row: the Open Finance row that replaced it when the sync found the two were the same movement; on older rows: the import-time duplicate hint), and the source: 'Imported from <file>' when it came from a CSV import, 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry'; sourceKind is the same as import, open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so import, recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
     requiredScope: "finance:read",
     input: z.object({ id: uuid }),
     async execute(ctx, args) {
@@ -305,113 +302,6 @@ export const ledgerReadsTools: ReadTool[] = [
   }),
 
   read({
-    name: "get_review_inbox",
-    title: "Review inbox",
-    description: `The Inbox page: transactions waiting for review (status pending or imported), newest first. The screen loads at most 200 items; this tool pages through those same 200 (page/pageSize up to 200), and totalAwaitingReview is the full count even beyond 200. Each item has date, description, raw description, narration, notes, signed amount in minor units with currency, status, type, account, category, UPI reference, counterparty UPI id, UTR, external id, the import file name it came from, and suspectedDuplicateOf (the existing transaction's id, description, date, amount and status) when flagged. ${DUPLICATE_NOTE} Imported items already count toward balances; pending ones do not until approved. Rejected items are in get_rejected_transactions.`,
-    requiredScope: "finance:read",
-    input: z.object({
-      page: z.number().int().min(1).default(1),
-      pageSize: z.number().int().min(1).max(200).default(200),
-    }),
-    async execute(ctx, args) {
-      const [items, totalAwaitingReview] = await Promise.all([
-        getInboxItems(ctx.userId),
-        getInboxCount(ctx.userId),
-      ]);
-      const start = (args.page - 1) * args.pageSize;
-      const pageItems = items.slice(start, start + args.pageSize);
-      const rows = pageItems.map((t) => ({
-        id: t.id,
-        date: t.date,
-        description: t.description,
-        rawDescription: t.rawDescription,
-        narration: t.narration,
-        notes: t.notes,
-        amountMinor: t.amountMinor,
-        currency: t.currencyCode,
-        status: t.status,
-        type: t.type,
-        account: t.account ? { id: t.account.id, name: t.account.name } : null,
-        category: t.category ? { id: t.category.id, name: t.category.name } : null,
-        upiReference: t.upiReference,
-        counterpartyUpiId: t.counterpartyUpiId,
-        utrNumber: t.utrNumber,
-        externalId: t.externalId,
-        importFileName: t.importFile?.fileName ?? null,
-        suspectedDuplicateOf: t.suspectedDuplicateOf
-          ? {
-              id: t.suspectedDuplicateOf.id,
-              description: t.suspectedDuplicateOf.description,
-              date: t.suspectedDuplicateOf.date,
-              amountMinor: t.suspectedDuplicateOf.amountMinor,
-              status: t.suspectedDuplicateOf.status,
-            }
-          : null,
-      }));
-      return {
-        forModel: {
-          totalAwaitingReview,
-          loaded: items.length,
-          page: args.page,
-          pageSize: args.pageSize,
-          hasMore: start + rows.length < items.length,
-          suspectedDuplicates: items.filter((t) => t.suspectedDuplicateOf).length,
-          items: rows,
-        },
-        block: {
-          type: "transactions",
-          title: "Awaiting review",
-          rows: rows.map((r) => ({
-            id: r.id,
-            date: r.date,
-            description: r.description,
-            amountMinor: r.amountMinor,
-            currency: r.currency,
-            category: r.category?.name ?? null,
-          })),
-          moreCount: Math.max(0, totalAwaitingReview - start - rows.length),
-          href: "/inbox",
-        },
-      };
-    },
-  }),
-
-  read({
-    name: "get_rejected_transactions",
-    title: "Rejected transactions",
-    description:
-      "The Inbox 'rejected' tab: the most recently rejected transactions (most recently changed first, default 50 like the screen, up to 200). Rejected transactions never count toward balances, reports or budgets; they can be restored. Each row has date, description, raw description, narration, notes, signed amount in minor units with currency, type, account, category, UPI reference, counterparty UPI id, UTR and external id.",
-    requiredScope: "finance:read",
-    input: z.object({ limit: z.number().int().min(1).max(200).default(50) }),
-    async execute(ctx, args) {
-      const rows = await getRecentlyRejected(ctx.userId, args.limit);
-      return {
-        forModel: {
-          count: rows.length,
-          transactions: rows.map((t) => ({
-            id: t.id,
-            date: t.date,
-            description: t.description,
-            rawDescription: t.rawDescription,
-            narration: t.narration,
-            notes: t.notes,
-            amountMinor: t.amountMinor,
-            currency: t.currencyCode,
-            type: t.type,
-            account: t.account ? { id: t.account.id, name: t.account.name } : null,
-            category: t.category ? { id: t.category.id, name: t.category.name } : null,
-            upiReference: t.upiReference,
-            counterpartyUpiId: t.counterpartyUpiId,
-            utrNumber: t.utrNumber,
-            externalId: t.externalId,
-            rejectedAt: iso(t.updatedAt),
-          })),
-        },
-      };
-    },
-  }),
-
-  read({
     name: "get_tags",
     title: "Tags",
     description:
@@ -434,7 +324,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_rule_suggestions",
     title: "Rule suggestions",
     description:
-      "Rule suggestions shown on the Inbox banner and the Automations page. Method: take the 500 most recent non-rejected, non-deleted transactions; extract a merchant token from each description (lower-cased, bank prefixes and noise stripped, e.g. 'UPI-SWIGGY-...' → 'swiggy'); keep tokens seen at least 3 times; suggest the category most often used on that token's categorised transactions (null when none is categorised); keep only tokens that also appear in an uncategorised pending/imported inbox item; return the top 5 by occurrences. occurrences counts all 500 scanned transactions, not just the inbox. Nothing is created — use propose_rule / create_rule to act on one.",
+      "Rule suggestions shown on the Automations page and counted in the Overview's 'Needs you' row. Method: take the 500 most recent non-rejected, non-deleted transactions; extract a merchant token from each description (lower-cased, bank prefixes and noise stripped, e.g. 'UPI-SWIGGY-...' → 'swiggy'); keep tokens seen at least 3 times; suggest the category most often used on that token's categorised transactions (null when none is categorised); keep only tokens that also appear in an uncategorised transaction among those 500; return the top 5 by occurrences. occurrences counts all 500 scanned transactions. Nothing is created — use propose_rule / create_rule to act on one.",
     requiredScope: "rules:read",
     input: z.object({}),
     async execute(ctx) {
@@ -501,7 +391,7 @@ export const ledgerReadsTools: ReadTool[] = [
           case "rename_merchant":
             return `rename merchant to "${value ?? ""}"`;
           case "mark_reviewed":
-            return "mark reviewed";
+            return "mark reviewed (retired: no effect since the review inbox was removed)";
           case "assign_budget":
             return `assign to budget ${value ? (budgetName.get(value) ?? "a deleted budget") : "nothing"}`;
           case "link_bill":
@@ -847,7 +737,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_confidence",
     title: "Financial confidence",
     description:
-      "The confidence card on the Overview: a 0–100 composite with band, a one-line read, week delta, streak, 30-day trend and the factors lifting or weighing on it. Six factors, each 0–100; a factor that does not apply is dropped and the base weights are renormalised over the rest (weight is returned). Liquid balance = the NET balance of non-archived cash, wallet and bank (asset) accounts in the default currency — overdrafts subtract, so it can be negative; it is the same total get_position reports. Runway (base 30%): liquid balance ÷ average monthly expense of the completed months among the last 6 (this month's expense if none); 6 months = 100, 0 or below = 0. Cashflow (20%): this month's savings rate r = (income − expense)/income, score = 35 + 217·r clamped; 32 when spending with no income yet. On plan (15%): budgets with a period this month, 100 − 130 × over/total. Obligations (15%): active bills (tracked on the Bills page, whatever account they are charged to, cards included) whose next due date is within the next 14 days or already past, default currency, at their typed expected amount: 100 if the liquid balance is at least their total ('What's due is covered') else 55 ('What's due exceeds your cash'), minus 35 per overdue bill; the factor is dropped when no such bill exists. Card statements and recurring items are not part of it. Goals (10%): share of goals on pace (achieved counts; a dated goal is on pace when progress ≥ 90% of the elapsed share of its timeline; an undated one when it has any progress). Upkeep (10%): 100 with an empty inbox, else 100 − 4 per item clamped to 30–95. score = round(Σ score×weight). Bands: ≥80 secure, ≥62 steady, ≥42 finding footing, else stretched. A factor is lifting at ≥65 and weighing below 45. onTop = inbox empty and no bill overdue. weekDelta = today's score − the latest stored daily reading at least 7 days old (null if none); streakDays = consecutive days back from today whose stored reading was onTop. History comes from snapshots the Overview stores when opened; this tool overlays today's reading in memory and does NOT write one, so asking does not alter the history.",
+      "The confidence card on the Overview: a 0–100 composite with band, a one-line read, week delta, streak, 30-day trend and the factors lifting or weighing on it. Five factors, each 0–100; a factor that does not apply is dropped and the base weights are renormalised over the rest (weight is returned); when none applies there is no composite: score 0, band finding, no factors. Liquid balance = the NET balance of non-archived cash, wallet and bank (asset) accounts in the default currency — overdrafts subtract, so it can be negative; it is the same total get_position reports. Runway (base 30%): liquid balance ÷ average monthly expense of the completed months among the last 6 (this month's expense if none); 6 months = 100, 0 or below = 0. Cashflow (20%): this month's savings rate r = (income − expense)/income, score = 35 + 217·r clamped; 32 when spending with no income yet. On plan (15%): budgets with a period this month, 100 − 130 × over/total. Obligations (15%): active bills (tracked on the Bills page, whatever account they are charged to, cards included) whose next due date is within the next 14 days or already past, default currency, at their typed expected amount: 100 if the liquid balance is at least their total ('What's due is covered') else 55 ('What's due exceeds your cash'), minus 35 per overdue bill; the factor is dropped when no such bill exists. Card statements and recurring items are not part of it. Goals (10%): share of goals on pace (achieved counts; a dated goal is on pace when progress ≥ 90% of the elapsed share of its timeline; an undated one when it has any progress). score = round(Σ score×weight). Bands: ≥80 secure, ≥62 steady, ≥42 finding footing, else stretched. A factor is lifting at ≥65 and weighing below 45. onTop = no bill overdue (stored readings from before the review inbox was removed also required an empty inbox). weekDelta = today's score − the latest stored daily reading at least 7 days old (null if none); streakDays = consecutive days back from today whose stored reading was onTop. History comes from snapshots the Overview stores when opened; this tool overlays today's reading in memory and does NOT write one, so asking does not alter the history.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {

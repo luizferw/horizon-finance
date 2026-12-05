@@ -19,7 +19,7 @@ import type { AskAnswer, AskBillRow } from "./answer";
 const NAV_HREF: Record<NavTarget, string> = {
   imports: "/transactions/import",
   accounts: "/accounts",
-  inbox: "/inbox",
+  transactions: "/transactions",
   reports: "/reports",
   goals: "/plan/goals",
   budgets: "/plan/budgets",
@@ -169,7 +169,9 @@ export async function answerAsk(query: string): Promise<AskAnswer> {
       } as Parameters<typeof listTransactions>[1]);
       return {
         kind: "transactions",
-        title: total === 0 ? "Nothing pending review" : "Pending review",
+        // Bank authorizations that have not settled yet (PRD R3): shown, never
+        // counted, and they settle on a later sync without anyone acting.
+        title: total === 0 ? "Nothing pending" : "Pending authorizations",
         txns: items.map((t) => ({
           id: t.id,
           date: t.date,
@@ -181,7 +183,7 @@ export async function answerAsk(query: string): Promise<AskAnswer> {
             : null,
         })),
         moreCount: Math.max(0, total - items.length),
-        href: "/inbox",
+        href: "/transactions?status=pending",
       };
     }
 

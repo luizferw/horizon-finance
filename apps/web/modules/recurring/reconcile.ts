@@ -22,7 +22,7 @@ const WINDOW_MARGIN_DAYS = 5;
 type Executor = Pick<typeof db, "select">;
 
 /**
- * Excludes the recurring job's unreviewed drafts. Duplicate detection must not
+ * Excludes the recurring job's pending drafts (rows from before PRD R10). Duplicate detection must not
  * treat one as an existing transaction: it is a projection, and matching the
  * bank's row against it would hold the real credit back as a "duplicate".
  */
@@ -163,8 +163,8 @@ export interface ReconcileSummary {
  *   occurrence becomes owed again rather than settled by nothing.
  * - A pending draft the job made for an occurrence the bank already settled is
  *   rejected and pointed at that fact. It is a projection, not money, and
- *   leaving it in the inbox invites approving the salary a second time. It stays
- *   on record and the inbox can restore it.
+ *   leaving it pending would show the salary twice. It stays on record and can
+ *   be restored from the transaction detail.
  *
  * Session-free: called from the recurring job and the Open Finance and CSV
  * import paths with an explicit `userId`.

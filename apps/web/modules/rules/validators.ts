@@ -18,7 +18,6 @@ export const ruleActionSchema = z.object({
     "set_category",
     "add_tag",
     "rename_merchant",
-    "mark_reviewed",
     "assign_budget",
     "link_bill",
   ]),

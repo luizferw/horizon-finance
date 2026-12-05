@@ -119,7 +119,6 @@ export async function runRule(ruleId: string) {
   const result = await executeStoredRule(user.id, ruleId, "manual");
   revalidatePath("/automations");
   revalidatePath("/transactions");
-  revalidatePath("/inbox");
   return result;
 }
 

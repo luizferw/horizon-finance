@@ -5,7 +5,6 @@ import {
   Compass01Icon,
   CreditCardIcon,
   Home01Icon,
-  InboxIcon,
   Invoice01Icon,
   MagicWand01Icon,
   PieChart01Icon,
@@ -21,8 +20,6 @@ export interface NavItem {
   title: string;
   href: string;
   icon: typeof Home01Icon;
-  /** Show the inbox review count badge. */
-  showInboxBadge?: boolean;
 }
 
 export interface NavSection {
@@ -40,7 +37,6 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { title: "Today", href: "/overview", icon: Home01Icon },
-      { title: "Inbox", href: "/inbox", icon: InboxIcon, showInboxBadge: true },
     ],
   },
   {

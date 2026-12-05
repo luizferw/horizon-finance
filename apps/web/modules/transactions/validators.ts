@@ -31,11 +31,7 @@ export const createTransactionSchema = z
     categoryId: z.string().uuid().nullish(),
     notes: z.string().max(2000).optional(),
     tagIds: z.array(z.string().uuid()).max(20).optional(),
-    /**
-     * "posted" counts immediately (default for confirmed entries); "pending"
-     * parks the entry in the inbox for review and keeps it out of balances
-     * until approved. Used by quick-add's "review later".
-     */
+    /** "posted" counts immediately; "pending" stays out of balances (PRD R3). */
     status: z.enum(["posted", "pending"]).optional(),
   })
   .refine((v) => v.type !== "transfer" || !!v.transferAccountId, {
@@ -53,7 +49,12 @@ export const updateTransactionSchema = z.object({
   merchant: z.string().max(150).nullish(),
   categoryId: z.string().uuid().nullish(),
   notes: z.string().max(2000).nullish(),
-  status: transactionStatusSchema.optional(),
+  /**
+   * Only the two states a person decides: keep it in the ledger or exclude it.
+   * `pending` is provider state (an unsettled authorization, PRD R3) and the
+   * sync owns it; `imported`/`reviewed` are legacy review states (PRD R10).
+   */
+  status: z.enum(["posted", "rejected"]).optional(),
   tagIds: z.array(z.string().uuid()).max(20).optional(),
 });
 

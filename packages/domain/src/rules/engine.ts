@@ -19,6 +19,11 @@ export type RuleActionType =
   | "set_category"
   | "add_tag"
   | "rename_merchant"
+  /**
+   * Retired: it moved rows out of the review inbox, which no longer exists
+   * (PRD R10). Kept in the type because stored rules may still carry it; it
+   * changes nothing.
+   */
   | "mark_reviewed"
   | "assign_budget"
   | "link_bill";
@@ -98,7 +103,6 @@ export interface RuleDiff {
   setCategoryId?: string;
   addTagIds?: string[];
   renameMerchant?: string;
-  markReviewed?: boolean;
   assignBudgetId?: string;
   linkBillId?: string;
 }
@@ -119,7 +123,7 @@ export function evaluateActions(actions: RuleAction[]): RuleDiff {
         if (action.value) diff.renameMerchant = action.value;
         break;
       case "mark_reviewed":
-        diff.markReviewed = true;
+        // Retired (PRD R10): every row lands final, nothing to mark.
         break;
       case "assign_budget":
         if (action.value) diff.assignBudgetId = action.value;

@@ -127,12 +127,12 @@ const ruleConditionInput = z.object({
 });
 
 const ruleActionInput = z.object({
-  type: z.enum(["set_category", "add_tag", "rename_merchant", "mark_reviewed"]),
+  type: z.enum(["set_category", "add_tag", "rename_merchant"]),
   value: z
     .string()
     .max(300)
     .nullish()
-    .describe("category name for set_category; tag name for add_tag; new merchant name for rename_merchant; omit for mark_reviewed"),
+    .describe("category name for set_category; tag name for add_tag; new merchant name for rename_merchant"),
 });
 
 export const ruleDefinitionInput = z.object({
@@ -206,13 +206,10 @@ export async function resolveRuleDefinition(ctx: ToolContext, input: RuleDefinit
       const [tag] = await resolveTags(ctx.userId, [a.value]);
       actions.push({ type: "add_tag", value: tag!.id });
       actionLabels.push(`add tag #${tag!.name}`);
-    } else if (a.type === "rename_merchant") {
+    } else {
       if (!a.value) throw new Error("rename_merchant needs a new merchant name.");
       actions.push({ type: "rename_merchant", value: a.value });
       actionLabels.push(`rename merchant to ${a.value}`);
-    } else {
-      actions.push({ type: "mark_reviewed", value: null });
-      actionLabels.push("mark reviewed");
     }
   }
 
@@ -241,7 +238,7 @@ export async function rulePreview(ctx: ToolContext, definition: CreateRuleInput)
 }
 
 export const RULE_SEMANTICS =
-  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), add_tag (tag name), rename_merchant (new name), mark_reviewed (moves imported/pending rows to reviewed). Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to every future CSV import commit and Open Finance sync.";
+  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), add_tag (tag name), rename_merchant (new name). There is no mark_reviewed any more: every transaction is final when the Open Finance sync writes it (PRD R10); a stored rule that still carries it does nothing for that action. Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to every future CSV import commit and Open Finance sync.";
 
 /* ── import wizard ─────────────────────────────────────────────────────── */
 
@@ -277,7 +274,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "update_transaction",
     title: "Edit transaction",
     description:
-      "Edit one transaction by id. Only the fields you pass change. Editable: date, description, merchant (null clears), category (name; null clears; also mirrored onto the single split), notes (null clears), tags (names; REPLACES the whole tag set, [] removes all), status. Amount, account and type are not editable here or on screen (they determine balances and duplicate detection): delete_transaction and create_transaction instead. Status semantics: imported, reviewed and posted rows count in account balances; pending and rejected rows do not. Changing status recomputes the affected account balances (both legs for a transfer), which the position and forecast start from.",
+      "Edit one transaction by id. Only the fields you pass change. Editable: date, description, merchant (null clears), category (name; null clears; also mirrored onto the single split), notes (null clears), tags (names; REPLACES the whole tag set, [] removes all), status (posted or rejected only; reject_transactions / restore_transactions do the same). Amount, account and type are not editable here or on screen (they determine balances and duplicate detection). On an Open Finance row the bank stays the source of truth (PRD R10): the next sync re-reads the last days and resets date, amount and status to what the bank reports, while a description or merchant you changed is kept, and a category is never touched. Status semantics: posted (and legacy imported/reviewed) rows count in account balances; pending (an unsettled bank authorization) and rejected rows do not. Changing status recomputes the affected account balances (both legs for a transfer), which the position and forecast start from.",
     risk: "write",
     requiredScope: "transactions:write",
     input: z.object({
@@ -288,7 +285,7 @@ export const ledgerWritesTools: WriteTool[] = [
       category: z.string().nullish().describe("category name, or null to clear"),
       notes: z.string().max(2000).nullish(),
       tags: z.array(z.string()).max(20).optional().describe("replaces all tags"),
-      status: z.enum(["pending", "imported", "reviewed", "posted", "rejected"]).optional(),
+      status: z.enum(["posted", "rejected"]).optional(),
     }),
     async prepare(ctx, args) {
       const tx = await getTransaction(ctx.userId, args.id);
@@ -385,12 +382,12 @@ export const ledgerWritesTools: WriteTool[] = [
     },
   }),
 
-  /* ── inbox ── */
+  /* ── exclude / restore ── */
   write({
     name: "reject_transactions",
-    title: "Reject transactions",
+    title: "Exclude transactions",
     description:
-      "Reject transactions by id, as the Inbox's Reject button does: status becomes `rejected`, which removes them from account balances, reports and the forecast, but keeps them (and their import provenance) in the Inbox's Rejected tab so they can be restored with restore_transactions. Ids you don't own are ignored. Returns how many were rejected.",
+      "Exclude transactions by id, as the Exclude button in the transaction detail on the Transactions page does: status becomes `rejected`, which removes them from account balances, reports, budgets and the forecast, but keeps the row (and its provenance); search_transactions with status=rejected lists them (the page's 'Excluded' status filter), and restore_transactions undoes it. The Open Finance sync never brings an excluded row back. Ids you don't own are ignored. Returns how many were rejected.",
     risk: "write",
     requiredScope: "reviews:write",
     input: z.object({ ids: idsInput }),
@@ -398,7 +395,7 @@ export const ledgerWritesTools: WriteTool[] = [
       const sample = await previewTransactions(ctx.userId, args.ids);
       return {
         payload: { ids: args.ids },
-        title: "Reject these?",
+        title: "Exclude these?",
         summary: `${args.ids.length} transaction(s) will be excluded from your ledger.`,
         fields: sample.map((t) => ({ label: t.status, value: txLabel(t) })),
         affectedCount: args.ids.length,
@@ -413,9 +410,9 @@ export const ledgerWritesTools: WriteTool[] = [
 
   write({
     name: "restore_transactions",
-    title: "Restore rejected transactions",
+    title: "Restore excluded transactions",
     description:
-      "Restore rejected transactions by id back into the Inbox (status `rejected` → `imported`). Imported rows count in account balances again; approve them with mark_transaction_reviewed to post them. Only rows currently rejected are touched; the rest are ignored. Returns how many were restored.",
+      "Restore excluded transactions by id, as the Restore button in the transaction detail does: status `rejected` → `posted`, so they count in account balances, reports and the forecast again (affected balances are recomputed). There is no review state to return to: every row is final since PRD R10. A bank authorization that was still pending comes back posted, and the next Open Finance sync resets it to the status the bank reports. Only rows currently rejected are touched; the rest are ignored. Returns how many were restored.",
     risk: "write",
     requiredScope: "reviews:write",
     input: z.object({ ids: idsInput }),
@@ -424,7 +421,7 @@ export const ledgerWritesTools: WriteTool[] = [
       return {
         payload: { ids: args.ids },
         title: "Restore these?",
-        summary: `${args.ids.length} transaction(s) will go back to the Inbox.`,
+        summary: `${args.ids.length} transaction(s) will go back into your ledger.`,
         fields: sample.map((t) => ({ label: t.status, value: txLabel(t) })),
         affectedCount: args.ids.length,
         undoable: true,
@@ -440,7 +437,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "bulk_categorise_transactions",
     title: "Categorise selected transactions",
     description:
-      "Set one category on a list of transaction ids (up to 500), as the Inbox's bulk Categorise does. The category is also mirrored onto each transaction's split when it has exactly one (multi-split transactions keep their split categories). Ids you don't own are ignored. For text matching instead of ids, use bulk_categorise_matching_transactions. Returns how many were updated.",
+      "Set one category on a list of transaction ids (up to 500). The category is also mirrored onto each transaction's split when it has exactly one (multi-split transactions keep their split categories). Ids you don't own are ignored. For text matching instead of ids, use bulk_categorise_matching_transactions. Returns how many were updated.",
     risk: "write",
     requiredScope: "reviews:write",
     input: z.object({ ids: idsInput, category: z.string().min(1).describe("category name") }),
@@ -903,7 +900,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "sync_open_finance_now",
     title: "Sync Open Finance now",
     description:
-      "Run a sync for one connection now (the Sync now button). Read-only towards the bank: it only reads from Pluggy. It links or creates accounts, upserts transactions by provider id (re-reading from 8 days before the last sync, or 12 months the first time; rows you already reviewed or posted are never overwritten), records each account's balance as a snapshot dated at the provider's observation time — the balance the position, safe-to-spend and forecast start from — turns closed card statements into confirmed cycles, converts a matched card-bill payment into a transfer, and runs runOnImport rules on new rows. If the Item needs attention at meu.pluggy.ai (login error, expired consent) it stops without writing. Returns status (ok, partial, error, skipped), counts {seen, created, updated, duplicates, needsReview, skipped} and the provider message verbatim. skipped also means Open Finance is switched off on this installation or a sync is already running.",
+      "Run a sync for one connection now (the Sync now button). Read-only towards the bank: it only reads from Pluggy. It links or creates accounts, upserts transactions by provider id (re-reading from 8 days before the last sync, or 12 months the first time). Every row lands final, with no approval step (PRD R10): settled rows and card PENDING charges as posted, bank PENDING authorizations as pending (out of the balance, PRD R3) until a later sync sees them settle. On a re-read the bank's amount, date and status replace the stored ones; a description or merchant you renamed is kept, the category is never touched, and a row you excluded (rejected) or deleted stays that way. A new provider row that matches a legacy row without a provider id (old manual entry or CSV import; same import hash, or the same amount within a day) replaces it: the legacy row is set to rejected with suspectedDuplicateOf pointing at the provider row, and it gives the new row its category. Two provider rows with different ids are never treated as duplicates. It records each account's balance as a snapshot dated at the provider's observation time — the balance the position, safe-to-spend and forecast start from — turns closed card statements into confirmed cycles, converts a matched card-bill payment into a transfer, and runs runOnImport rules on new rows. If the Item needs attention at meu.pluggy.ai (login error, expired consent) it stops without writing. Returns status (ok, partial, error, skipped), counts {seen, created, updated, duplicates (legacy rows replaced as above), needsReview (account links, card cycles, ambiguous pairings and recurring occurrences that need a look; never a transaction), skipped} and the provider message verbatim. skipped also means Open Finance is switched off on this installation or a sync is already running.",
     risk: "write",
     requiredScope: "automations:write",
     input: z.object({ connectionId: z.string().uuid() }),
@@ -922,7 +919,7 @@ export const ledgerWritesTools: WriteTool[] = [
       const summary = await syncConnection(ctx.userId, p.connectionId, { trigger: "manual" });
       const detail =
         summary.status === "ok" || summary.status === "partial"
-          ? `${summary.counts.created} new, ${summary.counts.updated} updated, ${summary.counts.needsReview} to review.`
+          ? `${summary.counts.created} new, ${summary.counts.updated} updated, ${summary.counts.needsReview} need a look.`
           : summary.message ?? undefined;
       return completed(
         `Sync ${summary.status}`,

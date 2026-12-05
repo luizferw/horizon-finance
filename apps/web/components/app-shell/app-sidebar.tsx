@@ -25,7 +25,6 @@ import { UserMenu } from "./user-menu";
 
 interface AppSidebarProps {
   user: { name: string; email: string };
-  inboxCount: number;
 }
 
 /**
@@ -35,7 +34,7 @@ interface AppSidebarProps {
  * transform-animated). Hover paints a quiet tonal wash; collapsed mode keeps
  * the spine, the tab, and tooltips.
  */
-export function AppSidebar({ user, inboxCount }: AppSidebarProps) {
+export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed" && !isMobile;
@@ -76,7 +75,6 @@ export function AppSidebar({ user, inboxCount }: AppSidebarProps) {
         <SpineNav
           pathname={pathname}
           collapsed={collapsed}
-          inboxCount={inboxCount}
           onNavigate={() => setOpenMobile(false)}
           // Re-measure the gliding page when the collapse state changes (group
           // labels swap for dividers, shifting row offsets).
@@ -95,13 +93,11 @@ export function AppSidebar({ user, inboxCount }: AppSidebarProps) {
 function SpineNav({
   pathname,
   collapsed,
-  inboxCount,
   onNavigate,
   relayoutKey,
 }: {
   pathname: string;
   collapsed: boolean;
-  inboxCount: number;
   onNavigate: () => void;
   relayoutKey: string;
 }) {
@@ -162,7 +158,6 @@ function SpineNav({
           <div className="flex flex-col gap-0.5">
             {section.items.map((item) => {
               const isActive = item.href === activeHref;
-              const showBadge = item.showInboxBadge && inboxCount > 0;
 
               const row = (
                 <Link
@@ -188,20 +183,10 @@ function SpineNav({
                           : "text-muted-foreground group-hover/row:text-foreground",
                       )}
                     />
-                    {/* Collapsed: a fern dot stands in for the count badge. */}
-                    {collapsed && showBadge && (
-                      <span className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-primary ring-2 ring-sidebar" />
-                    )}
                   </span>
 
                   {!collapsed && (
                     <span className="flex-1 truncate">{item.title}</span>
-                  )}
-
-                  {!collapsed && showBadge && (
-                    <span className="font-amount rounded-full bg-primary/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-primary tabular-nums">
-                      {inboxCount}
-                    </span>
                   )}
                 </Link>
               );
@@ -212,7 +197,6 @@ function SpineNav({
                   <TooltipTrigger asChild>{row}</TooltipTrigger>
                   <TooltipContent side="right" sideOffset={10}>
                     {item.title}
-                    {showBadge ? ` · ${inboxCount}` : ""}
                   </TooltipContent>
                 </Tooltip>
               );

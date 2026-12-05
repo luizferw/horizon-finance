@@ -8,7 +8,6 @@ import {
   ArrowDataTransferHorizontalIcon,
   ChartLineData01Icon,
   Home01Icon,
-  InboxIcon,
   Invoice01Icon,
   MagicWand01Icon,
   MoreHorizontalIcon,
@@ -45,7 +44,6 @@ const QUICK_ADD: { label: string; href: string; icon: IconType }[] = [
 ];
 
 const MORE: { title: string; href: string; icon: IconType }[] = [
-  { title: "Inbox", href: "/inbox", icon: InboxIcon },
   { title: "Accounts", href: "/accounts", icon: Wallet01Icon },
   { title: "Bills", href: "/plan/bills", icon: Invoice01Icon },
   { title: "Recurring", href: "/plan/recurring", icon: RepeatIcon },

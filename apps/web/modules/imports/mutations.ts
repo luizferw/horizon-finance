@@ -38,7 +38,6 @@ import {
 
 function revalidateImports() {
   revalidatePath("/transactions/import");
-  revalidatePath("/inbox");
 }
 
 /** Step 1: upload — parse the CSV, store raw rows, suggest a mapping. */

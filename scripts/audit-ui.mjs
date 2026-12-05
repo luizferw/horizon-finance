@@ -24,7 +24,7 @@ function attach(page) {
 }
 
 const ROUTES = [
-  "/overview", "/transactions", "/inbox", "/accounts", "/plan",
+  "/overview", "/transactions", "/accounts", "/plan",
   "/plan/budgets", "/plan/bills", "/plan/goals", "/plan/recurring",
   "/automations", "/reports", "/settings", "/settings/health", "/transactions/import",
 ];

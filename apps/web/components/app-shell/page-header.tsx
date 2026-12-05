@@ -2,11 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { InboxIcon } from "@hugeicons/core-free-icons";
 import { CommandMenuTrigger } from "@/components/command-menu/command-menu";
 import { SidebarToggle } from "./sidebar-toggle";
-import { useInboxCount } from "./chrome-context";
 import { cn } from "@/lib/utils";
 import { findNavLocation } from "./nav";
 import {
@@ -91,7 +88,6 @@ export function PageHeader({ title, description, children }: PageHeaderProps) {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-2.5">
-          <InboxIndicator />
           <CommandMenuTrigger />
           {children && (
             <>
@@ -133,40 +129,6 @@ function HomeCrumb() {
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={8}>
         Overview
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * Review indicator — the masthead's "notifications". Surfaces the inbox queue
- * everywhere (sidebar collapsed, on any page), but only when there's something
- * to review and you're not already in the Inbox. The fern count is the signal;
- * absence is the resting state.
- */
-function InboxIndicator() {
-  const count = useInboxCount();
-  const pathname = usePathname();
-  const onInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
-
-  if (count <= 0 || onInbox) return null;
-
-  return (
-    <Tooltip delayDuration={250}>
-      <TooltipTrigger asChild>
-        <Link
-          href="/inbox"
-          aria-label={`Review ${count} in inbox`}
-          className="group/inbox relative flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-[color,background-color] duration-[var(--duration-state)] ease-[var(--ease-out-quint)] hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          <HugeiconsIcon icon={InboxIcon} className="size-[18px]" strokeWidth={1.8} />
-          <span className="absolute -top-0.5 -right-0.5 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 font-amount text-[10px] leading-[15px] font-medium text-primary-foreground tabular-nums ring-2 ring-background">
-            {count > 99 ? "99+" : count}
-          </span>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={8}>
-        Review {count} in inbox
       </TooltipContent>
     </Tooltip>
   );

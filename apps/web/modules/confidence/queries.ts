@@ -14,7 +14,6 @@ import {
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { getUpcomingBills } from "@/modules/bills/queries";
 import { listGoals } from "@/modules/goals/queries";
-import { getInboxCount } from "@/modules/transactions/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 
 /** Account types that count as liquid for runway (excludes investments & debts). */
@@ -52,7 +51,7 @@ function goalOnTrack(g: {
 
 /** The composite for today, computed from live data. No IO beyond reads. */
 async function computeTodaysConfidence(userId: string): Promise<ConfidenceResult> {
-  const [settings, accounts, flows, month, budgets, bills, goals, inboxCount] =
+  const [settings, accounts, flows, month, budgets, bills, goals] =
     await Promise.all([
       getUserSettings(userId),
       listAccounts(userId),
@@ -61,7 +60,6 @@ async function computeTodaysConfidence(userId: string): Promise<ConfidenceResult
       listBudgetsWithProgress(userId),
       getUpcomingBills(userId, 14),
       listGoals(userId),
-      getInboxCount(userId),
     ]);
 
   // Net liquid cash: every liquid account's balance, overdrafts included.
@@ -104,7 +102,6 @@ async function computeTodaysConfidence(userId: string): Promise<ConfidenceResult
     billsOverdue: overdue.length,
     goalsTotal: goals.length,
     goalsOnTrack: goals.filter(goalOnTrack).length,
-    inboxCount,
   });
 }
 

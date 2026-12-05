@@ -37,8 +37,6 @@ export interface QuickAdd {
   save: (override?: {
     accountId?: string;
     categoryId?: string | null;
-    /** Park in the inbox for review instead of posting it live. */
-    review?: boolean;
   }) => Promise<boolean>;
 }
 
@@ -104,7 +102,6 @@ export function useQuickAdd(
     async (override?: {
       accountId?: string;
       categoryId?: string | null;
-      review?: boolean;
     }): Promise<boolean> => {
       if (!draft || !account || saving) return false;
       setSaving(true);
@@ -133,9 +130,9 @@ export function useQuickAdd(
           merchant: draft.merchant ?? undefined,
           categoryId,
           tagIds: [],
-          status: override?.review ? "pending" : "posted",
+          status: "posted",
         });
-        toast.success(override?.review ? "Saved to review" : "Added");
+        toast.success("Added");
         onSaved?.();
         return true;
       } catch (e) {

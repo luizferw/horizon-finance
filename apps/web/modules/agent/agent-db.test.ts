@@ -271,7 +271,7 @@ describe("rule tools", () => {
       name: `VITEST_${Date.now()}`,
       matchAll: true,
       conditions: [{ field: "description_contains", value: "zzz-no-match-zzz" }],
-      actions: [{ type: "mark_reviewed" }],
+      actions: [{ type: "rename_merchant", value: "Renamed" }],
     });
     expect(proposal.risk).toBe("sensitive"); // rule creation always confirms
     const r = await executeProposal(
@@ -290,7 +290,7 @@ describe("rule tools", () => {
       name: "VITEST_scope",
       matchAll: true,
       conditions: [{ field: "description_contains", value: "x" }],
-      actions: [{ type: "mark_reviewed" }],
+      actions: [{ type: "rename_merchant", value: "Renamed" }],
     });
     const readOnly: ToolContext = { ...ctx, scopes: ["finance:read", "rules:read"] };
     const r = await executeProposal(

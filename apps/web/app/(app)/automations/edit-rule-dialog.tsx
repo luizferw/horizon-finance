@@ -58,8 +58,18 @@ const ACTION_OPTIONS = [
   { value: "set_category", label: "Set category" },
   { value: "add_tag", label: "Add tag" },
   { value: "rename_merchant", label: "Rename merchant" },
-  { value: "mark_reviewed", label: "Mark reviewed" },
 ] as const;
+
+/**
+ * The action a stored rule opens with. A rule saved with the retired
+ * `mark_reviewed` action (PRD R10 removed the review inbox) opens on
+ * set_category, so saving it replaces the no-op with something real.
+ */
+function editableActionType(type: string | undefined): RuleActionInput["type"] {
+  return ACTION_OPTIONS.some((option) => option.value === type)
+    ? (type as RuleActionInput["type"])
+    : "set_category";
+}
 
 /** Mirrors `updateRuleSchema.conditions.max(10)`. */
 const MAX_CONDITIONS = 10;
@@ -125,7 +135,7 @@ export function EditRuleDialog({
       description: rule.description ?? "",
       conditions: rule.conditions.map((c) => conditionToRow(c, currencyCode)),
       matchAll: rule.matchAll,
-      actionType: firstAction?.type as RuleActionInput["type"] ?? "mark_reviewed",
+      actionType: editableActionType(firstAction?.type),
       actionValue: firstAction?.value ?? "",
       runOnImport: rule.runOnImport,
     },
@@ -147,10 +157,7 @@ export function EditRuleDialog({
   function normalizedAction(values: RuleForm): RuleActionInput {
     return {
       type: values.actionType,
-      value:
-        values.actionType === "mark_reviewed"
-          ? null
-          : values.actionValue.trim() || null,
+      value: values.actionValue.trim() || null,
     };
   }
 
@@ -166,7 +173,7 @@ export function EditRuleDialog({
       });
       return;
     }
-    if (values.actionType !== "mark_reviewed" && !values.actionValue.trim()) {
+    if (!values.actionValue.trim()) {
       form.setError("actionValue", { message: "Action value is required" });
       return;
     }
@@ -200,7 +207,7 @@ export function EditRuleDialog({
             description: rule.description ?? "",
             conditions: rule.conditions.map((c) => conditionToRow(c, currencyCode)),
             matchAll: rule.matchAll,
-            actionType: firstAction?.type as RuleActionInput["type"] ?? "mark_reviewed",
+            actionType: editableActionType(firstAction?.type),
             actionValue: firstAction?.value ?? "",
             runOnImport: rule.runOnImport,
           });
@@ -505,17 +512,6 @@ function ActionValueField({
   register: UseFormRegisterReturn;
   error?: string;
 }) {
-  if (type === "mark_reviewed") {
-    return (
-      <Field>
-        <FieldLabel>Value</FieldLabel>
-        <div className="flex h-7 items-center rounded-md border border-dashed px-2 text-xs text-muted-foreground">
-          No value needed
-        </div>
-      </Field>
-    );
-  }
-
   if (type === "set_category") {
     return (
       <Field data-invalid={!!error}>

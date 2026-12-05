@@ -38,7 +38,8 @@ export default async function RecurringPage() {
             Recurring money
           </h2>
           <p className="text-sm text-muted-foreground">
-            Scheduled income, expenses, and transfers generate inbox drafts.
+            Scheduled income, expenses, and transfers project into the forecast
+            and are matched to what the bank reports.
           </p>
         </div>
         <NewRecurringDialog
@@ -61,7 +62,7 @@ export default async function RecurringPage() {
             <EmptyTitle>No recurring transactions</EmptyTitle>
             <EmptyDescription>
               Add salary, subscriptions, SIPs, or transfers that happen on a
-              schedule. Kosh drafts them for review before they post.
+              schedule. They are projected, then matched to the bank&apos;s rows.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

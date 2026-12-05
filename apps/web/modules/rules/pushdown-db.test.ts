@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, transactions, users } from "@kosh/db";
 import { matchesRule, type RuleCondition } from "@kosh/domain";
@@ -105,7 +106,7 @@ describe("condition pushdown matches a full in-memory scan", () => {
     const definition: RuleDefinition = {
       matchAll,
       conditions,
-      actions: [{ type: "mark_reviewed", value: null }],
+      actions: [{ type: "set_category", value: randomUUID() }],
     };
     const preview = await previewRuleDefinition(userId, definition);
     expect(preview.matchedCount).toBe(scanInMemory(definition));
