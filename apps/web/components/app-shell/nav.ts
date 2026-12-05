@@ -1,102 +1,63 @@
-import {
-  ArrowDataTransferHorizontalIcon,
-  Calendar03Icon,
-  ChartLineData01Icon,
-  Compass01Icon,
-  CreditCardIcon,
-  Home01Icon,
-  Invoice01Icon,
-  MagicWand01Icon,
-  PieChart01Icon,
-  RepeatIcon,
-  Settings01Icon,
-  Shield01Icon,
-  ShoppingBag01Icon,
-  Target01Icon,
-  Wallet01Icon,
-} from "@hugeicons/core-free-icons";
-
 export interface NavItem {
   title: string;
   href: string;
-  icon: typeof Home01Icon;
-}
-
-export interface NavSection {
-  label?: string;
-  items: NavItem[];
+  /** Other path prefixes that belong to this tab. */
+  match?: string[];
 }
 
 /**
- * Navigation is organised around *intent*, not data tables — the spaces a
- * person moves through. "Today" is the confidence home (where you stand right
- * now); "Money" is what you hold and what moved; "Future" is where you're
- * headed; "Patterns" is how you behave over time.
+ * The four tabs. Labels are the product's words; the URLs are the ones that
+ * already existed, so old links and bookmarks keep working.
  */
-export const NAV_SECTIONS: NavSection[] = [
-  {
-    items: [
-      { title: "Today", href: "/overview", icon: Home01Icon },
-    ],
-  },
-  {
-    label: "Money",
-    items: [
-      { title: "Accounts", href: "/accounts", icon: Wallet01Icon },
-      {
-        title: "Transactions",
-        href: "/transactions",
-        icon: ArrowDataTransferHorizontalIcon,
-      },
-    ],
-  },
-  {
-    label: "Future",
-    items: [
-      { title: "Horizon", href: "/plan", icon: Compass01Icon },
-      { title: "Goals", href: "/plan/goals", icon: Target01Icon },
-      { title: "Bills", href: "/plan/bills", icon: Invoice01Icon },
-      { title: "Recurring", href: "/plan/recurring", icon: RepeatIcon },
-      { title: "Budgets", href: "/plan/budgets", icon: PieChart01Icon },
-      { title: "Commitments", href: "/plan/commitments", icon: Calendar03Icon },
-      { title: "Cards", href: "/plan/cards", icon: CreditCardIcon },
-      { title: "Purchases", href: "/plan/purchases", icon: ShoppingBag01Icon },
-      { title: "Reserves", href: "/plan/reserves", icon: Shield01Icon },
-    ],
-  },
-  {
-    label: "Patterns",
-    items: [
-      { title: "Trends", href: "/reports", icon: ChartLineData01Icon },
-      { title: "Automations", href: "/automations", icon: MagicWand01Icon },
-    ],
-  },
-  {
-    items: [{ title: "Settings", href: "/settings", icon: Settings01Icon }],
-  },
+export const PRIMARY_NAV: NavItem[] = [
+  { title: "Today", href: "/overview" },
+  { title: "Activity", href: "/transactions" },
+  { title: "Plan", href: "/plan" },
+  { title: "Accounts", href: "/accounts" },
 ];
 
 /**
- * Resolve a pathname to its nav location for breadcrumbs. Longest-prefix wins
- * so `/transactions/import` resolves to the Transactions item, not a shorter
- * sibling.
+ * Everything else the app can do. Listed in Settings on a phone and under a
+ * quiet "More" group in the desktop sidebar, so no screen is orphaned.
  */
-export function findNavLocation(pathname: string): {
-  sectionLabel?: string;
-  item?: NavItem;
-} {
-  let best: { sectionLabel?: string; item?: NavItem } = {};
-  let bestLen = -1;
-  for (const section of NAV_SECTIONS) {
-    for (const item of section.items) {
-      if (
-        (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
-        item.href.length > bestLen
-      ) {
-        best = { sectionLabel: section.label, item };
-        bestLen = item.href.length;
-      }
-    }
+export const MORE_NAV: NavItem[] = [
+  { title: "Forecast", href: "/plan/forecast" },
+  { title: "Recurring", href: "/plan/recurring" },
+  { title: "Commitments", href: "/plan/commitments" },
+  { title: "Purchases", href: "/plan/purchases" },
+  { title: "Reserves", href: "/plan/reserves" },
+  { title: "Reports", href: "/reports" },
+  { title: "Automations", href: "/automations" },
+  { title: "Ask", href: "/ask" },
+  { title: "Import", href: "/transactions/import" },
+];
+
+export const SETTINGS_NAV: NavItem = { title: "Settings", href: "/settings" };
+
+const ALL: NavItem[] = [...PRIMARY_NAV, ...MORE_NAV, SETTINGS_NAV];
+
+function matches(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * The nav entry a path belongs to. Longest prefix wins, so `/plan/recurring`
+ * lights Recurring rather than Plan, and `/transactions/import` lights Import.
+ */
+export function activeHref(pathname: string): string | undefined {
+  let best: string | undefined;
+  for (const item of ALL) {
+    if (matches(pathname, item.href) && item.href.length > (best?.length ?? -1)) best = item.href;
   }
   return best;
+}
+
+/** The tab a path lives under — a "More" page still belongs to a tab for the tab bar. */
+export function activeTab(pathname: string): string | undefined {
+  const href = activeHref(pathname);
+  if (!href) return undefined;
+  if (PRIMARY_NAV.some((item) => item.href === href)) return href;
+  if (href.startsWith("/plan")) return "/plan";
+  if (href.startsWith("/transactions")) return "/transactions";
+  return undefined;
 }

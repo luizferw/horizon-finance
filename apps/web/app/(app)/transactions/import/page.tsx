@@ -18,6 +18,7 @@ export default async function ImportPage() {
   return (
     <>
       <PageHeader
+        back={{ href: "/transactions", label: "Activity" }}
         title="Import"
         description="Transactions come only from Open Finance"
       />

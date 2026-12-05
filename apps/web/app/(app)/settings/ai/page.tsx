@@ -22,7 +22,8 @@ export default async function AiSettingsPage() {
 
   return (
     <>
-      <PageHeader title="AI & MCP" description="Assistant, data boundary, and external access" />
+      <PageHeader
+        back={{ href: "/settings", label: "Settings" }} title="AI & MCP" description="Assistant, data boundary, and external access" />
       <main className="mx-auto w-full max-w-3xl space-y-10 px-4 py-6 md:px-8 md:py-8">
         {/* Data boundary — explicit and honest. */}
         <section>

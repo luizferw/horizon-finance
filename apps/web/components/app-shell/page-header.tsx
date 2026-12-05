@@ -1,155 +1,45 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { CommandMenuTrigger } from "@/components/command-menu/command-menu";
-import { SidebarToggle } from "./sidebar-toggle";
+import { ScreenHeader } from "@/components/horizon/kit";
 import { cn } from "@/lib/utils";
-import { findNavLocation } from "./nav";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 
 interface PageHeaderProps {
-  /**
-   * The breadcrumb's leaf. Omit it inside a layout shared by several routes:
-   * a hardcoded title there would name the section on every child page, and
-   * the nav already knows which leaf the current path is.
-   */
   title?: string;
+  /** A short muted line above the title. */
+  eyebrow?: string;
   description?: string;
-  /** Right-aligned actions (buttons, filters). */
+  /** Where the back link goes; secondary screens point at Settings or their tab. */
+  back?: { href: string; label: string; mobileOnly?: boolean };
+  /** Right-aligned actions (buttons, dialogs). */
   children?: React.ReactNode;
 }
 
 /**
- * The Ledger Masthead — the running head of the page, set flush against the
- * sidebar spine. Reading left to right: the Spine Control (the one custom
- * toggle), then a folio path that resolves the route to Home › Section › Page
- * with the current leaf inked and a fern locator tab echoing the sidebar's
- * active marker. The right rail carries the always-reachable review indicator,
- * command access, and this page's own actions — each group hairline-divided so
- * the bar reads as composed zones, not a tray of loose controls. Solid surface
- * (no backdrop blur) keeps the sticky head crisp through scroll.
+ * The header of a secondary screen: the same large title as the four tabs,
+ * actions on the right, an optional back link. Kept under its old name so the
+ * screens that are only restyled (reports, automations, recurring, …) pick up
+ * the new header without each being rewritten.
  */
-export function PageHeader({ title, description, children }: PageHeaderProps) {
-  const pathname = usePathname();
-  const { sectionLabel, item } = findNavLocation(pathname);
-  const atRoot = item?.href === "/overview";
-  const leaf = title ?? item?.title ?? "";
-
+export function PageHeader({ title, eyebrow, description, back, children }: PageHeaderProps) {
   return (
-    <header className="sticky top-0 z-20 border-b border-border/70 bg-background">
-      <div className="flex h-14 items-center gap-2 px-2.5 md:gap-3 md:px-4">
-        <SidebarToggle className="-ml-0.5" />
-        <Divider className="hidden md:block" />
-
-        <nav
-          aria-label="Breadcrumb"
-          className="flex min-w-0 items-center gap-2"
-        >
-          {!atRoot && (
-            <>
-              <HomeCrumb />
-              {sectionLabel && (
-                <>
-                  <Chevron />
-                  <span className="hidden shrink-0 text-[0.8125rem] text-muted-foreground lg:inline">
-                    {sectionLabel}
-                  </span>
-                </>
-              )}
-              <Chevron className="hidden sm:inline" />
-            </>
-          )}
-
-          <span className="flex min-w-0 items-center gap-2">
-            {/* Fern locator tab — the same index-tab language as the active row
-                in the sidebar spine, marking "you are here" in the masthead. */}
-            <span
-              aria-hidden
-              className="h-4 w-[3px] shrink-0 rounded-full bg-primary"
-            />
-            <h1 className="min-w-0 shrink truncate text-[0.9375rem] leading-none font-semibold tracking-[-0.01em] text-foreground">
-              {leaf}
-            </h1>
-          </span>
-
-          {description && (
-            <>
-              <Divider className="hidden xl:block" />
-              <p className="hidden truncate text-xs text-muted-foreground xl:block">
-                {description}
-              </p>
-            </>
-          )}
-        </nav>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-2.5">
-          <CommandMenuTrigger />
-          {children && (
-            <>
-              <Divider />
-              <div className="flex items-center gap-2">{children}</div>
-            </>
-          )}
-        </div>
-      </div>
-    </header>
-  );
-}
-
-/** Home/Overview anchor — crisp custom roofline, fern on interaction. */
-function HomeCrumb() {
-  return (
-    <Tooltip delayDuration={250}>
-      <TooltipTrigger asChild>
-        <Link
-          href="/overview"
-          aria-label="Overview"
-          className="hidden size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 outline-none transition-[color,background-color] duration-[var(--duration-state)] ease-[var(--ease-out-quint)] hover:bg-foreground/[0.05] hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 sm:flex"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width={17}
-            height={17}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.75}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M4 10.5 L12 4 L20 10.5" />
-            <path d="M5.75 9.25 V19 a1 1 0 0 0 1 1 H17.25 a1 1 0 0 0 1 -1 V9.25" />
-          </svg>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={8}>
-        Overview
-      </TooltipContent>
-    </Tooltip>
+    <ScreenHeader
+      title={title ?? ""}
+      eyebrow={eyebrow}
+      description={description}
+      back={back}
+    >
+      {children}
+    </ScreenHeader>
   );
 }
 
 /**
- * Tier-2 ledger strip. Sticks flush under the 56px masthead (`top-14`) and
- * carries page context — counts, period, totals on the left; contextual
- * controls (search, filters, actions) on the right. Solid surface, no blur, so
- * two stacked sticky bars stay smooth on scroll. Render it as the first child
- * of a page's body (full-bleed, not inside the padded `<main>`).
+ * A row of context and controls under a header (search, counts, filters).
+ * No longer sticky: the large title scrolls away with the content.
  */
 export function PageHeaderStrip({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="sticky top-14 z-10 flex h-12 items-center gap-2.5 border-b border-border/70 bg-background px-4 md:px-6">
-      {children}
-    </div>
-  );
+  return <div className="flex items-center gap-2.5 px-4 pb-3 lg:px-0">{children}</div>;
 }
 
-/** A ledger stat for the strip — value set in mono tabular, label muted. */
+/** A figure for the strip — value in ink with tabular figures, label muted. */
 export function StripStat({
   value,
   label,
@@ -160,44 +50,9 @@ export function StripStat({
   accent?: boolean;
 }) {
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap text-xs">
-      <span
-        className={cn(
-          "font-amount tabular-nums",
-          accent ? "text-foreground" : "text-foreground/80",
-        )}
-      >
-        {value}
-      </span>
-      <span className="text-muted-foreground">{label}</span>
+    <span className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap">
+      <span className={cn("font-semibold tnum", accent ? "text-ink" : "text-ink-2")}>{value}</span>
+      <span className="text-ink-3">{label}</span>
     </span>
-  );
-}
-
-/** Hairline vertical divider between header zones. */
-function Divider({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn("h-5 w-px shrink-0 bg-border/80", className)}
-    />
-  );
-}
-
-/** Hairline chevron separator. */
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      className={cn("size-3 shrink-0 text-muted-foreground/35", className)}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 6l6 6-6 6" />
-    </svg>
   );
 }

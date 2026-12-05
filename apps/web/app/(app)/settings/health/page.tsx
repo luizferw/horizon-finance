@@ -36,7 +36,8 @@ export default async function HealthPage() {
 
   return (
     <>
-      <PageHeader title="System health" description="Self-hosting checks and job status">
+      <PageHeader
+        back={{ href: "/settings", label: "Settings" }} title="System health" description="Self-hosting checks and job status">
         <Button asChild variant="outline" size="sm">
           <Link href="/settings">Settings</Link>
         </Button>

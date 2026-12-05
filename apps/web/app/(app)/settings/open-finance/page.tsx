@@ -35,6 +35,7 @@ export default async function OpenFinancePage() {
   return (
     <>
       <PageHeader
+        back={{ href: "/settings", label: "Settings" }}
         title="Open Finance"
         description="Read your banks and cards through Pluggy"
       />

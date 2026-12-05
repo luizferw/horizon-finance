@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowRight01Icon,
   HealthIcon,
   PlusSignIcon,
   Search01Icon,
@@ -17,7 +18,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { NAV_SECTIONS } from "@/components/app-shell/nav";
+import { MORE_NAV, PRIMARY_NAV, SETTINGS_NAV } from "@/components/app-shell/nav";
 import { formatAmount, formatDateShort } from "@/lib/format";
 import { useQuickAdd } from "@/hooks/use-quick-add";
 
@@ -121,7 +122,8 @@ export function CommandMenuProvider({
   const hasQuery = term.length > 0;
   const matches = (label: string) => !hasQuery || label.toLowerCase().includes(term);
 
-  const navItems = NAV_SECTIONS.flatMap((section) => section.items)
+  const navItems = [...PRIMARY_NAV, ...MORE_NAV, SETTINGS_NAV]
+    .map((item) => ({ ...item, icon: ArrowRight01Icon }))
     .concat([{ title: "Self-hosting health", href: "/settings/health", icon: HealthIcon }])
     .filter((item) => matches(item.title));
   const createItems = CREATE_ACTIONS.filter((a) => matches(a.label));
@@ -274,33 +276,14 @@ export function CommandMenuProvider({
 export function CommandMenuTrigger() {
   const ctx = React.useContext(CommandMenuContext);
   if (!ctx) return null;
-  const open = () => ctx.setOpen(true);
   return (
-    <>
-      <button
-        type="button"
-        aria-label="Search"
-        onClick={open}
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-[color,background-color] duration-[var(--duration-state)] ease-[var(--ease-out-quint)] hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 sm:hidden"
-      >
-        <HugeiconsIcon icon={Search01Icon} className="size-[18px]" strokeWidth={1.8} />
-      </button>
-
-      <button
-        type="button"
-        onClick={open}
-        className="group/search hidden h-8 w-48 items-center gap-2.5 rounded-lg bg-foreground/[0.035] px-2.5 text-left text-muted-foreground ring-1 ring-border/70 outline-none transition-[color,background-color,box-shadow] duration-[var(--duration-state)] ease-[var(--ease-out-quint)] ring-inset hover:bg-foreground/[0.055] hover:text-foreground hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/60 sm:flex md:w-56 lg:w-64"
-      >
-        <HugeiconsIcon
-          icon={Search01Icon}
-          className="size-4 shrink-0 transition-colors group-hover/search:text-foreground"
-          strokeWidth={1.8}
-        />
-        <span className="flex-1 truncate text-xs">Search transactions…</span>
-        <kbd className="pointer-events-none flex h-5 items-center gap-0.5 rounded-sm bg-background px-1.5 font-amount text-[10px] text-muted-foreground ring-1 ring-border/70 ring-inset">
-          ⌘K
-        </kbd>
-      </button>
-    </>
+    <button
+      type="button"
+      aria-label="Search"
+      onClick={() => ctx.setOpen(true)}
+      className="press flex size-12 shrink-0 items-center justify-center rounded-full bg-raised text-ink-2 outline-none hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+    >
+      <HugeiconsIcon icon={Search01Icon} className="size-[18px]" strokeWidth={2} />
+    </button>
   );
 }

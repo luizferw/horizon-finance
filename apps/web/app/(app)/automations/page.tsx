@@ -64,6 +64,7 @@ export default async function AutomationsPage({
   return (
     <>
       <PageHeader
+        back={{ href: "/settings", label: "Settings", mobileOnly: true }}
         title="Automations"
         description="Rules that clean up what the bank sends"
       >
