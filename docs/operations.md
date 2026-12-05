@@ -1,6 +1,8 @@
-# Kosh Operations
+# Horizon Finance Operations
 
-Kosh is finance software. Do not migrate or update production without a restorable database backup and the encryption key.
+Horizon Finance inherits these operations from Kosh, the project it is forked from; commands, env vars (`KOSH_*`) and database names keep the Kosh spelling.
+
+Horizon is finance software. Do not migrate or update production without a restorable database backup and the encryption key.
 
 ## First Deploy
 

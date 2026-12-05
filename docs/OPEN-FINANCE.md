@@ -6,7 +6,7 @@ conexões que você já criou no [meu.pluggy.ai](https://meu.pluggy.ai).
 Isto implementa o que a PRD reservou em §50 (`OpenFinanceProvider`), §51 (*adicionar Open
 Finance não pode exigir alterações no Forecast Engine*) e §9.19 (`ImportSource = OPEN_FINANCE`).
 
-## O que o Hermes faz e o que não faz
+## O que o Horizon faz e o que não faz
 
 **Não faz:** criar, atualizar ou apagar conexão bancária; pedir consentimento; guardar
 credencial de banco; iniciar pagamento; expor webhook. Nenhum método do cliente HTTP
@@ -58,7 +58,7 @@ Por conexão:
 2. **`GET /items/:id`.** Item em `LOGIN_ERROR`, esperando o usuário, ou com consentimento
    expirado encerra o run **sem escrever nada**. Nesses estados os endpoints de dados
    voltam vazios, e vazio nunca pode ser lido como "apagaram tudo".
-3. **Contas.** Cada conta do provedor é vinculada a uma conta do Hermes — ver abaixo.
+3. **Contas.** Cada conta do provedor é vinculada a uma conta do Horizon — ver abaixo.
 4. **Transações.** Janela de `synced_through - 8 dias` até hoje (ou 12 meses no primeiro
    run). A releitura é de graça porque `(account_id, external_id)` é único, e é ela que
    pega lançamento postado com atraso e autorização que virou fato.
@@ -229,7 +229,7 @@ ledger, e histórico não deixa de ser verdade porque o cano que o trouxe saiu.
 | Tabela | O que guarda |
 | --- | --- |
 | `open_finance_connections` | Um Item da Pluggy: status, consentimento, frescor, último run. |
-| `open_finance_account_links` | Conta do provedor ↔ conta do Hermes, a decisão de vínculo e a marca d'água do sync. |
+| `open_finance_account_links` | Conta do provedor ↔ conta do Horizon, a decisão de vínculo e a marca d'água do sync. |
 | `open_finance_sync_runs` | Um run, no formato do `ImportBatch` da §9.20. |
 
 Nenhuma tabela do Kosh foi alterada (`docs/UPSTREAM.md`).

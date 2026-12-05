@@ -13,6 +13,7 @@ import {
   autoTitle,
   getConversation,
 } from "@/modules/agent/conversations";
+import { BRAND_SHORT } from "@/lib/brand";
 
 const chatSchema = z.object({
   message: z.string().trim().min(1).max(2000),
@@ -82,7 +83,7 @@ export const POST = withUser(async (req, { user }) => {
             send({ type: "result", data: { blocks, events: [], aiEnabled: false } });
           } else {
             console.error("Agent turn failed:", err instanceof Error ? err.name : "unknown");
-            const text = "Kosh couldn't finish that response. Please try again.";
+            const text = `${BRAND_SHORT} couldn't finish that response. Please try again.`;
             if (convId) {
               await appendAssistantMessage(
                 user.id,

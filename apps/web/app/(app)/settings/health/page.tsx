@@ -26,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "System Health" };
 
@@ -71,7 +72,7 @@ export default async function HealthPage() {
               Checks
             </CardTitle>
             <CardDescription>
-              Readiness checks for this Kosh deployment.
+              Readiness checks for this {BRAND_SHORT} deployment.
             </CardDescription>
           </CardHeader>
           <CardContent>

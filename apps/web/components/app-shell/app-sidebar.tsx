@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { NAV_SECTIONS, findNavLocation } from "./nav";
 import { UserMenu } from "./user-menu";
+import { BRAND_SHORT } from "@/lib/brand";
 
 interface AppSidebarProps {
   user: { name: string; email: string };
@@ -50,7 +51,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
         >
           <Link
             href="/overview"
-            aria-label="Kosh overview"
+            aria-label={`${BRAND_SHORT} overview`}
             onClick={() => setOpenMobile(false)}
             className="rounded-md px-1 outline-none ring-sidebar-ring transition-opacity duration-[var(--duration-state)] ease-[var(--ease-out-quint)] hover:opacity-70 focus-visible:ring-2"
           >

@@ -63,7 +63,7 @@ describe("assistant message states", () => {
         onFollowUp={noop}
       />,
     );
-    expect(html).toContain('aria-label="Kosh response"');
+    expect(html).toContain('aria-label="Horizon response"');
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-message-kind="error"');
   });

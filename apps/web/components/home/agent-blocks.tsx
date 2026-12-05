@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { ResponseBlock } from "@/modules/agent/types";
 import { ConfirmationCard } from "./confirmation-card";
 import { AssistantMarkdown } from "@/components/ask/assistant-markdown";
+import { BRAND_SHORT } from "@/lib/brand";
 
 /** Render an ordered list of structured assistant blocks. Figures here come
  * from tool results — the model never computes them. */
@@ -34,15 +35,15 @@ export function AgentBlocks({
   if (blocks.length === 0) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Kosh returned no answer. Try asking again with a little more detail.
+        {BRAND_SHORT} returned no answer. Try asking again with a little more detail.
       </p>
     );
   }
 
   return (
-    <article aria-label="Kosh response" className="group/answer min-w-0">
+    <article aria-label={`${BRAND_SHORT} response`} className="group/answer min-w-0">
       <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Kosh</span>
+        <span className="font-medium text-foreground">{BRAND_SHORT}</span>
         {copyable && (
           <button
             type="button"

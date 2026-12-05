@@ -16,7 +16,7 @@ upstream git@github.com:kzekiue/kosh.git
 
 ## Política
 
-A infraestrutura existente do Kosh — autenticação, Next.js, PostgreSQL, Drizzle, jobs, backup, migrations e MCP opt-in — deve ser preservada. O domínio Hermes Finance entra de forma aditiva em `packages/forecast`, `packages/planning` e futuras tabelas específicas em `packages/db`.
+A infraestrutura existente do Kosh — autenticação, Next.js, PostgreSQL, Drizzle, jobs, backup, migrations e MCP opt-in — deve ser preservada. O domínio Horizon Finance entra de forma aditiva em `packages/forecast`, `packages/planning` e futuras tabelas específicas em `packages/db`.
 
 Antes de absorver upstream:
 

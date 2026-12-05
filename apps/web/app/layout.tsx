@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, Instrument_Sans, Instrument_Serif } from "next/font/goog
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
+import { BRAND_NAME, BRAND_SHORT } from "@/lib/brand";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -24,8 +25,8 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Kosh — self-hosted personal finance",
-    template: "%s · Kosh",
+    default: `${BRAND_NAME} — self-hosted personal finance`,
+    template: `%s · ${BRAND_SHORT}`,
   },
   description:
     "A beautiful, self-hosted personal finance app for budgets, cashflow, net worth, imports, automation, and privacy-first money management.",

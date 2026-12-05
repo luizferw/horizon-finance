@@ -1,15 +1,15 @@
-# Hermes Finance
+# Horizon Finance
 
-Hermes Finance é um fork do Kosh estendido com um motor determinístico de posição financeira, forecast e planejamento de decisões. A infraestrutura do Kosh continua sendo a base; veja [a arquitetura](docs/ARCHITECTURE.md), [o domínio](docs/DOMAIN.md) e [a política de upstream](docs/UPSTREAM.md).
+Horizon Finance é um fork do Kosh estendido com um motor determinístico de posição financeira, forecast e planejamento de decisões. A infraestrutura do Kosh continua sendo a base; veja [a arquitetura](docs/ARCHITECTURE.md), [o domínio](docs/DOMAIN.md) e [a política de upstream](docs/UPSTREAM.md).
 
-Kosh is a self-hosted personal-finance app for people who want to manage their
+Horizon Finance is a self-hosted personal-finance app for people who want to manage their
 own accounts, transactions, budgets, bills, recurring commitments, goals, CSV
 imports, and reports without handing their ledger to a hosted product.
 
 It is practical finance software, not financial advice. Verify important
 decisions independently.
 
-![Kosh overview with seeded demo data, showing financial health, planning status, and monthly net worth.](docs/assets/overview.png)
+![Horizon overview with seeded demo data, showing financial health, planning status, and monthly net worth.](docs/assets/overview.png)
 
 ## Features
 
@@ -22,7 +22,7 @@ Inherited from Kosh:
 - Optional, read-only external MCP access with per-user tokens.
 - PostgreSQL backups, migration verification, and deployment health checks.
 
-Added by Hermes Finance:
+Added by Horizon Finance:
 
 - **Forecast engine** — a reproducible daily cash trajectory. Every event
   carries provenance and a confidence level, and the best-known fact for a
@@ -44,7 +44,7 @@ Added by Hermes Finance:
 ## Architecture
 
 ```text
-Next.js web app (apps/web)          MCP / Hermes agent
+Next.js web app (apps/web)          MCP / Horizon agent
         |                                   |
         +--------------- adapters ----------+
         |
@@ -62,8 +62,8 @@ PostgreSQL, MCP, or model provider. They take normalized integer-minor-unit
 facts and return deterministic results. The model may explain those results; it
 never produces them.
 
-Kosh is a pnpm/Turborepo workspace. Normal finance data stays in your
-PostgreSQL database. CSV imports are parsed and stored in that database; Kosh
+Horizon is a pnpm/Turborepo workspace. Normal finance data stays in your
+PostgreSQL database. CSV imports are parsed and stored in that database; Horizon
 does not currently persist uploaded attachments to the storage volume.
 
 ## Requirements
@@ -95,7 +95,7 @@ it deliberately replaces the demo user and its related records.
 
 ## Docker Compose
 
-The Compose stack starts PostgreSQL, runs migrations, then starts Kosh. Its
+The Compose stack starts PostgreSQL, runs migrations, then starts Horizon. Its
 database hostname is `db`, unlike local development's `localhost` default.
 
 ```bash
@@ -166,7 +166,7 @@ command.
 
 ## Security and privacy
 
-Kosh stores money as exact integer minor units. Normal finance data stays in
+Horizon stores money as exact integer minor units. Normal finance data stays in
 the self-hosted application and PostgreSQL database. Direct database access is
 a trusted administrative boundary and can bypass application-level ownership
 checks; protect database credentials and backups accordingly.
@@ -179,7 +179,7 @@ Set `KOSH_ENCRYPTION_KEY` to a base64-encoded 32-byte key:
 openssl rand -base64 32
 ```
 
-In production this key is required. When configured, Kosh encrypts these
+In production this key is required. When configured, Horizon encrypts these
 columns with AES-256-GCM before they are written to PostgreSQL:
 
 - `accounts.account_number_mask`, `accounts.upi_id`, and `accounts.notes`
@@ -195,24 +195,24 @@ a key is introduced; run `pnpm db:encrypt` once to backfill them.
 
 ### Optional external services
 
-AI and MCP are off by default. When `KOSH_AI_ENABLED=true`, Ask Kosh sends the
+AI and MCP are off by default. When `KOSH_AI_ENABLED=true`, Ask Horizon sends the
 question, relevant conversation context, and selected tool results to Google
 Gemini. It does not send the whole database, but it is still an external
 service; leave it disabled if that is not acceptable for your deployment.
 External MCP tokens are read-only and opt-in.
 
-Kosh does not claim compliance certification or a security guarantee. See
+Horizon does not claim compliance certification or a security guarantee. See
 [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
 
 ## Operations
 
-Kosh runs pg-boss jobs in the web process by default for recurring drafts,
+Horizon runs pg-boss jobs in the web process by default for recurring drafts,
 budget carry-forward, bill checks, and health pulses. Set
 `KOSH_DISABLE_JOBS=true` for constrained environments.
 
 Before an update, take and test a PostgreSQL backup; `pnpm db:migrate:safe`
 does this automatically. The current Docker storage volume exists for
-deployment health checks. Kosh does not yet store user attachments there, so
+deployment health checks. Horizon does not yet store user attachments there, so
 the PostgreSQL archive is the data backup that matters today.
 
 ### Troubleshooting
@@ -256,7 +256,7 @@ and use the provided issue and pull-request templates.
 
 ## License
 
-Kosh is licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
+Horizon Finance, like Kosh, the project it is forked from, is licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
 AGPL keeps modified versions offered to users over a network subject to the same
 source-sharing obligation; choose it if that reciprocal freedom matters more
 than permissive reuse.

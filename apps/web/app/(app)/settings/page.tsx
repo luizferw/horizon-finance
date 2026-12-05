@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SettingsForm } from "./settings-form";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -126,7 +127,7 @@ export default async function SettingsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">
-              Kosh is self-hosted and keeps analytics, tracking pixels, and
+              {BRAND_SHORT} is self-hosted and keeps analytics, tracking pixels, and
               external telemetry out of the app surface.
             </CardContent>
           </Card>

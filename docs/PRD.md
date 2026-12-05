@@ -1,4 +1,6 @@
-# Hermes Finance — Product Requirements Document
+# Horizon Finance — Product Requirements Document
+
+> O produto se chamava Hermes Finance quando este PRD foi escrito; "Hermes" no texto abaixo é o mesmo produto, hoje Horizon Finance. Os nomes de pacote `@hermes-finance/*` e o repositório mantêm o nome antigo.
 
 **Status:** Draft v1  
 **Estratégia:** Fork e extensão do Kosh  

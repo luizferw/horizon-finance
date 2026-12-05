@@ -1,7 +1,7 @@
-# Arquitetura — Hermes Finance
+# Arquitetura — Horizon Finance
 
 ```text
-Next.js (web)          MCP / Hermes
+Next.js (web)          MCP / Horizon
       │                     │
       └────── adapters ─────┘
                 │

@@ -7,6 +7,7 @@ import {
   getConversation,
   renameConversation,
 } from "@/modules/agent/conversations";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const GET = withUser(async (_req, { user, params }) => {
   if (!env().KOSH_AI_ENABLED) {
@@ -20,7 +21,7 @@ export const GET = withUser(async (_req, { user, params }) => {
       text: message.text,
       blocks: message.blocks?.map((block) =>
         block.type === "proposal"
-          ? { type: "warning" as const, text: "This older action proposal is no longer active. Kosh AI is read-only." }
+          ? { type: "warning" as const, text: `This older action proposal is no longer active. ${BRAND_SHORT} AI is read-only.` }
           : block,
       ),
     })),

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useQuickAdd } from "@/hooks/use-quick-add";
 import { QuickAddPreview } from "@/components/transactions/quick-add-preview";
 import { SUGGESTIONS, type SuggestionAction } from "./suggestions";
+import { BRAND_SHORT } from "@/lib/brand";
 
 /**
  * Home launcher for Ask Kosh — NOT the full conversation. Typing a spend
@@ -64,14 +65,14 @@ export function AskKosh() {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask kosh, or log a spend — try “coffee 180 upi”"
-            aria-label="Ask kosh or log a spend"
+            placeholder={`Ask ${BRAND_SHORT}, or log a spend — try “coffee 180 upi”`}
+            aria-label={`Ask ${BRAND_SHORT} or log a spend`}
             className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/80"
           />
           {query.trim() && (
             <button
               type="submit"
-              aria-label={qa.canSave ? "Save" : "Open Ask Kosh"}
+              aria-label={qa.canSave ? "Save" : `Open Ask ${BRAND_SHORT}`}
               className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95"
             >
               <HugeiconsIcon icon={SentIcon} className="size-4" strokeWidth={1.8} />

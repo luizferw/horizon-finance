@@ -17,6 +17,7 @@ import {
 import { ArchivedList } from "@/components/shared/archived-list";
 import { BudgetList } from "./budget-list";
 import { NewBudgetDialog } from "./new-budget-dialog";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Budgets" };
 
@@ -77,7 +78,7 @@ export default async function BudgetsPage({
             <EmptyTitle>No budgets yet</EmptyTitle>
             <EmptyDescription>
               A budget is an envelope: pick categories, set a monthly amount,
-              and Kosh tracks the rest. Start with groceries or eating out.
+              and {BRAND_SHORT} tracks the rest. Start with groceries or eating out.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

@@ -46,6 +46,7 @@ import {
 import { listCategories, listTags, listTagsWithUsage } from "@/modules/taxonomy/queries";
 import { currencyWarningBlocks, isoDateSchema, monthLabel, read } from "./shared";
 import type { ReadTool } from "../types";
+import { BRAND_SHORT } from "@/lib/brand";
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -1172,7 +1173,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_open_finance_status",
     title: "Open Finance status",
     description:
-      "The Open Finance settings page. enabled says whether Pluggy is configured on this instance (PLUGGY_ENABLED plus client id and secret); when false no sync runs. connections: each bank connection with institution, label, provider status and execution status, active flag, dataAgeDays (whole days since the provider last reached the institution — the freshness the user experiences, not our last attempt), consentExpiresAt / consentExpired, lastSyncedAt, last sync status and error, the last run's counts, and its account links. Each link has its id, provider account id, provider type and subtype, provider name, masked number, currency, linkedAccount (Kosh account id and name; null = not linked), linked credit card id, linkMode and linkConfidence (how the link was decided), the decision note, syncedThrough, sync enabled, and the provider's balance (minor units) with when it was observed. syncRuns: the 20 most recent sync runs across connections (trigger, status, start/completion, institution, records seen/created/updated, duplicates, needsReview, skipped, error). linkTargets: the non-archived accounts a link can be pointed at.",
+      "The Open Finance settings page. enabled says whether Pluggy is configured on this instance (PLUGGY_ENABLED plus client id and secret); when false no sync runs. connections: each bank connection with institution, label, provider status and execution status, active flag, dataAgeDays (whole days since the provider last reached the institution — the freshness the user experiences, not our last attempt), consentExpiresAt / consentExpired, lastSyncedAt, last sync status and error, the last run's counts, and its account links. Each link has its id, provider account id, provider type and subtype, provider name, masked number, currency, linkedAccount (" + BRAND_SHORT + " account id and name; null = not linked), linked credit card id, linkMode and linkConfidence (how the link was decided), the decision note, syncedThrough, sync enabled, and the provider's balance (minor units) with when it was observed. syncRuns: the 20 most recent sync runs across connections (trigger, status, start/completion, institution, records seen/created/updated, duplicates, needsReview, skipped, error). linkTargets: the non-archived accounts a link can be pointed at.",
     requiredScope: "finance:read",
     input: z.object({ syncRunLimit: z.number().int().min(1).max(200).default(20) }),
     async execute(ctx, args) {

@@ -10,6 +10,7 @@ import { MCP_SCOPES } from "@/modules/agent/types";
 import type { ReadToolResult, Scope, ToolContext, WriteTool } from "@/modules/agent/types";
 import { logAudit } from "@/modules/shared/audit";
 import { ApiError } from "@/modules/shared/api";
+import { BRAND_NAME } from "@/lib/brand";
 
 /**
  * What a caller may be told about a failed tool call.
@@ -117,7 +118,10 @@ const baseHandler = createMcpHandler(
       );
     }
   },
-  { serverInfo: { name: "kosh", version: "1.0.0" } },
+  {
+    serverInfo: { name: BRAND_NAME, version: "1.0.0" },
+    instructions: `${BRAND_NAME}: a self-hosted personal-finance ledger and deterministic forecast. Every figure comes from its tools; get_methodology explains how each number is computed.`,
+  },
   { basePath: "/api" },
 );
 

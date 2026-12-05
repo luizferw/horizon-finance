@@ -8,6 +8,7 @@ import {
   ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
+import { BRAND_SHORT } from "@/lib/brand";
 
 interface Step {
   label: string;
@@ -60,13 +61,13 @@ export function SetupChecklist({
   return (
     <div className="glass-panel rounded-2xl p-5 shadow-sm sm:p-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-medium tracking-tight">Get kosh set up</h2>
+        <h2 className="text-lg font-medium tracking-tight">Get {BRAND_SHORT} set up</h2>
         <span className="font-amount text-xs text-muted-foreground tabular-nums">
           {doneCount} / {steps.length}
         </span>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        A couple of minutes now and kosh starts answering questions about your money.
+        A couple of minutes now and {BRAND_SHORT} starts answering questions about your money.
       </p>
 
       <ul className="mt-4 space-y-1.5">

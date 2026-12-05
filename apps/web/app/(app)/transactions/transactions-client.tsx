@@ -61,6 +61,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { transactionSource } from "@/modules/transactions/source";
+import { BRAND_SLUG } from "@/lib/brand";
 
 export interface AccountOption {
   id: string;
@@ -220,7 +221,7 @@ export function TransactionsClient({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `kosh-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${BRAND_SLUG}-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported ${rows.length} transactions`);

@@ -14,6 +14,7 @@ import {
   type NormalizedAccount,
 } from "@hermes-finance/open-finance";
 import type { Trx } from "./types";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export interface ResolvedLink {
   linkId: string;
@@ -65,7 +66,7 @@ export async function resolveAccountLink(
   // into the nearest thing, which would put numbers nobody can explain into the
   // forecast.
   if (!hermesType) {
-    const note = `Hermes has no model for a ${incoming.providerType}/${incoming.subtype ?? "unknown"} account yet`;
+    const note = `${BRAND_SHORT} has no model for a ${incoming.providerType}/${incoming.subtype ?? "unknown"} account yet`;
     const linkId = await upsertLink(trx, existing?.id, {
       ...shared,
       accountId: null,

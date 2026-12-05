@@ -90,6 +90,7 @@ import type {
   ExecStatus,
   Scope,
 } from "./types";
+import { BRAND_SHORT } from "@/lib/brand";
 
 const periodSchema = z.enum(["this_month", "last_month"]).optional();
 
@@ -328,7 +329,7 @@ const readTools: ReadTool[] = [
     name: "list_missing_setup_items",
     title: "Missing setup",
     description:
-      "List missing Kosh data that limits financial answers, such as accounts, transactions, budgets, bills, recurring items, or goals.",
+      "List missing " + BRAND_SHORT + " data that limits financial answers, such as accounts, transactions, budgets, bills, recurring items, or goals.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {

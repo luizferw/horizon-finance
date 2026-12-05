@@ -20,6 +20,7 @@ import {
   AuthLabel,
   PasswordInput,
 } from "@/components/auth/auth-ui";
+import { BRAND_SHORT } from "@/lib/brand";
 
 const MIN_PASSWORD = 8;
 
@@ -71,7 +72,7 @@ export function RegisterForm() {
     <div className="space-y-8">
       <AuthHeader
         title="Create account"
-        description="Your account is stored on this server, not a Kosh cloud."
+        description={`Your account is stored on this server, not a ${BRAND_SHORT} cloud.`}
       />
 
       <form onSubmit={onSubmit} noValidate>

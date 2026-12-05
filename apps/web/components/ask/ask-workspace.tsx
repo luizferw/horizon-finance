@@ -16,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { AgentBlocks } from "@/components/home/agent-blocks";
 import type { ResponseBlock } from "@/modules/agent/types";
+import { BRAND_SHORT } from "@/lib/brand";
 
 interface ConversationSummary {
   id: string;
@@ -182,7 +183,7 @@ export function AskWorkspace({
         } else {
           const message = (err as Error).message === "rate_limited"
             ? "You’ve sent several requests quickly. Wait a moment, then try again."
-            : "Kosh couldn’t finish that response. Your data was not changed.";
+            : `${BRAND_SHORT} couldn’t finish that response. Your data was not changed.`;
           setTurns((t) => [...t, { role: "assistant", blocks: [{ type: "warning", text: message }] }]);
           setRetryText(text);
         }
@@ -256,7 +257,7 @@ export function AskWorkspace({
       {/* Center workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkspaceHeader
-          title={conversations.find((c) => c.id === activeId)?.title ?? "Ask Kosh"}
+          title={conversations.find((c) => c.id === activeId)?.title ?? `Ask ${BRAND_SHORT}`}
           onNew={newConversation}
           onTogglePanel={() => {
             setPanelOpen((o) => !o);
@@ -340,7 +341,7 @@ export function AskWorkspace({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Ask Kosh context"
+          aria-label={`Ask ${BRAND_SHORT} context`}
           className="fixed inset-0 z-40 lg:hidden"
         >
           <div className="absolute inset-0 bg-black/30" onClick={() => setMobilePanel(false)} />
@@ -415,7 +416,7 @@ function EmptyState({
       </h1>
       <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
         Ask about your accounts, spending, budgets, bills, recurring commitments, or goals.
-        Kosh checks your data before answering and stays read-only.
+        {BRAND_SHORT} checks your data before answering and stays read-only.
       </p>
       {aiOff && (
         <p className="mt-2 text-xs text-warning">AI is off — only built-in answers are available.</p>
@@ -465,7 +466,7 @@ const Composer = React.forwardRef<
             }}
             onKeyDown={onKeyDown}
             placeholder="Ask about your spending, bills, budgets, or goals…"
-            aria-label="Message Kosh"
+            aria-label={`Message ${BRAND_SHORT}`}
             className="max-h-[200px] min-h-[24px] min-w-0 flex-1 resize-none bg-transparent py-1.5 text-base text-foreground outline-none placeholder:text-muted-foreground/80"
           />
           {pending ? (
@@ -490,7 +491,7 @@ const Composer = React.forwardRef<
           )}
         </div>
         <p className="mt-1.5 text-center text-[0.6875rem] text-muted-foreground/70">
-          Read-only answers from your Kosh data. Enter to send · Shift+Enter for a new line.
+          Read-only answers from your {BRAND_SHORT} data. Enter to send · Shift+Enter for a new line.
         </p>
       </div>
     </div>
@@ -527,7 +528,7 @@ function ContextPanel({
     { id: "activity", label: "Activity", icon: PulseIcon },
   ];
   return (
-    <aside aria-label="Ask Kosh context" className={cn("flex-col border-l border-border/60 bg-background/60", className)}>
+    <aside aria-label={`Ask ${BRAND_SHORT} context`} className={cn("flex-col border-l border-border/60 bg-background/60", className)}>
       <div className="flex shrink-0 gap-1 border-b border-border/60 p-2">
         {tabs.map((t) => (
           <button
@@ -634,7 +635,7 @@ function WorkingIndicator({ events }: { events: string[] }) {
         <span className="size-1.5 animate-bounce rounded-full bg-primary/60 [animation-delay:-0.1s]" />
         <span className="size-1.5 animate-bounce rounded-full bg-primary/60" />
       </span>
-      {last ?? "Kosh is working…"}
+      {last ?? `${BRAND_SHORT} is working…`}
     </p>
   );
 }

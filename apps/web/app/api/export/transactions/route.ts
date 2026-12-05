@@ -1,6 +1,7 @@
 import { toCsv } from "@kosh/domain";
 import { getApiUser } from "@/lib/session";
 import { getTransactionsForExport } from "@/modules/export/queries";
+import { BRAND_SLUG } from "@/lib/brand";
 
 const HEADERS = [
   "Date",
@@ -37,7 +38,7 @@ export async function GET() {
       r.notes,
     ]),
   );
-  const filename = `kosh-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `${BRAND_SLUG}-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

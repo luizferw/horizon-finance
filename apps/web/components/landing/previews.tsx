@@ -27,6 +27,7 @@ import {
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
+import { BRAND_SHORT } from "@/lib/brand";
 
 
 type Icon = typeof Wallet01Icon;
@@ -53,7 +54,7 @@ export function Panel({
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
         <div className="flex items-center gap-2 text-muted-foreground">
           <span className="font-serif text-sm leading-none text-foreground">
-            Kosh
+            {BRAND_SHORT}
           </span>
           <HugeiconsIcon icon={ArrowRight01Icon} className="size-3 opacity-50" />
           <span className="text-[0.7rem] font-medium tracking-wide">
@@ -109,7 +110,7 @@ export function OverviewPreview({ className }: { className?: string }) {
 }
       <aside className="hidden w-44 shrink-0 flex-col border-r border-border/70 bg-sidebar px-2.5 py-3 sm:flex">
         <span className="px-2 pb-3 font-serif text-lg leading-none text-foreground">
-          Kosh
+          {BRAND_SHORT}
         </span>
         <nav className="flex flex-col gap-0.5">
           {SPINE.map((item) => (
@@ -593,7 +594,7 @@ export function AutomationPreview({ className }: { className?: string }) {
           </div>
           <p className="text-[0.72rem] leading-relaxed text-muted-foreground">
             Monthly on the 1st · next draft <span className="text-foreground">1 Aug</span>.
-            Kosh prepares it; you confirm before it posts.
+            {BRAND_SHORT} prepares it; you confirm before it posts.
           </p>
         </div>
       </div>

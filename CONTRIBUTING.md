@@ -1,6 +1,6 @@
-# Contributing to Kosh
+# Contributing to Horizon Finance
 
-Kosh is self-hosted personal-finance software. Prefer small, reviewable changes
+Horizon Finance is a fork of Kosh. It is self-hosted personal-finance software. Prefer small, reviewable changes
 that preserve privacy, financial correctness, and straightforward deployment.
 
 ## Setup

@@ -43,6 +43,7 @@ import {
   resolveNamedAccount,
   write,
 } from "./shared";
+import { BRAND_SHORT } from "@/lib/brand";
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -635,7 +636,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "update_account",
     title: "Edit account",
     description:
-      "Edit an account (found by name, archived ones included), like the Edit account dialog. Editable: name, institution, limit (major units, credit limit/principal), includeInNetWorth (false = excluded from the net worth total), archived (true hides it from pickers, the position, safe-to-spend and the forecast's starting balances and net worth; its history stays). Type and opening balance are fixed once an account exists because the forecast depends on them. Currency cannot be changed: Kosh's update never persists it (the edit screen's currency field is ignored), so passing a different currency fails instead of pretending.",
+      "Edit an account (found by name, archived ones included), like the Edit account dialog. Editable: name, institution, limit (major units, credit limit/principal), includeInNetWorth (false = excluded from the net worth total), archived (true hides it from pickers, the position, safe-to-spend and the forecast's starting balances and net worth; its history stays). Type and opening balance are fixed once an account exists because the forecast depends on them. Currency cannot be changed: the account update never persists it (the edit screen's currency field is ignored), so passing a different currency fails instead of pretending.",
     risk: "write",
     requiredScope: "transactions:write",
     input: z.object({
@@ -842,7 +843,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "register_open_finance_connection",
     title: "Register Open Finance connection",
     description:
-      "Register a Pluggy connection the user already created at meu.pluggy.ai, by its Item ID (a uuid copied from the Pluggy dashboard, not a secret). Hermes only remembers the Item ID: it never creates, changes or deletes a bank connection, asks for consent, or receives bank credentials, so none are accepted here. Nothing is read until a sync runs (sync_open_finance_now or the daily job). Returns the connection id.",
+      "Register a Pluggy connection the user already created at meu.pluggy.ai, by its Item ID (a uuid copied from the Pluggy dashboard, not a secret). " + BRAND_SHORT + " only remembers the Item ID: it never creates, changes or deletes a bank connection, asks for consent, or receives bank credentials, so none are accepted here. Nothing is read until a sync runs (sync_open_finance_now or the daily job). Returns the connection id.",
     risk: "write",
     requiredScope: "automations:write",
     input: z.object({
@@ -934,7 +935,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "update_open_finance_account_link",
     title: "Relink Open Finance account",
     description:
-      "Override which Hermes account a provider account feeds (link id from get_open_finance_status). `account` is an account name, or null to mark the provider account as ignored (not tracked). The previous account keeps everything already imported into it. The sync watermark is cleared, so the next sync re-reads that provider account's full history into the new account (provider ids prevent duplicates within an account). isSyncEnabled defaults to true when linked and false when ignored.",
+      "Override which " + BRAND_SHORT + " account a provider account feeds (link id from get_open_finance_status). `account` is an account name, or null to mark the provider account as ignored (not tracked). The previous account keeps everything already imported into it. The sync watermark is cleared, so the next sync re-reads that provider account's full history into the new account (provider ids prevent duplicates within an account). isSyncEnabled defaults to true when linked and false when ignored.",
     risk: "write",
     requiredScope: "automations:write",
     input: z.object({

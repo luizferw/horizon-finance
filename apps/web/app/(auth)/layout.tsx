@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { getSession } from "@/lib/session";
 import { BrandWordmark } from "@/components/brand";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export default async function AuthLayout({
   children,
@@ -18,7 +19,7 @@ export default async function AuthLayout({
       <header className="relative z-10 flex h-16 shrink-0 items-center justify-between px-5 sm:px-8">
         <Link
           href="/"
-          aria-label="Kosh home"
+          aria-label={`${BRAND_SHORT} home`}
           className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <BrandWordmark />
@@ -38,14 +39,14 @@ export default async function AuthLayout({
               The whole record of your money, on a server you own.
             </p>
             <p className="mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              Kosh runs on your own machine. The app and its database live where
+              {BRAND_SHORT} runs on your own machine. The app and its database live where
               you put them — no cloud account holds your ledger, and nothing here
               studies what you spend.
             </p>
             <div className="mt-10 h-px w-16 bg-border" />
             <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-              You are signing in to this installation of Kosh, not a shared Kosh
-              service.
+              You are signing in to this installation of {BRAND_SHORT}, not a
+              shared {BRAND_SHORT} service.
             </p>
           </div>
         </aside>

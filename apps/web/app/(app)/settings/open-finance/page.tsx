@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { ConnectionsPanel } from "./connections-panel";
 import { SyncRunsTable } from "./sync-runs-table";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Open Finance" };
 
@@ -58,7 +59,7 @@ export default async function OpenFinancePage() {
               Connections
             </CardTitle>
             <CardDescription>
-              Hermes never creates a bank connection. Connect your banks at{" "}
+              {BRAND_SHORT} never creates a bank connection. Connect your banks at{" "}
               <a
                 className="underline underline-offset-4"
                 href="https://meu.pluggy.ai"

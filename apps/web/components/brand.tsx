@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
+import { BRAND_INITIAL, BRAND_SHORT } from "@/lib/brand";
 
 /**
- * Kosh has no symbol — the wordmark is the logo. Instrument Serif, tightened,
- * set in ink. `BrandInitial` is the wordmark reduced to "K" for the collapsed
- * sidebar rail.
+ * Horizon has no symbol — the wordmark is the logo. Instrument Serif,
+ * tightened, set in ink. `BrandInitial` is the wordmark reduced to its first
+ * letter for the collapsed sidebar rail. The name itself lives in lib/brand.ts.
  */
 export function BrandWordmark({ className }: { className?: string }) {
   return (
@@ -13,7 +14,7 @@ export function BrandWordmark({ className }: { className?: string }) {
         className,
       )}
     >
-      Kosh
+      {BRAND_SHORT}
     </span>
   );
 }
@@ -27,7 +28,7 @@ export function BrandInitial({ className }: { className?: string }) {
       )}
       aria-hidden
     >
-      K
+      {BRAND_INITIAL}
     </span>
   );
 }

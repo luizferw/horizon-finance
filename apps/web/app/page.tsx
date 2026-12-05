@@ -20,7 +20,12 @@ import {
   OwnershipDiagram,
   TransactionsPreview,
 } from "@/components/landing/previews";
+import { BRAND_NAME, BRAND_SHORT } from "@/lib/brand";
 
+/**
+ * Horizon Finance is a fork of Kosh (AGPL-3.0); "Source" links to the upstream
+ * project it is built on, which the footer credits by name.
+ */
 const REPO_URL = "https://github.com/kzekiue/kosh";
 
 export default function Home() {
@@ -54,7 +59,7 @@ function TopBar() {
           href="/"
           className="font-serif text-2xl leading-none tracking-[-0.015em] text-foreground"
         >
-          Kosh
+          {BRAND_SHORT}
         </Link>
         <nav className="flex items-center gap-1 sm:gap-2">
           <a
@@ -95,7 +100,7 @@ function Hero({ showDemo }: { showDemo: boolean }) {
             <span className="text-primary"> on a server you own.</span>
           </h1>
           <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Kosh keeps your accounts, transactions, budgets, bills, and reports
+            {BRAND_SHORT} keeps your accounts, transactions, budgets, bills, and reports
             in a database you run yourself. No cloud account holds your ledger,
             and nothing here sells or studies what you spend.
           </p>
@@ -158,7 +163,7 @@ function Difference() {
       <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
         <Reveal>
           <p className="max-w-2xl font-serif text-2xl leading-snug text-foreground sm:text-3xl">
-            Most finance apps keep your ledger on their servers. Kosh keeps it on
+            Most finance apps keep your ledger on their servers. {BRAND_SHORT} keeps it on
             yours — that single difference shapes everything else.
           </p>
         </Reveal>
@@ -212,7 +217,7 @@ function Walkthrough() {
                 index="02"
                 kicker="Accounts & imports"
                 title="Bring in a statement, keep the mess out."
-                body="Add banks, cards, cash, loans, and savings, then import a CSV. Kosh matches what it recognises, suggests a category for the rest, and holds duplicates back for you to confirm."
+                body={`Add banks, cards, cash, loans, and savings, then import a CSV. ${BRAND_SHORT} matches what it recognises, suggests a category for the rest, and holds duplicates back for you to confirm.`}
               />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                 <ImportPreview />
@@ -317,7 +322,7 @@ function Ownership() {
                 You hold the data and the infrastructure.
               </h2>
               <p className="mt-5 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                There is no Kosh account in a datacentre you can&apos;t see. The
+                There is no {BRAND_SHORT} account in a datacentre you can&apos;t see. The
                 app runs on your hardware, writes to your PostgreSQL, and — when
                 you set an encryption key — protects the sensitive columns with
                 AES-256-GCM before they ever touch disk. Back it up on your
@@ -357,7 +362,7 @@ function SelfHost() {
               </h2>
               <p className="mt-5 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
                 The Compose stack starts PostgreSQL, runs the migrations, then
-                starts Kosh. Nothing exotic to operate and nothing to phone home.
+                starts {BRAND_SHORT}. Nothing exotic to operate and nothing to phone home.
               </p>
 
               <div className="mt-7 overflow-hidden rounded-lg border border-border/70 bg-card">
@@ -392,7 +397,7 @@ function SelfHost() {
           <Reveal delay={80}>
             <div className="space-y-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Kosh shows you its own health — the database connection,
+                {BRAND_SHORT} shows you its own health — the database connection,
                 migrations, backups, and encryption status — so operating it
                 never means guessing.
               </p>
@@ -456,7 +461,7 @@ function Footer() {
         <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <span className="font-serif text-2xl leading-none text-foreground">
-              Kosh
+              {BRAND_NAME}
             </span>
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-muted-foreground">
               A self-hosted personal-finance app. Your accounts, your database,
@@ -492,7 +497,13 @@ function Footer() {
           </nav>
         </div>
         <div className="mt-10 flex flex-col gap-2 border-t border-border/60 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <span>Licensed under AGPL-3.0.</span>
+          <span>
+            Licensed under AGPL-3.0. A fork of{" "}
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+              Kosh
+            </a>
+            .
+          </span>
           <span>Built to run on hardware you control.</span>
         </div>
       </div>

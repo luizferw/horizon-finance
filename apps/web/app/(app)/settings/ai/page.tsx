@@ -7,6 +7,7 @@ import { listAgentActivity } from "@/modules/agent/recorder";
 import { listMcpTokens } from "@/modules/agent/mcp-tokens";
 import { formatDate } from "@/lib/format";
 import { McpTokenManager } from "./mcp-token-manager";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "AI & MCP" };
 
@@ -34,9 +35,9 @@ export default async function AiSettingsPage() {
           </div>
           <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground">
             {status.aiEnabled ? (
-              <>When you ask Kosh a question, your question, recent conversation context, and the specific tool results needed to answer it are sent to Google&apos;s Gemini API ({status.model}) — never your full database, passwords, or unrelated data. Every figure is computed by Kosh; the model only interprets and explains. Set <code>KOSH_AI_ENABLED=false</code> to disable; Kosh keeps working with its built-in deterministic answers.</>
+              <>When you ask {BRAND_SHORT} a question, your question, recent conversation context, and the specific tool results needed to answer it are sent to Google&apos;s Gemini API ({status.model}) — never your full database, passwords, or unrelated data. Every figure is computed by {BRAND_SHORT}; the model only interprets and explains. Set <code>KOSH_AI_ENABLED=false</code> to disable; {BRAND_SHORT} keeps working with its built-in deterministic answers.</>
             ) : (
-              <>AI is off. Kosh answers a fixed set of questions deterministically. To enable Gemini, set <code>GEMINI_API_KEY</code> and <code>KOSH_AI_ENABLED=true</code>. Data leaves your instance only when AI is enabled.</>
+              <>AI is off. {BRAND_SHORT} answers a fixed set of questions deterministically. To enable Gemini, set <code>GEMINI_API_KEY</code> and <code>KOSH_AI_ENABLED=true</code>. Data leaves your instance only when AI is enabled.</>
             )}
           </p>
         </section>

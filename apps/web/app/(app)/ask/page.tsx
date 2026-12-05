@@ -10,8 +10,9 @@ import { getRecentTransactions } from "@/modules/transactions/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { listBills } from "@/modules/bills/queries";
 import { listGoals } from "@/modules/goals/queries";
+import { BRAND_SHORT } from "@/lib/brand";
 
-export const metadata: Metadata = { title: "Ask Kosh" };
+export const metadata: Metadata = { title: `Ask ${BRAND_SHORT}` };
 
 export default async function AskPage({
   searchParams,

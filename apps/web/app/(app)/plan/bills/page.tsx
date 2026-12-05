@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/empty";
 import { BillList } from "./bill-list";
 import { NewBillDialog } from "./new-bill-dialog";
+import { BRAND_SHORT } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Bills" };
 
@@ -35,7 +36,7 @@ export default async function BillsPage() {
             Bills & subscriptions
           </h2>
           <p className="text-sm text-muted-foreground">
-            Expected payments with due dates — Kosh flags what’s overdue.
+            Expected payments with due dates — {BRAND_SHORT} flags what’s overdue.
           </p>
         </div>
         <NewBillDialog
