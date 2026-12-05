@@ -75,12 +75,12 @@ function EnrolPanel() {
 
   if (step.kind === "done") {
     return (
-      <div className="space-y-4">
-        <p className="text-sm">
+      <div className="flex flex-col gap-5">
+        <p className="text-base text-ink-2">
           Two-factor authentication is on. Other devices were signed out.
         </p>
         <BackupCodes codes={step.backupCodes} />
-        <Button size="sm" onClick={() => router.refresh()}>
+        <Button size="sm" className="self-start" onClick={() => router.refresh()}>
           I saved my backup codes
         </Button>
       </div>
@@ -90,8 +90,8 @@ function EnrolPanel() {
   if (step.kind === "scan") {
     const secret = secretOf(step.totpURI);
     return (
-      <form onSubmit={confirm} className="space-y-4">
-        <p className="text-sm text-muted-foreground">
+      <form onSubmit={confirm} className="flex flex-col gap-5">
+        <p className="text-base text-ink-2">
           Scan this with your authenticator app (1Password, Google Authenticator,
           Aegis…), then enter the code it shows.
         </p>
@@ -99,10 +99,10 @@ function EnrolPanel() {
         <img
           src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(step.totpURI))}`}
           alt="QR code for your authenticator app"
-          className="size-48 rounded-md bg-white p-2"
+          className="size-48 rounded-[24px] bg-white p-3"
         />
         {secret && (
-          <p className="text-sm">
+          <p className="text-base text-ink-2">
             Can&apos;t scan? Enter this key by hand:{" "}
             <code className="font-amount break-all select-all">{secret}</code>
           </p>
@@ -120,7 +120,7 @@ function EnrolPanel() {
         </div>
         {error && <ErrorLine>{error}</ErrorLine>}
         <div className="flex gap-2">
-          <Button type="submit" size="sm" disabled={busy || code.trim().length !== 6}>
+          <Button type="submit" size="sm" className="self-start" disabled={busy || code.trim().length !== 6}>
             {busy && <Spinner />} Turn on
           </Button>
           <Button
@@ -140,13 +140,13 @@ function EnrolPanel() {
   }
 
   return (
-    <form onSubmit={start} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
+    <form onSubmit={start} className="flex flex-col gap-5">
+      <p className="text-base text-ink-2">
         Off. Sign-in asks only for your password.
       </p>
       <PasswordField id="two-factor-enable-password" value={password} onChange={setPassword} />
       {error && <ErrorLine>{error}</ErrorLine>}
-      <Button type="submit" size="sm" disabled={busy || !password}>
+      <Button type="submit" size="sm" className="self-start" disabled={busy || !password}>
         {busy && <Spinner />} Set up two-factor authentication
       </Button>
     </form>
@@ -199,14 +199,14 @@ function EnabledPanel() {
   }
 
   return (
-    <div className="space-y-8">
-      <p className="text-sm">
+    <div className="flex flex-col gap-8">
+      <p className="text-base text-ink-2">
         On. Sign-in asks for a code from your authenticator app after the password.
       </p>
 
-      <form onSubmit={regenerate} className="space-y-3">
-        <h3 className="text-sm font-medium">New backup codes</h3>
-        <p className="text-sm text-muted-foreground">
+      <form onSubmit={regenerate} className="flex flex-col gap-4">
+        <h3 className="text-heading text-ink">New backup codes</h3>
+        <p className="text-base text-ink-2">
           Replaces your backup codes; the old ones stop working.
         </p>
         {freshCodes ? (
@@ -218,15 +218,15 @@ function EnabledPanel() {
               value={codesPassword}
               onChange={setCodesPassword}
             />
-            <Button type="submit" size="sm" variant="outline" disabled={busy || !codesPassword}>
+            <Button type="submit" size="sm" className="self-start" variant="outline" disabled={busy || !codesPassword}>
               Generate new backup codes
             </Button>
           </>
         )}
       </form>
 
-      <form onSubmit={disable} className="space-y-3">
-        <h3 className="text-sm font-medium">Turn off</h3>
+      <form onSubmit={disable} className="flex flex-col gap-4">
+        <h3 className="text-heading text-ink">Turn off</h3>
         <PasswordField id="two-factor-disable-password" value={password} onChange={setPassword} />
         <div className="max-w-xs space-y-2">
           <Label htmlFor="two-factor-disable-code">Authenticator code or backup code</Label>
@@ -255,11 +255,11 @@ function EnabledPanel() {
 function BackupCodes({ codes }: { codes: string[] }) {
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-base text-ink-2">
         Backup codes, shown only now. Each one signs you in once if you lose your
         phone. Keep them somewhere safe, away from this device.
       </p>
-      <ul className="font-amount grid max-w-sm grid-cols-2 gap-1 rounded-md border p-3 text-sm select-all">
+      <ul className="grid max-w-sm grid-cols-2 gap-2 rounded-[24px] bg-raised p-[18px] font-mono text-base tracking-wide text-ink select-all">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -293,7 +293,7 @@ function PasswordField({
 
 function ErrorLine({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <p role="alert" className="text-[13px] font-medium text-destructive">
       {children}
     </p>
   );

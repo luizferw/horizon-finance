@@ -169,7 +169,7 @@ export function NewRuleDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
           New rule
         </Button>

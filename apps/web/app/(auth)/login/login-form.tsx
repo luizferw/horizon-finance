@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { signIn } from "@/lib/auth-client";
 import { SESSION_DAYS } from "@/lib/auth-policy";
+import { BRAND_SHORT } from "@/lib/brand";
 import { TwoFactorChallenge } from "@/components/auth/two-factor-challenge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup } from "@/components/ui/field";
@@ -78,26 +79,28 @@ export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
   }
 
   return (
-    <div className="space-y-8">
-      <AuthHeader title="Sign in" description="Enter your credentials to continue." />
-
-      <form onSubmit={onSubmit} noValidate>
-        <FieldGroup>
-          <Field data-invalid={!!errors.email}>
+    <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col">
+      <div className="flex flex-col gap-6">
+        <AuthHeader
+          title={BRAND_SHORT}
+          description="Your money, as the bank sees it, with the next 30 days worked out."
+        />
+        <FieldGroup className="gap-6">
+          <Field data-invalid={!!errors.email} className="gap-2">
             <AuthLabel htmlFor="email">Email</AuthLabel>
             <AuthInput
               id="email"
               type="email"
               autoComplete="email"
               autoFocus
-              placeholder="you@example.com"
+              placeholder="you@email.com"
               aria-invalid={!!errors.email}
               {...form.register("email")}
             />
             {errors.email && <FieldError>{errors.email.message}</FieldError>}
           </Field>
 
-          <Field data-invalid={!!errors.password}>
+          <Field data-invalid={!!errors.password} className="gap-2">
             <AuthLabel htmlFor="password">Password</AuthLabel>
             <PasswordInput
               id="password"
@@ -105,31 +108,24 @@ export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
               aria-invalid={!!errors.password}
               {...form.register("password")}
             />
-            {errors.password && (
-              <FieldError>{errors.password.message}</FieldError>
-            )}
+            {errors.password && <FieldError>{errors.password.message}</FieldError>}
           </Field>
 
           {serverError && <AuthError>{serverError}</AuthError>}
-
-          <Button
-            type="submit"
-            className="h-11 w-full text-sm"
-            disabled={form.formState.isSubmitting}
-          >
-            {form.formState.isSubmitting && <Spinner />}
-            Sign in
-          </Button>
         </FieldGroup>
-      </form>
+        {showDemo && (
+          <p className="text-[13px] font-medium text-ink-3">
+            Demo: <span className="text-ink-2">demo@kosh.local</span> / <span className="text-ink-2">demo1234</span>
+          </p>
+        )}
+      </div>
 
-      {showDemo && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Demo —{" "}
-          <span className="font-amount text-foreground">demo@kosh.local</span> /{" "}
-          <span className="font-amount text-foreground">demo1234</span>
-        </p>
-      )}
-    </div>
+      <div className="mt-auto pt-16 sm:mt-0 sm:pt-12">
+        <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting && <Spinner />}
+          Sign in
+        </Button>
+      </div>
+    </form>
   );
 }

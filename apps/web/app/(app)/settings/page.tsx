@@ -1,155 +1,134 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  BankIcon,
-  DatabaseIcon,
-  Shield01Icon,
-  Settings01Icon,
-} from "@hugeicons/core-free-icons";
-import { requireUser } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { todayIso } from "@kosh/domain";
+import { getSession } from "@/lib/session";
+import { SESSION_DAYS } from "@/lib/auth-policy";
+import { formatDayMonth } from "@/lib/format";
 import { getUserSettings } from "@/modules/settings/queries";
 import { getSystemHealth } from "@/modules/system/queries";
-import { PageHeader } from "@/components/app-shell/page-header";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { isOpenFinanceEnabled, listConnections } from "@/modules/open-finance/queries";
+import { MORE_NAV } from "@/components/app-shell/nav";
+import { KeyValue, Panel, PanelLabel, RuleList, ScreenBody, ScreenHeader } from "@/components/horizon/kit";
+import { SignOutButton, SyncBanksButton } from "@/components/settings/settings-actions";
 import { SettingsForm } from "./settings-form";
-import { BRAND_SHORT } from "@/lib/brand";
+import packageJson from "../../../package.json";
 
 export const metadata: Metadata = { title: "Settings" };
 
+const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+function lastSyncLabel(at: Date, today: string): string {
+  const iso = at.toLocaleDateString("en-CA");
+  return `${iso === today ? "Today" : formatDayMonth(iso)}, ${timeFormat.format(at)}`;
+}
+
+function LinkRow({ href, label, value }: { href: string; label: string; value?: string }) {
+  return (
+    <Link
+      href={href}
+      className="-mx-2 flex min-h-12 items-center rounded-[14px] px-2 outline-none hover:bg-raised/50 focus-visible:outline-2 focus-visible:outline-ink"
+    >
+      <KeyValue className="w-full" label={label} value={value ?? <span aria-hidden className="text-ink-3">›</span>} />
+    </Link>
+  );
+}
+
+/** Settings (frame 14): the account, the banks, preferences, every other screen, and sign out. */
 export default async function SettingsPage() {
-  const user = await requireUser();
-  const [settings, health] = await Promise.all([
-    getUserSettings(user.id),
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const userId = session.user.id;
+  const [settings, health, connections] = await Promise.all([
+    getUserSettings(userId),
     getSystemHealth(),
+    listConnections(userId),
   ]);
-  const issueCount = health.checks.filter((check) => check.status !== "ok").length;
+  const today = todayIso();
+  const issues = health.checks.filter((check) => check.status !== "ok").length;
+  const active = connections.filter((c) => c.isActive);
+  const lastSync = active
+    .map((c) => c.lastSyncedAt)
+    .filter((d): d is Date => !!d)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
 
   return (
     <>
-      <PageHeader title="Settings" description="Preferences and self-hosting status" />
+      <ScreenHeader title="Settings" back={{ href: "/overview", label: "Today", mobileOnly: true }} />
+      <ScreenBody className="lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="flex flex-col gap-3 lg:gap-4">
+          <Panel>
+            <PanelLabel>Account</PanelLabel>
+            <RuleList>
+              <KeyValue label="Signed in as" value={session.user.name} />
+              <LinkRow
+                href="/settings/security"
+                label="Two-factor"
+                value={session.user.twoFactorEnabled ? "On" : "Off"}
+              />
+              <KeyValue label="Trusted devices" value={`${SESSION_DAYS} days`} />
+            </RuleList>
+          </Panel>
 
-      <main className="grid gap-5 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <HugeiconsIcon icon={Settings01Icon} className="size-4" />
-              Preferences
-            </CardTitle>
-            <CardDescription>
-              Display settings used by dashboards, reports, and imports.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          <Panel>
+            <PanelLabel aside="Manage" href="/settings/open-finance">
+              Banks
+            </PanelLabel>
+            {!isOpenFinanceEnabled() ? (
+              <p className="text-base text-ink-2">Open Finance is off on this server.</p>
+            ) : (
+              <RuleList>
+                <KeyValue label="Last sync" value={lastSync ? lastSyncLabel(lastSync, today) : "Never"} />
+                <KeyValue
+                  label="Connections"
+                  value={active.length ? active.map((c) => c.connectorName ?? c.label ?? "Bank").join(", ") : "None"}
+                />
+              </RuleList>
+            )}
+          </Panel>
+          {isOpenFinanceEnabled() && active.length > 0 && <SyncBanksButton connectionIds={active.map((c) => c.id)} />}
+
+          <Panel>
+            <PanelLabel>Preferences</PanelLabel>
             <SettingsForm settings={settings} />
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HugeiconsIcon icon={DatabaseIcon} className="size-4" />
-                System health
-              </CardTitle>
-              <CardDescription>
-                Database, migrations, jobs, storage, and auth configuration.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Checks</span>
-                <Badge variant={issueCount === 0 ? "secondary" : "destructive"}>
-                  {issueCount === 0 ? "All ok" : `${issueCount} issue${issueCount === 1 ? "" : "s"}`}
-                </Badge>
-              </div>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/settings/health">Open health view</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HugeiconsIcon icon={Shield01Icon} className="size-4" />
-                Security
-              </CardTitle>
-              <CardDescription>
-                Two-factor authentication with an authenticator app, and backup codes.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/settings/security">Manage sign-in security</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HugeiconsIcon icon={BankIcon} className="size-4" />
-                Open Finance
-              </CardTitle>
-              <CardDescription>
-                Read balances, transactions and card bills from banks you connected at
-                meu.pluggy.ai. Read-only.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/settings/open-finance">Manage connections</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HugeiconsIcon icon={DatabaseIcon} className="size-4" />
-                Export your data
-              </CardTitle>
-              <CardDescription>
-                Download your own data anytime. Your money is yours.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <a href="/api/export/transactions" download>
-                  Transactions (CSV)
-                </a>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <a href="/api/export/data" download>
-                  All data (JSON)
-                </a>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HugeiconsIcon icon={Shield01Icon} className="size-4" />
-                Privacy
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
-              {BRAND_SHORT} is self-hosted and keeps analytics, tracking pixels, and
-              external telemetry out of the app surface.
-            </CardContent>
-          </Card>
+          </Panel>
         </div>
-      </main>
+
+        <div className="flex flex-col gap-3 lg:gap-4">
+          <Panel className="lg:hidden">
+            <PanelLabel>More</PanelLabel>
+            <RuleList>
+              {MORE_NAV.map((item) => (
+                <LinkRow key={item.href} href={item.href} label={item.title} />
+              ))}
+            </RuleList>
+          </Panel>
+
+          <Panel>
+            <PanelLabel>This server</PanelLabel>
+            <RuleList>
+              <LinkRow href="/settings/health" label="Health" value={issues === 0 ? "All good" : `${issues} ${issues === 1 ? "issue" : "issues"}`} />
+              <LinkRow href="/settings/ai" label="AI and MCP access" />
+              <LinkRow href="/settings/open-finance" label="Open Finance" />
+              <a
+                href="/api/export/transactions"
+                download
+                className="-mx-2 flex min-h-12 items-center rounded-[14px] px-2 outline-none hover:bg-raised/50 focus-visible:outline-2 focus-visible:outline-ink"
+              >
+                <KeyValue className="w-full" label="Export activity" value="CSV" />
+              </a>
+              <KeyValue label="Version" value={packageJson.version} />
+            </RuleList>
+          </Panel>
+
+          <Panel className="gap-1">
+            <SignOutButton />
+            <p className="text-[13px] font-medium text-ink-3">
+              Ends the session on this device. Next time asks for password and code.
+            </p>
+          </Panel>
+        </div>
+      </ScreenBody>
     </>
   );
 }
