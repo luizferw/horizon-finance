@@ -233,10 +233,12 @@ export interface NormalizedTransaction {
   /** Only income and expense: a transfer needs a counterparty we cannot infer. */
   type: "income" | "expense";
   /**
-   * Only `imported | reviewed | posted` count toward an account balance, so
-   * this field decides whether a row moves the ledger. See `statusFor`.
+   * `posted` counts toward the account balance and `pending` does not, so this
+   * field decides whether a row moves the ledger. Neither waits for a person:
+   * since PRD R10 the bank is the only source of rows and what it sends is
+   * final. See `statusFor`.
    */
-  status: "imported" | "pending";
+  status: "posted" | "pending";
   date: string;
   /** Signed to satisfy the ledger CHECK: income > 0, expense < 0. */
   amountMinor: number;
@@ -296,10 +298,14 @@ export function looksLikeCardBillPayment(description: string): boolean {
 /**
  * Where a provider row lands in the ledger's status enum.
  *
+ * Settled rows are `posted`: final on arrival, with no review step (PRD R10).
+ *
  * The mapping is asymmetric on purpose. On a bank account PENDING is an
  * authorization that may never settle, or may settle at another amount, so it
  * stays out of the balance — the real bank balance already reflects the hold,
- * and counting the row too would double count it (PRD R3).
+ * and counting the row too would double count it (PRD R3). It is provider
+ * state, not a question for the user: a later sync re-reads it and moves it to
+ * `posted` once the bank settles it.
  *
  * On a card, PENDING means the charge sits on the open invoice or is a future
  * installment. That purchase already happened: PRD R4 makes it an economic
@@ -311,9 +317,9 @@ export function looksLikeCardBillPayment(description: string): boolean {
 export function statusFor(
   providerStatus: string | null | undefined,
   accountKind: NormalizedAccountKind,
-): "imported" | "pending" {
-  if (providerStatus?.toUpperCase() !== "PENDING") return "imported";
-  return accountKind === "credit" ? "imported" : "pending";
+): "posted" | "pending" {
+  if (providerStatus?.toUpperCase() !== "PENDING") return "posted";
+  return accountKind === "credit" ? "posted" : "pending";
 }
 
 function installmentOf(

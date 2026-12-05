@@ -36,7 +36,7 @@ Uma regra recorrente (salário, aluguel) é projeção; a linha do banco é o fa
 - Evidência, da mais forte para a mais fraca: liquidação já gravada (estável — uma segunda linha que chegue depois vira `duplicateSuspectIds`, não troca o dono); linha que nomeia a regra (`recurringTransactionId`, ex.: rascunho aprovado); match automático na conta da regra, só quando a linha é a única candidata da ocorrência e vice-versa. Fora disso, `NEEDS_REVIEW` — o motor nunca escolhe (§14).
 - Status: `SETTLED`, `NEEDS_REVIEW`, `EXPECTED`, `LATE` (passou da data, dentro da janela: projetado hoje com `MEDIUM`), `MISSED` (passou da janela sem fato: reportado, não projetado).
 - No forecast, `SETTLED` e `NEEDS_REVIEW` não são projetados — o dinheiro já está no saldo de abertura. As ocorrências seguintes projetam normalmente. O mesmo vale para o comprometido dos budgets.
-- Idempotência: `recurring_occurrence_settlements` tem unique `(regra, data da ocorrência)` e unique `(transação)`. A conciliação roda após cada sync Open Finance, commit de import CSV e execução do job. O rascunho pendente do job para uma ocorrência já liquidada é rejeitado e apontado para o fato (o inbox pode restaurá-lo); o job não rascunha ocorrência já liquidada. O dedupe de import ignora rascunhos pendentes, para o crédito real nunca ficar retido como "duplicata" do palpite.
+- Idempotência: `recurring_occurrence_settlements` tem unique `(regra, data da ocorrência)` e unique `(transação)`. A conciliação roda após cada sync Open Finance, commit de import CSV e execução do job. O rascunho pendente do job para uma ocorrência já liquidada é rejeitado e apontado para o fato (pode ser restaurado no detalhe da transação); o job não rascunha ocorrência já liquidada. O dedupe de import ignora rascunhos pendentes, para o crédito real nunca ficar retido como "duplicata" do palpite.
 - `get_statement_check` compara o saldo do ledger com o último saldo informado pela instituição e aponta ocorrências reivindicadas por mais de uma linha. Explica, não corrige. Em conta criada pelo Open Finance o saldo inicial é re-resolvido a cada sync, então a diferença aparece só em `suspectedDuplicates`.
 
 ## Saldo mínimo
@@ -175,7 +175,7 @@ Antes do R10 havia duas outras formas — informar um valor, que criava uma desp
 
 ## Regras de automação
 
-Uma regra varre o razão inteiro (qualquer data), nas situações `pending`, `imported`, `reviewed` e `posted`; rejeitadas nunca são tocadas. `matched` conta o que as condições selecionam; `applied`, o que de fato mudou. Uma transação que já está no estado-alvo (mesma categoria, mesmo merchant, tag já presente, já revisada ou lançada) conta como `matched` mas não como `applied` — o dry run informa isso como `alreadyInTargetCount`. `mark_reviewed` leva `pending`/`imported` a `reviewed`; aprovar no Inbox leva a `posted`.
+Uma regra varre o razão inteiro (qualquer data), nas situações `pending`, `imported`, `reviewed` e `posted`; rejeitadas nunca são tocadas. `matched` conta o que as condições selecionam; `applied`, o que de fato mudou. Uma transação que já está no estado-alvo (mesma categoria, mesmo merchant, tag já presente) conta como `matched` mas não como `applied` — o dry run informa isso como `alreadyInTargetCount`. A ação `mark_reviewed` foi aposentada: não há etapa de revisão (R10), e uma regra antiga que ainda a tenha não faz nada com ela.
 
 ## Confiança do Overview
 
@@ -184,3 +184,15 @@ O saldo líquido do índice de confiança é o saldo **líquido** das contas à 
 ## Fronteira da LLM
 
 O modelo pode consultar, interpretar, explicar e sugerir. Ele nunca soma saldo, gera forecast, determina parcelas nem calcula safe-to-spend. As tools MCP repassam entrada e devolvem a saída determinística do engine, incluindo `reasons`, `rejections` e `blockers`.
+
+## Situação das transações (PRD R10, R3, R4)
+
+Não existe etapa de aprovação. O sync Open Finance é o único que cria transações, e o que ele grava já é definitivo:
+
+- Linha liquidada, e compra `PENDING` de cartão (despesa na data da compra, R4): `posted`.
+- Autorização `PENDING` de conta bancária: `pending`, fora do saldo (R3). É estado do banco, não pendência do usuário; um sync seguinte relê a janela e a passa a `posted` quando o banco liquida.
+- `imported` e `reviewed` são situações legadas, de antes de R10. Nada as grava mais; as que existem continuam contando no saldo.
+
+Na releitura, o banco é a fonte da verdade das linhas que mandou: valor, data e situação seguem o que ele informa, inclusive em linha `posted`. O trabalho humano fica: a categoria nunca é tocada, e descrição e merchant só são atualizados enquanto ainda forem o que o banco mandou da última vez (gravado em `transaction_metadata`, chaves `open_finance.description` e `open_finance.merchant`); renomeados, ficam. `raw_description` guarda o primeiro texto do banco e nunca é reescrito. Linha `rejected` (excluída pelo usuário) nunca volta pelo sync.
+
+Duas linhas do banco com ids diferentes são dois movimentos reais. Duplicata só existe entre uma linha nova do banco e uma linha legada sem id do provedor (lançamento manual ou CSV de antes de R10), pelo mesmo hash de import ou pelo mesmo valor a até um dia: a linha do banco é gravada normalmente e herda a categoria da legada, e a legada vai para `rejected`, com `suspected_duplicate_of_id` apontando para a do banco e a chave `open_finance.superseded_by`, na mesma transação do sync.

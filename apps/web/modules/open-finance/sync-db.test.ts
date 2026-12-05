@@ -1270,3 +1270,284 @@ describe("an investment label on a credit card", () => {
     expect(redemption!.categoryId).toBe(transferCategory?.id ?? null);
   });
 });
+
+describe("no approval step (PRD R10)", () => {
+  async function row(externalId: string) {
+    const [found] = await db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), eq(transactions.externalId, externalId)));
+    return found!;
+  }
+
+  async function sync(connectionId: string, payload: Parameters<typeof stubClient>[0]) {
+    return syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient(payload),
+      now: NOW,
+    });
+  }
+
+  it("writes settled rows and card PENDING charges as posted, bank authorizations as pending", async () => {
+    const connectionId = await freshConnection();
+    const summary = await sync(connectionId, {
+      accounts: [bankAccount(), cardAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "settled", amount: -25.5 }),
+          tx({ id: "authorization", amount: -40, status: "PENDING" }),
+        ],
+        "prov-card": [
+          tx({ id: "open-invoice", accountId: "prov-card", amount: 80, status: "PENDING" }),
+        ],
+      },
+    });
+
+    expect(summary.status).toBe("ok");
+    expect((await row("settled")).status).toBe("posted");
+    // Out of the balance until the bank settles it (R3) — but nobody has to
+    // act on it: a later sync moves it.
+    expect((await row("authorization")).status).toBe("pending");
+    // A card charge already happened: an expense at purchase (R4).
+    expect((await row("open-invoice")).status).toBe("posted");
+
+    const legacy = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          inArray(transactions.status, ["imported", "reviewed"]),
+        ),
+      );
+    expect(legacy).toHaveLength(0);
+  });
+
+  it("settles a pending authorization, and keeps following the bank once posted", async () => {
+    const connectionId = await freshConnection();
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [tx({ id: "auth", amount: -50, status: "PENDING" })],
+      },
+    });
+    expect((await row("auth")).status).toBe("pending");
+
+    // The bank settles it a day later at a slightly different amount.
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "auth", amount: -48.9, date: "2026-03-06T00:00:00.000Z" }),
+        ],
+      },
+    });
+    const settled = await row("auth");
+    expect(settled).toMatchObject({ status: "posted", amountMinor: -4890, date: "2026-03-06" });
+
+    // Posted is not a lock any more: the bank is the source of truth for the
+    // rows it sent, so a correction still lands.
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "auth", amount: -49.1, date: "2026-03-06T00:00:00.000Z" }),
+        ],
+      },
+    });
+    expect((await row("auth")).amountMinor).toBe(-4910);
+
+    const account = await accountFor("prov-bank");
+    const [sum] = await db
+      .select({ amountMinor: transactions.amountMinor })
+      .from(transactions)
+      .where(eq(transactions.accountId, account!.id));
+    // The ledger counts the settled amount once.
+    expect(account!.currentBalanceMinor - account!.openingBalanceMinor).toBe(sum!.amountMinor);
+  });
+
+  it("keeps a description or merchant the user renamed, and follows the bank otherwise", async () => {
+    const connectionId = await freshConnection();
+    const first = {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "renamed", description: "Padaria", merchantName: "Padaria" }),
+          tx({ id: "untouched", description: "Padaria", merchantName: "Padaria" }),
+          tx({ id: "older", description: "Padaria", merchantName: null }),
+        ],
+      },
+    };
+    await sync(connectionId, first);
+
+    await db
+      .update(transactions)
+      .set({ description: "Café da manhã", merchant: "Minha padaria" })
+      .where(and(eq(transactions.userId, userId), eq(transactions.externalId, "renamed")));
+    // A row stored before the provider's description was recorded: nothing to
+    // compare with but the raw description, which here is the same text.
+    const older = await row("older");
+    await db
+      .delete(transactionMetadata)
+      .where(
+        and(
+          eq(transactionMetadata.transactionId, older.id),
+          inArray(transactionMetadata.key, ["open_finance.description", "open_finance.merchant"]),
+        ),
+      );
+
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "renamed", description: "PADARIA REAL", merchantName: "Padaria Real" }),
+          tx({ id: "untouched", description: "PADARIA REAL", merchantName: "Padaria Real" }),
+          tx({ id: "older", description: "PADARIA REAL", merchantName: "Padaria Real" }),
+        ],
+      },
+    });
+
+    expect(await row("renamed")).toMatchObject({
+      description: "Café da manhã",
+      merchant: "Minha padaria",
+      rawDescription: "Padaria",
+    });
+    expect(await row("untouched")).toMatchObject({
+      description: "PADARIA REAL",
+      merchant: "Padaria Real",
+      // What the bank first sent is never rewritten.
+      rawDescription: "Padaria",
+    });
+    expect(await row("older")).toMatchObject({
+      description: "PADARIA REAL",
+      merchant: "Padaria Real",
+    });
+
+    // The rename keeps surviving later re-reads, not just the first one.
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [tx({ id: "renamed", description: "PADARIA REAL LTDA", merchantName: "Padaria Real" })],
+      },
+    });
+    expect((await row("renamed")).description).toBe("Café da manhã");
+  });
+
+  it("never brings back a row the user excluded", async () => {
+    const connectionId = await freshConnection();
+    await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: { "prov-bank": [tx({ id: "excluded", amount: -70 })] },
+    });
+    const before = await row("excluded");
+    await db.update(transactions).set({ status: "rejected" }).where(eq(transactions.id, before.id));
+
+    const summary = await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [tx({ id: "excluded", amount: -75, date: "2026-03-06T00:00:00.000Z" })],
+      },
+    });
+
+    expect(summary.counts.created).toBe(0);
+    expect(summary.counts.updated).toBe(0);
+    expect(await row("excluded")).toMatchObject({
+      status: "rejected",
+      amountMinor: -7000,
+      date: "2026-03-05",
+    });
+    const all = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(eq(transactions.userId, userId));
+    expect(all).toHaveLength(1);
+  });
+
+  it("posts the bank's row and excludes the legacy row it duplicates", async () => {
+    const connectionId = await freshConnection();
+    const [own] = await db
+      .insert(accounts)
+      .values({
+        userId,
+        name: "Banco Teste Principal",
+        type: "asset",
+        currencyCode: "BRL",
+        institution: "Banco Teste",
+        accountNumberMask: "7788",
+        openingBalanceMinor: 100_000,
+      })
+      .returning({ id: accounts.id });
+    const [category] = await db
+      .insert(categories)
+      .values({ userId, name: `Escolhida ${stamp}` })
+      .returning({ id: categories.id });
+    // Typed by hand before PRD R10: no provider id, a category the user chose.
+    const [legacy] = await db
+      .insert(transactions)
+      .values({
+        userId,
+        accountId: own!.id,
+        type: "expense",
+        status: "posted",
+        date: "2026-03-04",
+        amountMinor: -2550,
+        currencyCode: "BRL",
+        description: "pão",
+        categoryId: category!.id,
+      })
+      .returning({ id: transactions.id });
+
+    const summary = await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          // Same amount a day apart: the same movement as the legacy row.
+          tx({ id: "bank-row", amount: -25.5, category: null }),
+          // An identical second coffee from the bank is a second real purchase.
+          tx({ id: "bank-row-2", amount: -25.5, category: null }),
+        ],
+      },
+    });
+
+    expect(summary.counts.duplicates).toBe(1);
+    expect(summary.counts.created).toBe(2);
+    const bankRow = await row("bank-row");
+    expect(bankRow).toMatchObject({
+      status: "posted",
+      suspectedDuplicateOfId: null,
+      categoryId: category!.id,
+    });
+    expect((await row("bank-row-2")).status).toBe("posted");
+
+    const retired = await db.query.transactions.findFirst({
+      where: eq(transactions.id, legacy!.id),
+      with: { metadata: true },
+    });
+    expect(retired).toMatchObject({ status: "rejected", suspectedDuplicateOfId: bankRow.id });
+    expect(retired!.metadata).toContainEqual(
+      expect.objectContaining({ key: "open_finance.superseded_by", value: bankRow.id }),
+    );
+
+    // Counted once: the opening balance plus the two bank rows, not the legacy one.
+    const account = await db.query.accounts.findFirst({ where: eq(accounts.id, own!.id) });
+    expect(account!.currentBalanceMinor).toBe(100_000 - 2550 - 2550);
+
+    const [run] = await db
+      .select({ stats: openFinanceSyncRuns.stats })
+      .from(openFinanceSyncRuns)
+      .where(eq(openFinanceSyncRuns.id, summary.runId!));
+    expect(run!.stats.legacyDuplicatesRejected).toBe(1);
+
+    // Re-reading does not touch it again.
+    const again = await sync(connectionId, {
+      accounts: [bankAccount()],
+      transactions: {
+        "prov-bank": [
+          tx({ id: "bank-row", amount: -25.5, category: null }),
+          tx({ id: "bank-row-2", amount: -25.5, category: null }),
+        ],
+      },
+    });
+    expect(again.counts.duplicates).toBe(0);
+  });
+});

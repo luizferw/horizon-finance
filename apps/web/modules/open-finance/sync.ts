@@ -1,5 +1,5 @@
 import "server-only";
-import { and, between, eq, exists, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, between, eq, exists, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import {
   accounts,
   balanceSnapshots,
@@ -500,6 +500,18 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
     const knownExternalIds = new Set(
       existing.map((row) => row.externalId).filter((id): id is string => id !== null),
     );
+    // Only a row without a provider id can duplicate a provider row. Since PRD
+    // R10 the sync is the only writer, so two provider rows with different ids
+    // are two real movements (two identical coffees), never one stored twice.
+    // What is left are rows typed by hand or imported from a CSV before R10.
+    // Each one is consumed at most once, so it cannot absorb two provider rows.
+    const legacyCandidates = existing.filter(
+      (row) =>
+        row.externalId === null &&
+        row.status !== "rejected" &&
+        LEGACY_DUPLICATE_TYPES.has(row.type),
+    );
+    const touchedAccountIds = new Set([args.accountId]);
 
     for (const row of rows) {
       // A row that was deleted stays deleted. Re-inserting it would resurrect
@@ -518,10 +530,12 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
         description: row.description,
       });
 
-      // A row Pluggy has not sent before may still be one the user imported by
-      // hand from a CSV. §26 says an uncertain match is flagged, never dropped.
-      let suspectedDuplicateOfId: string | null = null;
-      if (isNew) {
+      // A provider row the bank has not sent before may be a movement someone
+      // already recorded by hand. The bank's row wins (R10): it is written as
+      // usual and the legacy row is retired below, rather than holding the
+      // bank's row for a review that no longer exists (§26).
+      let superseded: (typeof legacyCandidates)[number] | null = null;
+      if (isNew && legacyCandidates.length > 0) {
         const duplicate = findDuplicate(
           args.accountId,
           {
@@ -530,24 +544,23 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
             description: row.description,
             externalId: row.externalId,
           },
-          existing,
+          legacyCandidates,
         );
         if (duplicate) {
-          suspectedDuplicateOfId = duplicate.transactionId;
-          counts.duplicates += 1;
-          counts.needsReview += 1;
+          const index = legacyCandidates.findIndex((c) => c.id === duplicate.transactionId);
+          superseded = legacyCandidates[index] ?? null;
+          if (index >= 0) legacyCandidates.splice(index, 1);
         }
       }
 
+      const providerCategoryId = resolveCategoryId(row, args.kind, categoryIds, args.stats);
       const [written] = await trx
         .insert(transactions)
         .values({
           userId: args.userId,
           accountId: args.accountId,
           type: row.type,
-          // A flagged duplicate stays out of the balance until a human rules on
-          // it; `pending` is the only status recomputeAccountBalances ignores.
-          status: suspectedDuplicateOfId ? "pending" : row.status,
+          status: row.status,
           date: row.date,
           amountMinor: row.amountMinor,
           currencyCode: row.currencyCode,
@@ -556,33 +569,38 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
           merchant: row.merchant,
           externalId: row.externalId,
           importHash,
-          suspectedDuplicateOfId,
-          categoryId: resolveCategoryId(row, args.kind, categoryIds, args.stats),
+          // The category someone gave the legacy row is human work, and it
+          // outranks the provider's guess. Rules still run on the new row.
+          categoryId: superseded?.categoryId ?? providerCategoryId,
         })
         .onConflictDoUpdate({
           target: [transactions.accountId, transactions.externalId],
           targetWhere: sql`external_id IS NOT NULL AND deleted_at IS NULL`,
+          // The bank is the source of truth for the rows it sent (R10): amount,
+          // date and status follow it on every re-read, whatever the row's
+          // status. That is how a pending authorization settles (R3).
           set: {
             amountMinor: row.amountMinor,
             date: row.date,
             status: row.status,
-            description: row.description,
-            merchant: row.merchant,
+            description: keepRenamed("description", PROVIDER_DESCRIPTION_KEY),
+            merchant: keepRenamed("merchant", PROVIDER_MERCHANT_KEY),
             updatedAt: new Date(),
             // categoryId is deliberately absent. Re-reading a window must never
-            // undo a category a rule or a person set afterwards.
+            // undo a category a rule or a person set afterwards. rawDescription
+            // is absent too: it is what the bank first sent, never rewritten.
           },
-          // Never overwrite work a human has done. Once a row has been reviewed
-          // or posted, the provider no longer gets to rewrite its category,
-          // amount or description.
-          setWhere: sql`${transactions.status} in ('imported','pending')`,
+          // A row someone excluded stays excluded. Letting the provider write
+          // to it would put it back in the ledger on the next sync.
+          setWhere: sql`${transactions.status} <> 'rejected'`,
         })
-        .returning({ id: transactions.id });
+        .returning({ id: transactions.id, transferAccountId: transactions.transferAccountId });
 
       if (!written) {
-        // The row exists and is reviewed or posted, so the upsert was declined.
+        // The row exists and was excluded, so the upsert was declined.
         continue;
       }
+      if (written.transferAccountId) touchedAccountIds.add(written.transferAccountId);
 
       if (isNew) {
         counts.created += 1;
@@ -593,6 +611,13 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
           .onConflictDoNothing();
       } else {
         counts.updated += 1;
+      }
+
+      if (superseded) {
+        await retireLegacyDuplicate(trx, superseded.id, written.id);
+        if (superseded.transferAccountId) touchedAccountIds.add(superseded.transferAccountId);
+        counts.duplicates += 1;
+        args.stats.legacyDuplicatesRejected = (args.stats.legacyDuplicatesRejected ?? 0) + 1;
       }
 
       await writeProviderMetadata(trx, written.id, row);
@@ -623,7 +648,7 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
       mergeCounts(counts, await syncCardSide(trx, args, bills, rows));
     }
 
-    await recomputeAccountBalances([args.accountId], trx);
+    await recomputeAccountBalances([...touchedAccountIds], trx);
 
     await trx
       .update(openFinanceAccountLinks)
@@ -832,6 +857,66 @@ async function reconcileDerivedOpeningBalances(
   return corrections;
 }
 
+/** Legacy row types that can be the same movement as a provider row. */
+const LEGACY_DUPLICATE_TYPES = new Set(["income", "expense", "transfer"]);
+
+/** Metadata keys holding what the provider last sent for a renameable column. */
+const PROVIDER_DESCRIPTION_KEY = "open_finance.description";
+const PROVIDER_MERCHANT_KEY = "open_finance.merchant";
+
+/**
+ * Upsert value for a column a person (or a rule) may have renamed.
+ *
+ * The provider's new value is taken only while the stored one is still what
+ * the provider sent last time, which `writeProviderMetadata` records under
+ * `key` after every write. A stored value that differs from it was renamed
+ * here, and a rename is human work the bank does not get to undo.
+ *
+ * Rows written before the key existed have no record. For the description the
+ * fallback is `raw_description`, which holds the first description the bank
+ * sent when it sent no raw text of its own; when it did, the stored value is
+ * kept. A missing merchant record reads as NULL, so only an empty merchant
+ * takes the provider's. Either way the record is written on this pass, and the
+ * next re-read decides on it.
+ *
+ * The table is referenced by name because `excluded` and a correlated subquery
+ * on another table are both in scope here; an unqualified `id` inside the
+ * subquery would bind to transaction_metadata.
+ */
+function keepRenamed(column: "description" | "merchant", key: string): SQL {
+  const current = sql.raw(`"transactions"."${column}"`);
+  const recorded = sql`(SELECT m.value FROM ${transactionMetadata} m WHERE m.transaction_id = "transactions"."id" AND m.key = ${key})`;
+  const previous =
+    column === "description"
+      ? sql`coalesce(${recorded}, "transactions"."raw_description")`
+      : recorded;
+  return sql`CASE WHEN ${current} IS NOT DISTINCT FROM ${previous} THEN ${sql.raw(`excluded."${column}"`)} ELSE ${current} END`;
+}
+
+/**
+ * Take a legacy row out of the ledger because a provider row is the same
+ * movement (PRD R10). `rejected` rather than deleted: it stays on record, and
+ * `suspected_duplicate_of_id` points at the provider row that replaced it, so
+ * the decision can be read and undone (restore) from the transaction itself.
+ */
+async function retireLegacyDuplicate(
+  trx: Trx,
+  legacyId: string,
+  providerRowId: string,
+): Promise<void> {
+  await trx
+    .update(transactions)
+    .set({ status: "rejected", suspectedDuplicateOfId: providerRowId })
+    .where(eq(transactions.id, legacyId));
+  await trx
+    .insert(transactionMetadata)
+    .values({ transactionId: legacyId, key: "open_finance.superseded_by", value: providerRowId })
+    .onConflictDoUpdate({
+      target: [transactionMetadata.transactionId, transactionMetadata.key],
+      set: { value: sql`excluded.value` },
+    });
+}
+
 /**
  * Provider ids on this account that a person or a pairing has already retired.
  *
@@ -869,7 +954,8 @@ async function loadSuppressedExternalIds(
 }
 
 /**
- * Existing rows near the incoming dates, for duplicate detection.
+ * Existing rows near the incoming dates: the provider ids already stored, and
+ * the legacy rows an incoming provider row may duplicate.
  *
  * Bounded to the window the batch actually covers, widened by the tolerance
  * `findDuplicate` uses for a near-date match, so an account with years of
@@ -892,6 +978,10 @@ async function loadExistingWindow(
       amountMinor: transactions.amountMinor,
       importHash: transactions.importHash,
       externalId: transactions.externalId,
+      status: transactions.status,
+      type: transactions.type,
+      categoryId: transactions.categoryId,
+      transferAccountId: transactions.transferAccountId,
     })
     .from(transactions)
     .where(
@@ -954,7 +1044,22 @@ async function writeProviderMetadata(
 ): Promise<void> {
   const entries: { key: string; value: string }[] = [
     { key: "open_finance.provider", value: "pluggy" },
+    // What the provider sent this time, so the next re-read can tell a rename
+    // from a stale value. See `keepRenamed`.
+    { key: PROVIDER_DESCRIPTION_KEY, value: row.description },
   ];
+  if (row.merchant) {
+    entries.push({ key: PROVIDER_MERCHANT_KEY, value: row.merchant });
+  } else {
+    await trx
+      .delete(transactionMetadata)
+      .where(
+        and(
+          eq(transactionMetadata.transactionId, transactionId),
+          eq(transactionMetadata.key, PROVIDER_MERCHANT_KEY),
+        ),
+      );
+  }
   if (row.providerCategory) {
     entries.push({ key: "open_finance.category", value: row.providerCategory });
   }
@@ -1025,21 +1130,6 @@ export async function syncAllConnections(
     }
   }
   return { connections: connections.length, ok, failed };
-}
-
-/** Transactions this sync flagged as possible duplicates, for the review inbox. */
-export async function listFlaggedDuplicates(userId: string, since: Date) {
-  return db
-    .select({ id: transactions.id })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        gte(transactions.createdAt, since),
-        eq(transactions.status, "pending"),
-        inArray(transactions.type, ["income", "expense"]),
-      ),
-    );
 }
 
 /**

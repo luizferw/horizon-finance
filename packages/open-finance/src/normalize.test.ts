@@ -204,15 +204,15 @@ describe("normalizeTransaction", () => {
       "credit",
       context,
     );
-    expect(openInvoiceCharge).toMatchObject({ status: "imported" });
+    expect(openInvoiceCharge).toMatchObject({ status: "posted" });
   });
 
   it("treats POSTED as a fact on both kinds", () => {
     expect(normalizeTransaction(transaction(), "bank", context)).toMatchObject({
-      status: "imported",
+      status: "posted",
     });
     expect(normalizeTransaction(transaction(), "credit", context)).toMatchObject({
-      status: "imported",
+      status: "posted",
     });
   });
 
@@ -367,13 +367,13 @@ describe("normalizeBill", () => {
 describe("statusFor", () => {
   it("splits PENDING by account kind", () => {
     expect(statusFor("PENDING", "bank")).toBe("pending");
-    expect(statusFor("PENDING", "credit")).toBe("imported");
+    expect(statusFor("PENDING", "credit")).toBe("posted");
   });
 
   it("treats anything else, including a missing status, as a fact", () => {
-    expect(statusFor("POSTED", "bank")).toBe("imported");
-    expect(statusFor(null, "bank")).toBe("imported");
-    expect(statusFor(undefined, "credit")).toBe("imported");
+    expect(statusFor("POSTED", "bank")).toBe("posted");
+    expect(statusFor(null, "bank")).toBe("posted");
+    expect(statusFor(undefined, "credit")).toBe("posted");
   });
 });
 

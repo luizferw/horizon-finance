@@ -73,6 +73,11 @@ export interface OpenFinanceSyncStats {
   installmentParcelsLinked?: number;
   /** Provider cycles with nothing owed that had been left marked overdue. */
   zeroCyclesSettled?: number;
+  /**
+   * Legacy rows (manual entry or CSV, no provider id) that an incoming provider
+   * row duplicated and that were therefore set to `rejected` (PRD R10, §26).
+   */
+  legacyDuplicatesRejected?: number;
 }
 
 /**
