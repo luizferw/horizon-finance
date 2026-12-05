@@ -45,12 +45,19 @@ export interface EditableBudget {
 export function EditBudgetDialog({
   budget,
   categories,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   budget: EditableBudget;
   categories: CategoryOption[];
+  /** Controlled from a row's menu; without it the dialog brings its own trigger. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = React.useState(false);
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => (onOpenChange ? onOpenChange(next) : setOwnOpen(next));
   const form = useForm({
     resolver: zodResolver(updateBudgetSchema),
     defaultValues: {
@@ -74,12 +81,14 @@ export function EditBudgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm">
-          <HugeiconsIcon icon={PencilEdit02Icon} className="size-4" />
-          <span className="sr-only">Edit budget</span>
-        </Button>
-      </DialogTrigger>
+      {controlledOpen === undefined && (
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon-sm">
+            <HugeiconsIcon icon={PencilEdit02Icon} className="size-4" />
+            <span className="sr-only">Edit budget</span>
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit budget</DialogTitle>

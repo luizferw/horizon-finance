@@ -7,10 +7,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { BillState } from "@kosh/domain";
 import { deleteBill, updateBill } from "@/modules/bills/mutations";
-import { formatAbsAmount, formatDate, formatRelativeDays } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatDayMonth, formatMoney, formatWeekdayDay } from "@/lib/format";
 import type { CategoryOption } from "@/components/transactions/category-picker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,8 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
-import { CategoryBadge } from "@/components/transactions/category-badge";
+import { Dot, ItemRow, Panel, RuleList } from "@/components/horizon/kit";
 import { EditBillDialog } from "./edit-bill-dialog";
 import { MarkBillPaidDialog } from "./mark-bill-paid-dialog";
 
@@ -42,21 +39,15 @@ export interface BillRow {
   daysUntilDue: number;
 }
 
-const STATE_BADGE: Record<BillState, { label: string; className: string }> = {
-  overdue: { label: "Overdue", className: "bg-destructive/10 text-destructive" },
-  due_soon: {
-    label: "Due soon",
-    className: "bg-warning/15 text-warning-foreground dark:text-warning",
-  },
-  upcoming: { label: "Upcoming", className: "bg-muted text-muted-foreground" },
-  inactive: { label: "Paused", className: "bg-muted text-muted-foreground" },
-};
-
 export function BillList({
   bills,
   accounts,
   categories,
+  today,
+  locale,
 }: {
+  today: string;
+  locale: string;
   bills: BillRow[];
   accounts: Array<{ id: string; name: string }>;
   categories: CategoryOption[];
@@ -88,83 +79,50 @@ export function BillList({
     });
   }
 
-  const ordered = [...bills].sort((a, b) => {
-    const rank = (s: BillState) =>
-      s === "overdue" ? 0 : s === "due_soon" ? 1 : s === "upcoming" ? 2 : 3;
-    return rank(a.state) - rank(b.state) || (a.nextDueDate < b.nextDueDate ? -1 : 1);
-  });
+  function subtitle(bill: BillRow) {
+    if (bill.state === "inactive") return "Paused";
+    if (bill.state === "overdue") {
+      const late = -bill.daysUntilDue;
+      return `${late} ${late === 1 ? "day" : "days"} late · ${formatDayMonth(bill.nextDueDate)}`;
+    }
+    if (bill.lastPaidDate && bill.lastPaidDate.slice(0, 7) === today.slice(0, 7)) {
+      return `Paid ${formatDayMonth(bill.lastPaidDate)}${bill.accountName ? ` · ${bill.accountName}` : ""}`;
+    }
+    return `Due ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}`;
+  }
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <ul className="divide-y divide-dashed">
-        {ordered.map((bill) => {
-          const badge = STATE_BADGE[bill.state];
+    <Panel className="gap-3.5">
+      <RuleList gap="gap-3.5">
+        {bills.map((bill) => {
+          const paid =
+            bill.state !== "overdue" &&
+            !!bill.lastPaidDate &&
+            bill.lastPaidDate.slice(0, 7) === today.slice(0, 7);
           return (
-            <li
-              key={bill.id}
-              className={cn(
-                "flex items-center gap-3 px-4 py-3",
-                !bill.isActive && "opacity-60",
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate font-medium">{bill.name}</p>
-                  <Badge className={cn("border-transparent", badge.className)}>
-                    {badge.label}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {bill.state === "overdue"
-                    ? `was due ${formatDate(bill.nextDueDate)}`
-                    : `due ${formatRelativeDays(bill.daysUntilDue)} · ${formatDate(bill.nextDueDate)}`}
-                  {" · "}
-                  {bill.recurrence}
-                  {bill.accountName && ` · ${bill.accountName}`}
-                </p>
-                <div className="mt-1 flex items-center gap-2 sm:hidden">
-                  <CategoryBadge
-                    category={bill.category}
-                    className="px-1.5 py-0 text-[10px]"
-                  />
-                </div>
-              </div>
-              <span className="hidden sm:block">
-                <CategoryBadge category={bill.category} />
-              </span>
-              <span className="font-amount text-sm">
-                {formatAbsAmount(bill.expectedAmountMinor, bill.currencyCode)}
-              </span>
-              {bill.isActive && bill.state !== "upcoming" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="hidden h-7 text-xs sm:flex"
-                  disabled={isPending && busyId === bill.id}
-                  onClick={() => markPaid(bill)}
-                >
-                  {isPending && busyId === bill.id ? (
-                    <Spinner className="size-3" />
-                  ) : (
-                    <HugeiconsIcon icon={Tick02Icon} className="size-3" />
-                  )}
-                  Mark paid
-                </Button>
-              )}
+            <div key={bill.id} className="flex items-center gap-2">
+              <ItemRow
+                className="min-w-0 flex-1"
+                leading={bill.category ? <Dot color={bill.category.color} seed={bill.category.name} /> : undefined}
+                title={bill.name}
+                subtitle={<span className={bill.state === "overdue" ? "text-ink" : undefined}>{subtitle(bill)}</span>}
+                value={formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}
+                note={paid ? "Paid" : bill.amountStrategy === "variable" ? "Varies" : undefined}
+                muted={!bill.isActive}
+              />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8">
+                  <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${bill.name}`} disabled={isPending && busyId === bill.id}>
                     <HugeiconsIcon icon={MoreVerticalIcon} />
-                    <span className="sr-only">Bill actions</span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    className="sm:hidden"
-                    onClick={() => markPaid(bill)}
-                  >
-                    Mark paid
-                  </DropdownMenuItem>
+                <DropdownMenuContent align="end" className="w-52">
+                  {bill.isActive && (
+                    <DropdownMenuItem onClick={() => markPaid(bill)}>
+                      <HugeiconsIcon icon={Tick02Icon} />
+                      Mark paid…
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => setEditingBill(bill)}>
                     <HugeiconsIcon icon={PencilEdit02Icon} />
                     Edit
@@ -183,29 +141,23 @@ export function BillList({
                   <DropdownMenuItem
                     onClick={() => {
                       const next = bill.amountStrategy === "fixed" ? "variable" : "fixed";
-                      act(
-                        bill.id,
-                        () => updateBill(bill.id, { amountStrategy: next }),
-                        `${bill.name} set to ${next}`,
-                      );
+                      act(bill.id, () => updateBill(bill.id, { amountStrategy: next }), `${bill.name} set to ${next}`);
                     }}
                   >
                     {bill.amountStrategy === "fixed" ? "Mark as variable" : "Mark as fixed"}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
-                    onClick={() =>
-                      act(bill.id, () => deleteBill(bill.id), "Bill deleted")
-                    }
+                    onClick={() => act(bill.id, () => deleteBill(bill.id), "Bill deleted")}
                   >
                     Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </RuleList>
       {editingBill && (
         <EditBillDialog
           bill={editingBill}
@@ -226,6 +178,6 @@ export function BillList({
           }}
         />
       )}
-    </div>
+    </Panel>
   );
 }

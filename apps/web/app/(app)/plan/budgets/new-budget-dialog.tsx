@@ -67,7 +67,7 @@ export function NewBudgetDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} /> New budget
         </Button>
       </DialogTrigger>

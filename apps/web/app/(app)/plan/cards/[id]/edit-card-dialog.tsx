@@ -84,7 +84,7 @@ export function EditCardDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="secondary" size="sm">
           <HugeiconsIcon icon={PencilEdit02Icon} />
           Edit
         </Button>

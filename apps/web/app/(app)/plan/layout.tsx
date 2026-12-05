@@ -1,16 +1,31 @@
-import { PageHeader } from "@/components/app-shell/page-header";
-import { PlanTabs } from "./plan-tabs";
+import { Suspense } from "react";
+import { todayIso } from "@kosh/domain";
+import { requireUser } from "@/lib/session";
+import { formatMonthName } from "@/lib/format";
+import { listCreditCards } from "@/modules/finance/queries";
+import { getUserSettings } from "@/modules/settings/queries";
+import { AffordSheet } from "@/components/plan/afford-sheet";
+import { PlanHeader } from "./plan-header";
 
-export default function PlanLayout({ children }: { children: React.ReactNode }) {
+export default async function PlanLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  const [cards, settings] = await Promise.all([listCreditCards(user.id), getUserSettings(user.id)]);
+
   return (
     <>
-      {/* No title: this layout wraps every Future route, so a fixed one would
-          label the section as the leaf on all of them. */}
-      <PageHeader description="Where you're headed — goals, commitments, and what's ahead" />
-      <div className="px-4 pt-4 md:px-6">
-        <PlanTabs />
-      </div>
-      <main className="p-4 md:p-6">{children}</main>
+      <PlanHeader
+        month={formatMonthName(todayIso())}
+        afford={
+          <Suspense>
+            <AffordSheet
+              cards={cards.map((card) => ({ id: card.id, name: card.name }))}
+              currency={settings.currencyCode}
+              locale={settings.locale}
+            />
+          </Suspense>
+        }
+      />
+      <div className="flex flex-col px-4 lg:px-0">{children}</div>
     </>
   );
 }

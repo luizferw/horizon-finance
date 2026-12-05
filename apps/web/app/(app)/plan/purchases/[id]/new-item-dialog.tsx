@@ -82,7 +82,7 @@ export function NewPurchaseItemDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
           Add item
         </Button>

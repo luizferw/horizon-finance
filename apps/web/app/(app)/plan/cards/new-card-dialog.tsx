@@ -92,7 +92,7 @@ export function NewCardDialog({
     return (
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button size="sm" variant="outline">
+          <Button variant="secondary" size="sm">
             <HugeiconsIcon icon={PlusSignIcon} />
             Add card
           </Button>
@@ -115,7 +115,7 @@ export function NewCardDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
           Add card
         </Button>

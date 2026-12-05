@@ -62,7 +62,7 @@ export function NewPurchasePlanDialog({ defaultCurrency }: { defaultCurrency: st
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
           New plan
         </Button>

@@ -64,7 +64,7 @@ export function NewReserveDialog({ defaultCurrency }: { defaultCurrency: string 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="secondary">
           <HugeiconsIcon icon={PlusSignIcon} />
           Add reserve
         </Button>

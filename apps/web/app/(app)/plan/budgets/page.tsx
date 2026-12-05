@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { PieChart01Icon } from "@hugeicons/core-free-icons";
+import { todayIso } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
 import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { restoreBudget } from "@/modules/budgets/mutations";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import { formatMoney } from "@/lib/format";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { formatMoney, formatMonthName } from "@/lib/format";
+import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { ArchivedList } from "@/components/shared/archived-list";
 import { BudgetList } from "./budget-list";
 import { NewBudgetDialog } from "./new-budget-dialog";
@@ -44,53 +37,51 @@ export default async function BudgetsPage({
     color: c.color,
   }));
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">This month</h2>
-          {budgets.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              <span className="font-amount">
-                {formatMoney(totalSpent, currency)}
-              </span>{" "}
-              spent of{" "}
-              <span className="font-amount">
-                {formatMoney(totalPlanned, currency)}
-              </span>{" "}
-              planned
-            </p>
-          )}
-        </div>
-        <NewBudgetDialog
-          categories={categoryOptions}
-          defaultCurrency={settings.currencyCode}
-          defaultOpen={params.new === "1"}
-        />
-      </div>
+  const money = (minor: number) => formatMoney(minor, currency, { locale: settings.locale });
+  const today = todayIso();
+  const newBudget = (
+    <NewBudgetDialog
+      categories={categoryOptions}
+      defaultCurrency={settings.currencyCode}
+      defaultOpen={params.new === "1"}
+    />
+  );
 
+  return (
+    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start lg:gap-4">
       {budgets.length === 0 ? (
-        <Empty className="border border-dashed py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={PieChart01Icon} />
-            </EmptyMedia>
-            <EmptyTitle>No budgets yet</EmptyTitle>
-            <EmptyDescription>
-              A budget is an envelope: pick categories, set a monthly amount,
-              and {BRAND_SHORT} tracks the rest. Start with groceries or eating out.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <div className="lg:col-span-2">
+          <EmptyState title="No budgets yet" action={newBudget}>
+            A budget is an envelope: pick categories, set a monthly amount, and {BRAND_SHORT} keeps the pace — and reserves what&apos;s left in the forecast.
+          </EmptyState>
+        </div>
       ) : (
-        <BudgetList budgets={budgets} categories={categoryOptions} />
+        <>
+          <Panel className="gap-3">
+            <PanelLabel>
+              {formatMonthName(today)} · day {Number(today.slice(8, 10))} of {daysInMonth(today)}
+            </PanelLabel>
+            <BigNumber>{money(totalSpent)}</BigNumber>
+            <p className="text-base text-ink-2">spent of {money(totalPlanned)} budgeted.</p>
+            <div className="pt-2">{newBudget}</div>
+          </Panel>
+          <BudgetList budgets={budgets} categories={categoryOptions} locale={settings.locale} />
+        </>
       )}
 
-      <ArchivedList
-        rows={archivedBudgets.map((budget) => ({ id: budget.id, name: budget.name }))}
-        label="budgets"
-        restore={restoreBudget}
-      />
+      <div className="lg:col-span-2">
+        <ArchivedList
+          rows={archivedBudgets.map((budget) => ({ id: budget.id, name: budget.name }))}
+          label="budgets"
+          restore={restoreBudget}
+        />
+      </div>
     </div>
   );
+}
+
+/** Calendar days in the month of an ISO date — a label, not a figure. */
+function daysInMonth(iso: string): number {
+  const [year, month] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year!, month!, 0)).getUTCDate();
 }

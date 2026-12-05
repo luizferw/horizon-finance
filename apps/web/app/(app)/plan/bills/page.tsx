@@ -1,18 +1,15 @@
 import type { Metadata } from "next";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Invoice01Icon } from "@hugeicons/core-free-icons";
+import { todayIso } from "@kosh/domain";
 import { requireUser } from "@/lib/session";
 import { listBills } from "@/modules/bills/queries";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
+import { moneyIn } from "@/components/plan/sections";
+import { getFutureView } from "@/modules/future/queries";
+import { formatWeekdayDay } from "@/lib/format";
+import { orderBills } from "../plan-data";
 import { BillList } from "./bill-list";
 import { NewBillDialog } from "./new-bill-dialog";
 import { BRAND_SHORT } from "@/lib/brand";
@@ -21,76 +18,70 @@ export const metadata: Metadata = { title: "Bills" };
 
 export default async function BillsPage() {
   const user = await requireUser();
-  const [bills, accounts, categories, settings] = await Promise.all([
+  const [bills, accounts, categories, settings, future] = await Promise.all([
     listBills(user.id),
     listAccounts(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
+    getFutureView(user.id),
   ]);
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">
-            Bills & subscriptions
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Expected payments with due dates — {BRAND_SHORT} flags what’s overdue.
-          </p>
-        </div>
-        <NewBillDialog
-          accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
-          categories={categories.map((c) => ({
-            id: c.id,
-            name: c.name,
-            color: c.color,
-          }))}
-          defaultCurrency={settings.currencyCode}
-        />
-      </div>
+  const money = moneyIn(settings.locale);
+  const accountOptions = accounts.map((a) => ({ id: a.id, name: a.name }));
+  const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name, color: c.color }));
+  const overdue = bills.filter((b) => b.state === "overdue");
+  const nextDue = orderBills(bills).find((b) => b.state === "due_soon" || b.state === "upcoming");
+  const newBill = (
+    <NewBillDialog accounts={accountOptions} categories={categoryOptions} defaultCurrency={settings.currencyCode} />
+  );
 
-      {bills.length === 0 ? (
-        <Empty className="border border-dashed py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={Invoice01Icon} />
-            </EmptyMedia>
-            <EmptyTitle>No bills tracked</EmptyTitle>
-            <EmptyDescription>
-              Rent, electricity, Netflix, insurance — add what you expect to
-              pay and when, and the dashboard will warn you before due dates.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <BillList
-          bills={bills.map(({ bill, state, daysUntilDue }) => ({
-            id: bill.id,
-            name: bill.name,
-            expectedAmountMinor: bill.expectedAmountMinor,
-            currencyCode: bill.currencyCode,
-            recurrence: bill.recurrence,
-            nextDueDate: bill.nextDueDate,
-            lastPaidDate: bill.lastPaidDate,
-            isActive: bill.isActive,
-            amountStrategy: bill.amountStrategy,
-            accountId: bill.accountId,
-            accountName: bill.account?.name ?? null,
-            categoryId: bill.categoryId,
-            category: bill.category,
-            notes: bill.notes,
-            state,
-            daysUntilDue,
-          }))}
-          accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
-          categories={categories.map((c) => ({
-            id: c.id,
-            name: c.name,
-            color: c.color,
-          }))}
-        />
-      )}
+  if (bills.length === 0) {
+    return (
+      <EmptyState title="No bills yet" action={newBill}>
+        Rent, utilities, subscriptions — add what you expect to pay and when, and {BRAND_SHORT} counts it in the forecast before it&apos;s due.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start lg:gap-4">
+      <Panel className="gap-3">
+        <PanelLabel>Bills, per month</PanelLabel>
+        <BigNumber>{money(future.billsMonthlyMinor, settings.currencyCode)}</BigNumber>
+        <p className="text-base text-ink-2">
+          {overdue.length > 0
+            ? `${overdue.length} late. `
+            : "Nothing late. "}
+          {nextDue
+            ? `Next: ${nextDue.bill.name}, due ${formatWeekdayDay(nextDue.bill.nextDueDate)}.`
+            : "Nothing else due soon."}
+        </p>
+        <div className="pt-2">{newBill}</div>
+      </Panel>
+      <BillList
+        today={todayIso()}
+        locale={settings.locale}
+        bills={orderBills(bills).map(({ bill, state, daysUntilDue }) => ({
+          id: bill.id,
+          name: bill.name,
+          expectedAmountMinor: bill.expectedAmountMinor,
+          currencyCode: bill.currencyCode,
+          recurrence: bill.recurrence,
+          nextDueDate: bill.nextDueDate,
+          lastPaidDate: bill.lastPaidDate,
+          isActive: bill.isActive,
+          amountStrategy: bill.amountStrategy,
+          accountId: bill.accountId,
+          accountName: bill.account?.name ?? null,
+          categoryId: bill.categoryId,
+          category: bill.category,
+          notes: bill.notes,
+          state,
+          daysUntilDue,
+        }))}
+        accounts={accountOptions}
+        categories={categoryOptions}
+      />
     </div>
   );
 }

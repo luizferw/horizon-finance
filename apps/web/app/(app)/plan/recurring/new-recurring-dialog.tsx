@@ -83,7 +83,7 @@ export function NewRecurringDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" disabled={accounts.length === 0}>
+        <Button variant="secondary" disabled={accounts.length === 0}>
           <HugeiconsIcon icon={PlusSignIcon} />
           New recurring
         </Button>
