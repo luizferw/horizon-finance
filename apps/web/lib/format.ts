@@ -139,3 +139,48 @@ export function formatRelativeDays(days: number): string {
   if (days === -1) return "yesterday";
   return days > 0 ? `in ${days} days` : `${-days} days ago`;
 }
+
+/*
+ * Day labels for the English copy of the app ("Wed, Dec 10"). Money keeps the
+ * user's locale; dates in running text follow the language of the sentence
+ * around them, so these are fixed to en-US rather than the deployment default.
+ */
+const dayFormats = {
+  dayMonth: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }),
+  weekdayDayMonth: new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }),
+  longWeekday: new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric" }),
+  monthName: new Intl.DateTimeFormat("en-US", { month: "long" }),
+  monthYear: new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }),
+};
+
+/** "Dec 10". */
+export function formatDayMonth(iso: string): string {
+  return dayFormats.dayMonth.format(fromIsoDate(iso));
+}
+
+/** "Wed, Dec 10". */
+export function formatWeekdayDay(iso: string): string {
+  return dayFormats.weekdayDayMonth.format(fromIsoDate(iso));
+}
+
+/** "Friday, Dec 5". */
+export function formatLongDay(iso: string): string {
+  return dayFormats.longWeekday.format(fromIsoDate(iso));
+}
+
+/** "December". */
+export function formatMonthName(iso: string): string {
+  return dayFormats.monthName.format(fromIsoDate(iso));
+}
+
+/** "Aug 2027". */
+export function formatMonthYear(iso: string): string {
+  return dayFormats.monthYear.format(fromIsoDate(iso));
+}
+
+/** "Today", "Yesterday", or "Wed, Dec 3" — for grouping a list by day. */
+export function formatDayHeading(iso: string, todayIso: string, yesterdayIso: string): string {
+  if (iso === todayIso) return "Today";
+  if (iso === yesterdayIso) return "Yesterday";
+  return formatWeekdayDay(iso);
+}

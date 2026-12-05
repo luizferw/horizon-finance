@@ -1,35 +1,31 @@
-import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Sans, Instrument_Serif } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
 import { BRAND_NAME, BRAND_SHORT } from "@/lib/brand";
 
-const instrumentSans = Instrument_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-instrument-sans",
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND_NAME} — self-hosted personal finance`,
+    default: BRAND_NAME,
     template: `%s · ${BRAND_SHORT}`,
   },
-  description:
-    "A beautiful, self-hosted personal finance app for budgets, cashflow, net worth, imports, automation, and privacy-first money management.",
+  description: "Your money, as the bank sees it, with the next 30 days worked out.",
+};
+
+// Black edge to edge, including under the status bar and the gesture area of
+// the Android WebView; the tab bar pads itself with the safe-area insets.
+export const viewport: Viewport = {
+  themeColor: "#000000",
+  colorScheme: "dark",
+  viewportFit: "cover",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -41,13 +37,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(
-        "h-full",
-        instrumentSans.variable,
-        instrumentSerif.variable,
-        plexMono.variable,
-        "font-sans",
-      )}
+      className={cn("dark h-full", inter.variable, "font-sans")}
     >
       <body className="flex min-h-full flex-col">
         <Providers>{children}</Providers>
