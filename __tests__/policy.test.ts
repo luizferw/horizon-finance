@@ -9,6 +9,13 @@ describe('staysInApp', () => {
     expect(staysInApp('about:blank')).toBe(true);
   });
 
+  it('lets the Cloudflare Access login load inside the app, and only that team', () => {
+    expect(staysInApp('https://polished-snow-8c85.cloudflareaccess.com/cdn-cgi/access/login/finance.luizwitt.dev?kid=x')).toBe(true);
+    expect(staysInApp('https://finance.luizwitt.dev/cdn-cgi/access/authorized?token=x')).toBe(true);
+    expect(staysInApp('https://other-team.cloudflareaccess.com/cdn-cgi/access/login')).toBe(false);
+    expect(staysInApp('https://polished-snow-8c85.cloudflareaccess.com.evil.com/')).toBe(false);
+  });
+
   it('refuses look-alike hosts, other ports, http and junk', () => {
     expect(staysInApp('https://finance.luizwitt.dev.evil.com/')).toBe(false);
     expect(staysInApp('https://evil.com/?https://finance.luizwitt.dev')).toBe(false);
