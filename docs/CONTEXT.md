@@ -29,5 +29,5 @@ Casca Android do Horizon Finance (`~/projects/hermes-finance`, no ar em https://
 
 ## O que não foi verificado
 
-- Nada foi testado no Samsung ainda: trava por digital, FLAG_SECURE, persistência do cookie depois de matar o app logo após o login (o WebView grava cookies em disco de tempos em tempos).
+- Nada foi testado no Samsung ainda: trava por digital, persistência do cookie depois de matar o app logo após o login (o WebView grava cookies em disco de tempos em tempos).
 - Download de arquivo (exportar CSV) dentro do WebView não é tratado.
