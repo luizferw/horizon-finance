@@ -1,5 +1,5 @@
 import "server-only";
-import type { db } from "@kosh/db";
+import type { db } from "@horizon/db";
 
 /**
  * A Drizzle transaction handle.

@@ -16,7 +16,7 @@ import {
   automationRuns,
   db,
   transactions,
-} from "@kosh/db";
+} from "@horizon/db";
 import {
   evaluateActions,
   matchesRule,
@@ -24,7 +24,7 @@ import {
   type RuleCondition,
   type RuleDiff,
   type RuleTransaction,
-} from "@kosh/domain";
+} from "@horizon/domain";
 import { logAudit } from "@/modules/shared/audit";
 
 export interface RuleDefinition {

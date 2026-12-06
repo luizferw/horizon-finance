@@ -2,8 +2,8 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db, recurringTransactions } from "@kosh/db";
-import { majorToMinor } from "@kosh/domain";
+import { db, recurringTransactions } from "@horizon/db";
+import { majorToMinor } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";

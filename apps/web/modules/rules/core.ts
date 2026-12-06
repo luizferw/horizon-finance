@@ -6,7 +6,7 @@ import {
   automationRules,
   automationRuns,
   db,
-} from "@kosh/db";
+} from "@horizon/db";
 import { logAudit } from "@/modules/shared/audit";
 import {
   assertBillsOwned,

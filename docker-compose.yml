@@ -34,8 +34,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
       APP_URL: ${APP_URL:?set APP_URL}
-      KOSH_ENCRYPTION_KEY: ${KOSH_ENCRYPTION_KEY:-}
-      KOSH_BACKUP_RETENTION_COUNT: ${KOSH_BACKUP_RETENTION_COUNT:-10}
+      HORIZON_ENCRYPTION_KEY: ${HORIZON_ENCRYPTION_KEY:-}
+      HORIZON_BACKUP_RETENTION_COUNT: ${HORIZON_BACKUP_RETENTION_COUNT:-10}
     volumes:
       - ./backups:/app/backups
     depends_on:
@@ -52,12 +52,11 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
       APP_URL: ${APP_URL:?set APP_URL}
-      KOSH_ENCRYPTION_KEY: ${KOSH_ENCRYPTION_KEY:-}
-      KOSH_STORAGE_DIR: /app/data/storage
-      KOSH_DISABLE_JOBS: ${KOSH_DISABLE_JOBS:-false}
-      KOSH_MCP_ENABLED: ${KOSH_MCP_ENABLED:-false}
-      KOSH_MCP_BASE_URL: ${KOSH_MCP_BASE_URL:-}
-      KOSH_MCP_ALLOW_ANONYMOUS: ${KOSH_MCP_ALLOW_ANONYMOUS:-false}
+      HORIZON_ENCRYPTION_KEY: ${HORIZON_ENCRYPTION_KEY:-}
+      HORIZON_STORAGE_DIR: /app/data/storage
+      HORIZON_DISABLE_JOBS: ${HORIZON_DISABLE_JOBS:-false}
+      HORIZON_MCP_ENABLED: ${HORIZON_MCP_ENABLED:-false}
+      HORIZON_MCP_ALLOW_ANONYMOUS: ${HORIZON_MCP_ALLOW_ANONYMOUS:-false}
       # Open Finance. Without these the container starts fine and the feature
       # simply reports itself as off, which is the intended default.
       PLUGGY_ENABLED: ${PLUGGY_ENABLED:-false}
@@ -71,9 +70,9 @@ services:
       PLUGGY_BACKFILL_DAYS: ${PLUGGY_BACKFILL_DAYS:-365}
       PLUGGY_SYNC_SCHEDULE: ${PLUGGY_SYNC_SCHEDULE:-0 11 * * *}
     ports:
-      - "${KOSH_BIND_ADDRESS:-127.0.0.1}:3000:3000"
+      - "${HORIZON_BIND_ADDRESS:-127.0.0.1}:3000:3000"
     volumes:
-      - kosh-storage:/app/data/storage
+      - horizon-storage:/app/data/storage
     healthcheck:
       test:
         - CMD
@@ -92,4 +91,4 @@ services:
 
 volumes:
   postgres-data:
-  kosh-storage:
+  horizon-storage:

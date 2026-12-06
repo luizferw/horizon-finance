@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
-import { authAccounts, db, users } from "@kosh/db";
+import { authAccounts, db, users } from "@horizon/db";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
 
@@ -13,7 +13,7 @@ import { env } from "@/lib/env";
  * here are not throttled.
  */
 const stamp = randomUUID().slice(0, 8);
-const email = `two-factor-${stamp}@kosh.test`;
+const email = `two-factor-${stamp}@horizon.test`;
 const password = "correct horse battery";
 let userId: string;
 
@@ -103,13 +103,13 @@ afterAll(async () => {
 describe("sign-up", () => {
   it("is refused over HTTP: Horizon has one owner", async () => {
     const response = await new Browser().post("/sign-up/email", {
-      email: `intruder-${stamp}@kosh.test`,
+      email: `intruder-${stamp}@horizon.test`,
       password: "long enough password",
       name: "Intruder",
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
-    const [created] = await db.select().from(users).where(eq(users.email, `intruder-${stamp}@kosh.test`));
+    const [created] = await db.select().from(users).where(eq(users.email, `intruder-${stamp}@horizon.test`));
     expect(created).toBeUndefined();
   });
 });

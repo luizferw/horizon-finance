@@ -8,7 +8,7 @@ const fullSchema = { ...schema, ...relations };
 export type Database = NodePgDatabase<typeof fullSchema>;
 
 declare global {
-  var __koshDb: { pool: Pool; db: Database } | undefined;
+  var __horizonDb: { pool: Pool; db: Database } | undefined;
 }
 
 function createClient(): { pool: Pool; db: Database } {
@@ -28,10 +28,10 @@ function createClient(): { pool: Pool; db: Database } {
  * doesn't leak connections.
  */
 function getClient(): { pool: Pool; db: Database } {
-  if (!globalThis.__koshDb) {
-    globalThis.__koshDb = createClient();
+  if (!globalThis.__horizonDb) {
+    globalThis.__horizonDb = createClient();
   }
-  return globalThis.__koshDb;
+  return globalThis.__horizonDb;
 }
 
 export const db: Database = new Proxy({} as Database, {

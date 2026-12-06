@@ -10,7 +10,7 @@ if (process.env.NODE_ENV === "production" && !databaseUrl) {
 export default defineConfig({
   dialect: "postgresql",
   schema: "./packages/db/src/schema/index.ts",
-  out: process.env.KOSH_MIGRATIONS_DIR ?? "./packages/db/migrations",
+  out: process.env.HORIZON_MIGRATIONS_DIR ?? "./packages/db/migrations",
   dbCredentials: {
     url: databaseUrl ?? "postgres://kosh:kosh@localhost:5432/kosh",
   },

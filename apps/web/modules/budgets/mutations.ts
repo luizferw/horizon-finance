@@ -2,8 +2,8 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { budgetCategories, budgetPeriods, budgets, db } from "@kosh/db";
-import { majorToMinor, monthRange, todayIso } from "@kosh/domain";
+import { budgetCategories, budgetPeriods, budgets, db } from "@horizon/db";
+import { majorToMinor, monthRange, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { getUserSettings } from "@/modules/settings/queries";
 import { ApiError } from "@/modules/shared/api";

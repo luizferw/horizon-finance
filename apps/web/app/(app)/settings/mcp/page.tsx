@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "MCP access" };
 
 export default async function McpSettingsPage() {
   const user = await requireUser();
-  const mcpEnabled = env().KOSH_MCP_ENABLED;
+  const mcpEnabled = env().HORIZON_MCP_ENABLED;
   if (!mcpEnabled) notFound();
   const tokens = await listMcpTokens(user.id);
 

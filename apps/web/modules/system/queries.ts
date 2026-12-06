@@ -1,7 +1,7 @@
 import "server-only";
 import { accessSync, constants, mkdirSync } from "node:fs";
 import { asc, sql } from "drizzle-orm";
-import { db, systemJobs } from "@kosh/db";
+import { db, systemJobs } from "@horizon/db";
 import { env } from "@/lib/env";
 import packageJson from "../../package.json";
 import { isJobStale } from "./schedule";
@@ -82,7 +82,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
   });
 
   // File storage writable.
-  const storageDir = env().KOSH_STORAGE_DIR ?? `${process.cwd()}/data/storage`;
+  const storageDir = env().HORIZON_STORAGE_DIR ?? `${process.cwd()}/data/storage`;
   try {
     mkdirSync(storageDir, { recursive: true });
     accessSync(storageDir, constants.W_OK);
@@ -105,7 +105,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
   let jobs: Array<typeof systemJobs.$inferSelect> = [];
   try {
     jobs = await db.query.systemJobs.findMany({ orderBy: [asc(systemJobs.name)] });
-    const disabled = env().KOSH_DISABLE_JOBS;
+    const disabled = env().HORIZON_DISABLE_JOBS;
     // Staleness follows each job's own cron schedule: a monthly job that
     // ran on the 1st is healthy all month (see ./schedule.ts).
     const now = new Date();
@@ -122,7 +122,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
             ? "warn"
             : "ok",
       detail: disabled
-        ? "Disabled via KOSH_DISABLE_JOBS"
+        ? "Disabled via HORIZON_DISABLE_JOBS"
         : failing.length > 0
           ? `${failing.map((j) => j.name).join(", ")} failing`
           : jobs.length === 0

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db, transactions, users } from "@kosh/db";
-import { matchesRule, type RuleCondition } from "@kosh/domain";
+import { db, transactions, users } from "@horizon/db";
+import { matchesRule, type RuleCondition } from "@horizon/domain";
 import {
   candidateTransactions,
   previewRuleDefinition,
@@ -44,7 +44,7 @@ beforeAll(async () => {
   const [u] = await db
     .select({ id: users.id })
     .from(users)
-    .where(eq(users.email, "demo@kosh.local"))
+    .where(eq(users.email, "demo@horizon.local"))
     .limit(1);
   if (!u) throw new Error("seed demo user missing — run pnpm db:seed");
   userId = u.id;

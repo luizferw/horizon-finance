@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, lte } from "drizzle-orm";
-import { db, recurringTransactions } from "@kosh/db";
-import { addInterval, todayIso } from "@kosh/domain";
+import { db, recurringTransactions } from "@horizon/db";
+import { addInterval, todayIso } from "@horizon/domain";
 import { reconcileRecurringCore } from "./reconcile";
 
 /**

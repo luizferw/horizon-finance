@@ -27,7 +27,7 @@ export interface ConsumptionBudget {
   categoryIds: string[];
   /**
    * Planned amount per month, keyed `YYYY-MM`. A month without an entry reuses
-   * the latest earlier one — the same roll-forward Kosh's period job applies —
+   * the latest earlier one — the same roll-forward Horizon's period job applies —
    * so next month is budgeted before the job has run for it.
    */
   plannedByMonth: Record<string, number>;
@@ -270,7 +270,7 @@ function validate(input: BudgetConsumptionInput): void {
  *   remaining = max(0, planned − spent − committed)
  *
  * `spent` is what the ledger already holds in the categories, measured the way
- * Kosh's budget progress measures it. `committed` is what the forecast already
+ * Horizon's budget progress measures it. `committed` is what the forecast already
  * projects in them — bills, recurring rules, and the parcels of past purchases
  * waiting on future statements. Subtracting it is what stops a bill or a parcel
  * in a budgeted category from being counted once as itself and again as

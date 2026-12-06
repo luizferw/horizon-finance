@@ -21,7 +21,7 @@
 /** One side of a candidate movement, as stored in the ledger. */
 export interface SelfTransferLeg {
   transactionId: string;
-  /** The Hermes account the row sits on. */
+  /** The Horizon account the row sits on. */
   accountId: string;
   date: string;
   /** Signed: negative leaves the account, positive arrives. */

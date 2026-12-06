@@ -13,4 +13,4 @@ backup_file="$(./scripts/db-backup.sh)"
 echo "backup created: $backup_file"
 pnpm db:migrate
 ./scripts/db-verify-schema.sh
-KOSH_PROTECTED_BACKUP="$backup_file" ./scripts/db-prune-backups.sh
+HORIZON_PROTECTED_BACKUP="$backup_file" ./scripts/db-prune-backups.sh

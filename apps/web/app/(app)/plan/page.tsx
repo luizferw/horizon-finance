@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { listBills } from "@/modules/bills/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";

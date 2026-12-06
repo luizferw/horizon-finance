@@ -1,4 +1,4 @@
-import { toCsv } from "@kosh/domain";
+import { toCsv } from "@horizon/domain";
 import { getApiUser } from "@/lib/session";
 import { getTransactionsForExport } from "@/modules/export/queries";
 import { BRAND_SLUG } from "@/lib/brand";

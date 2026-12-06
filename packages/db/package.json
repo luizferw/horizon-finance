@@ -1,5 +1,5 @@
 {
-  "name": "@kosh/db",
+  "name": "@horizon/db",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -15,16 +15,16 @@
     "encrypt": "tsx src/encrypt-existing.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "echo 'no tests in @kosh/db' && exit 0"
+    "test": "echo 'no tests in @horizon/db' && exit 0"
   },
   "dependencies": {
     "drizzle-orm": "^0.44.0",
     "pg": "^8.16.0"
   },
   "devDependencies": {
-    "@hermes-finance/forecast": "workspace:*",
-    "@kosh/config": "workspace:*",
-    "@kosh/domain": "workspace:*",
+    "@horizon/forecast": "workspace:*",
+    "@horizon/config": "workspace:*",
+    "@horizon/domain": "workspace:*",
     "@types/node": "^20",
     "@types/pg": "^8.15.0",
     "better-auth": "^1.6.15",

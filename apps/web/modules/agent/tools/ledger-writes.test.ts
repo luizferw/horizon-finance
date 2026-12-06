@@ -11,7 +11,7 @@ import {
   transactions,
   userSettings,
   users,
-} from "@kosh/db";
+} from "@horizon/db";
 import type { ToolContext, WriteTool } from "../types";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { ledgerWritesTools } from "./ledger-writes";
@@ -45,7 +45,7 @@ async function run(name: string, args: Record<string, unknown>) {
 let bankId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Ledger writes probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Ledger writes probe", email: `${userId}@horizon.test` });
   const [bank] = await db
     .insert(accounts)
     .values({ userId, name: "Probe Bank", type: "asset", currencyCode: "BRL", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 })

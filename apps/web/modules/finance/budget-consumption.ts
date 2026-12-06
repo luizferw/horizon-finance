@@ -9,8 +9,8 @@ import {
   installmentPlans,
   installments,
   transactions,
-} from "@kosh/db";
-import { monthRange } from "@kosh/domain";
+} from "@horizon/db";
+import { monthRange } from "@horizon/domain";
 import {
   addStatementMonths,
   projectBudgetConsumption,
@@ -18,9 +18,9 @@ import {
   type BudgetConsumptionResult,
   type ConsumptionCard,
   type ConsumptionCommitment,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 
-/** Ledger statuses that count as spending, the same set Kosh's budget progress uses. */
+/** Ledger statuses that count as spending, the same set Horizon's budget progress uses. */
 const SPENT_STATUSES = ["imported", "reviewed", "posted"] as const;
 
 export interface BudgetConsumption extends BudgetConsumptionResult {

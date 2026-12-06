@@ -1,4 +1,4 @@
-import { assertMinorUnits, assertValidDate, type DateString, type ForecastEvent } from "@hermes-finance/forecast";
+import { assertMinorUnits, assertValidDate, type DateString, type ForecastEvent } from "@horizon/forecast";
 
 /**
  * Money that takes up part of a card's limit from the day it is charged until

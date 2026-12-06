@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { formatMonthName } from "@/lib/format";
 import { listCreditCards } from "@/modules/finance/queries";

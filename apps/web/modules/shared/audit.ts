@@ -1,5 +1,5 @@
 import "server-only";
-import { auditLogs, db } from "@kosh/db";
+import { auditLogs, db } from "@horizon/db";
 
 const SAFE_KEYS = new Set([
   "id",

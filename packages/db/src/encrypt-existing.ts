@@ -2,9 +2,9 @@
  * One-time backfill: encrypt existing plaintext values in the columns that are
  * now `encryptedText`. Safe to re-run — already-encrypted values are skipped.
  *
- *   KOSH_ENCRYPTION_KEY=... DATABASE_URL=... pnpm db:encrypt
+ *   HORIZON_ENCRYPTION_KEY=... DATABASE_URL=... pnpm db:encrypt
  *
- * Run this once after setting KOSH_ENCRYPTION_KEY on a database that already
+ * Run this once after setting HORIZON_ENCRYPTION_KEY on a database that already
  * holds plaintext rows. New writes are encrypted automatically.
  */
 import { config as loadEnv } from "dotenv";
@@ -28,7 +28,7 @@ const TARGETS: Record<string, string[]> = {
 
 async function main() {
   if (!encryptionEnabled()) {
-    throw new Error("KOSH_ENCRYPTION_KEY is not set — nothing to encrypt.");
+    throw new Error("HORIZON_ENCRYPTION_KEY is not set — nothing to encrypt.");
   }
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set.");

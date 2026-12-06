@@ -14,8 +14,8 @@ import {
   purchaseItems,
   purchasePlans,
   transactions,
-} from "@kosh/db";
-import { majorToMinor } from "@kosh/domain";
+} from "@horizon/db";
+import { majorToMinor } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { ApiError } from "@/modules/shared/api";

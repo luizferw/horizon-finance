@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accounts, billPayments, bills, db, transactions, users } from "@kosh/db";
-import { todayIso } from "@kosh/domain";
+import { accounts, billPayments, bills, db, transactions, users } from "@horizon/db";
+import { todayIso } from "@horizon/domain";
 import { buildUserForecastDetailed } from "./queries";
 
 /**
@@ -20,7 +20,7 @@ let variableNoHistoryId: string;
 let variableSplitId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Amount strategy probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Amount strategy probe", email: `${userId}@horizon.test` });
 
   await db
     .insert(accounts)

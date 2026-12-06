@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { accountBalances, accounts, db, transactions } from "@kosh/db";
-import { addMonthsClamped, todayIso } from "@kosh/domain";
+import { accountBalances, accounts, db, transactions } from "@horizon/db";
+import { addMonthsClamped, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 
 export type AccountRow = typeof accounts.$inferSelect;

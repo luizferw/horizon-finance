@@ -5,15 +5,15 @@ import {
   recurringOccurrenceSettlements,
   recurringTransactions,
   transactions,
-} from "@kosh/db";
-import { addDays, LEDGER_STATUSES, todayIso, toIsoDate } from "@kosh/domain";
+} from "@horizon/db";
+import { addDays, LEDGER_STATUSES, todayIso, toIsoDate } from "@horizon/domain";
 import {
   DEFAULT_LOOKBACK_DAYS,
   reconcileRecurring,
   type ReconcilableRule,
   type RecurrenceInterval,
   type RecurringReconciliation,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import { logAudit } from "@/modules/shared/audit";
 
 /** The widest match window any interval uses; facts are loaded this far past each edge. */
@@ -66,7 +66,7 @@ export async function loadRecurringReconciliation(
     categoryId: rule.categoryId,
     accountId: rule.accountId,
     amountMinor: rule.amountMinor,
-    // Kosh's cadences are a strict subset of the engine's.
+    // Horizon's cadences are a strict subset of the engine's.
     interval: rule.interval as RecurrenceInterval,
     nextRunDate: rule.nextRunDate,
     createdOn: toIsoDate(rule.createdAt),

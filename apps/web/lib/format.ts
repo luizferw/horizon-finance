@@ -1,9 +1,9 @@
-import { formatMoney as formatMoneyRaw, fromIsoDate, type FormatMoneyOptions } from "@kosh/domain";
+import { formatMoney as formatMoneyRaw, fromIsoDate, type FormatMoneyOptions } from "@horizon/domain";
 
 /**
  * Money formatting for the web app.
  *
- * `@kosh/domain` stays free of any environment lookup, so the deployment
+ * `@horizon/domain` stays free of any environment lookup, so the deployment
  * default is applied here, at the boundary, rather than inside the pure
  * package. An explicit `locale` from the caller always wins.
  */
@@ -48,7 +48,7 @@ export function formatAbsAmount(
  * so it is configurable rather than frozen to one country. It must be a
  * `NEXT_PUBLIC_` variable because client components format money and dates too.
  */
-const DEFAULT_LOCALE = process.env.NEXT_PUBLIC_KOSH_LOCALE || "pt-BR";
+const DEFAULT_LOCALE = process.env.NEXT_PUBLIC_HORIZON_LOCALE || "pt-BR";
 
 // Intl.DateTimeFormat construction is comparatively expensive, so instances
 // are memoized per locale instead of being built on every call (as a

@@ -6,7 +6,7 @@ import {
   openFinanceAccountLinks,
   openFinanceConnections,
   openFinanceSyncRuns,
-} from "@kosh/db";
+} from "@horizon/db";
 import { env } from "@/lib/env";
 
 export type ConnectionRow = typeof openFinanceConnections.$inferSelect;

@@ -1,6 +1,6 @@
 import "server-only";
 import { z, type ZodType } from "zod";
-import { addMonthsClamped, formatMoney, majorToMinor, todayIso } from "@kosh/domain";
+import { addMonthsClamped, formatMoney, majorToMinor, todayIso } from "@horizon/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import type { PreparedWrite, ReadTool, ReadToolResult, Scope, ToolContext, WriteTool } from "../types";

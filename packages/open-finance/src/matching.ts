@@ -1,8 +1,8 @@
 /**
- * Deciding which Hermes account a provider account belongs to.
+ * Deciding which Horizon account a provider account belongs to.
  *
  * Pure, because it is the decision most worth testing and the one most likely to
- * be wrong: attaching a provider account to the wrong Hermes account interleaves
+ * be wrong: attaching a provider account to the wrong Horizon account interleaves
  * two institutions' histories into one ledger, and attaching it to none when a
  * match exists duplicates an account, doubling net worth.
  *
@@ -11,8 +11,8 @@
  * plausible matches, so an ambiguous case creates a new account and says so.
  */
 
-/** The Hermes `account_type` values a provider account can map onto. */
-export type HermesAccountType = "asset" | "credit_card";
+/** The Horizon `account_type` values a provider account can map onto. */
+export type LedgerAccountType = "asset" | "credit_card";
 
 export interface AccountMatchCandidate {
   accountId: string;
@@ -29,7 +29,7 @@ export interface AccountMatchInput {
   connectorName: string | null;
   numberMask: string | null;
   currencyCode: string;
-  hermesType: HermesAccountType;
+  ledgerType: LedgerAccountType;
 }
 
 export type AccountMatchConfidence = "exact_mask" | "institution_mask" | "name";
@@ -40,18 +40,18 @@ export type AccountMatchDecision =
   | { kind: "ambiguous"; note: string; candidateIds: string[] };
 
 /**
- * Map the provider's account type onto Hermes'.
+ * Map the provider's account type onto Horizon'.
  *
  * A savings account maps to `asset` rather than a type of its own so it stays
  * inside the liquid balance the position is built from; ring-fencing it is what
  * `financial_reserves` is for. Anything else — investments, loans — returns
- * null: Hermes has no model for it yet and inventing one would put numbers in
+ * null: Horizon has no model for it yet and inventing one would put numbers in
  * the forecast that nobody can explain.
  */
-export function hermesAccountTypeFor(
+export function ledgerAccountTypeFor(
   providerType: string,
   providerSubtype: string | null,
-): HermesAccountType | null {
+): LedgerAccountType | null {
   const type = providerType.toUpperCase();
   const subtype = providerSubtype?.toUpperCase() ?? null;
 
@@ -120,7 +120,7 @@ export function matchAccountCandidate(
   const comparable = candidates.filter(
     (candidate) =>
       candidate.currencyCode.toUpperCase() === input.currencyCode.toUpperCase() &&
-      candidate.type === input.hermesType,
+      candidate.type === input.ledgerType,
   );
   if (comparable.length === 0) {
     return { kind: "create", note: "no existing account of the same type and currency" };

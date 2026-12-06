@@ -28,8 +28,8 @@ jobs:
       DATABASE_URL: postgres://kosh:kosh@localhost:5432/kosh
       BETTER_AUTH_SECRET: ci-secret-0123456789abcdef0123456789
       APP_URL: http://localhost:3000
-      KOSH_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      KOSH_MCP_ENABLED: "false"
+      HORIZON_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      HORIZON_MCP_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -41,7 +41,7 @@ jobs:
           cache: pnpm
       - run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - run: pnpm install --frozen-lockfile
-      - run: pnpm db:migrate && pnpm db:seed && pnpm --filter @kosh/db seed:prd-scenario
+      - run: pnpm db:migrate && pnpm db:seed && pnpm --filter @horizon/db seed:prd-scenario
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
@@ -49,5 +49,5 @@ jobs:
       - run: pnpm build
       - run: ./scripts/ci-migrations.sh
         env:
-          KOSH_CI_ALLOW_DATABASE_RESET: "true"
+          HORIZON_CI_ALLOW_DATABASE_RESET: "true"
       - run: ./scripts/ci-container.sh

@@ -11,8 +11,8 @@ import {
   savingsGoals,
   userSettings,
   transactionSplits,
-} from "@kosh/db";
-import { minorToMajor } from "@kosh/domain";
+} from "@horizon/db";
+import { minorToMajor } from "@horizon/domain";
 
 export interface TransactionExportRow {
   date: string;
@@ -86,7 +86,7 @@ export async function getAccountDataExport(userId: string) {
     : [];
 
   return {
-    schema: "kosh-export-v1",
+    schema: "horizon-export-v1",
     exportedAt: new Date().toISOString(),
     settings: settings ?? null,
     accounts: acc,

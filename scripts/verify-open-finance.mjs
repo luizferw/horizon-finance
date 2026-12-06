@@ -2,7 +2,7 @@
  * Check that an Open Finance item is actually readable, and report exactly what
  * a sync would create from it.
  *
- * This talks to Pluggy, not to Hermes, and it only reads. It exists because the
+ * This talks to Pluggy, not to Horizon, and it only reads. It exists because the
  * failure that costs the most time is invisible from inside the app: an item
  * that belongs to a different Pluggy application answers 404, which reads like a
  * typo rather than a missing authorization.
@@ -102,7 +102,7 @@ for (const account of results) {
   const subtype = account.subtype?.toUpperCase() ?? null;
   const currency = account.currencyCode ?? "BRL";
 
-  // Mirrors hermesAccountTypeFor in @hermes-finance/open-finance.
+  // Mirrors ledgerAccountTypeFor in @horizon/open-finance.
   const supported =
     type === "CREDIT"
       ? subtype === null || subtype === "CREDIT_CARD"
@@ -111,18 +111,18 @@ for (const account of results) {
 
   if (!supported) {
     console.log(`  · ${account.name} — ${type}/${subtype ?? "?"}`);
-    console.log(`    SKIPPED: Hermes has no model for this account type yet.\n`);
+    console.log(`    SKIPPED: Horizon has no model for this account type yet.\n`);
     continue;
   }
 
-  const hermesType = type === "CREDIT" ? "credit_card" : "asset";
+  const ledgerType = type === "CREDIT" ? "credit_card" : "asset";
   // A card's open bill is a debt, so Pluggy's positive balance is negated.
   const ledger = type === "CREDIT" ? -Math.abs(account.balance) : account.balance;
 
-  console.log(`  · ${account.name} (${account.number ?? "?"}) — Hermes "${hermesType}"`);
+  console.log(`  · ${account.name} (${account.number ?? "?"}) — Horizon "${ledgerType}"`);
   console.log(`    balance ${money(ledger, currency)} (provider says ${money(account.balance, currency)})`);
 
-  if (hermesType === "credit_card") {
+  if (ledgerType === "credit_card") {
     const credit = account.creditData ?? {};
     console.log(`    limit ${money(credit.creditLimit, currency)}`);
 

@@ -1,10 +1,8 @@
 /**
  * The product's user-facing name, in one place.
  *
- * Horizon Finance is a fork of Kosh (see docs/UPSTREAM.md). Package names,
- * env vars, storage keys, token prefixes and data identifiers keep the Kosh
- * spelling on purpose: renaming them would break installations and make every
- * upstream merge noisier. Only what a person reads goes through these.
+ * Code identifiers (packages, env vars, token prefixes) use the lower-case
+ * `horizon` spelling directly; only what a person reads goes through these.
  */
 export const BRAND_NAME = "Horizon Finance";
 /** The short form used in running text: "Horizon keeps…". */

@@ -8,19 +8,19 @@ import {
   installments,
   transactionMetadata,
   transactions,
-} from "@kosh/db";
+} from "@horizon/db";
 import {
   expandInstallmentTail,
   nominalCycleFor,
   nominalCycleDueDates,
   statementMonthForDueDate,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import {
   uniqueAccountName,
   type NormalizedAccount,
   type NormalizedBill,
   type NormalizedTransaction,
-} from "@hermes-finance/open-finance";
+} from "@horizon/open-finance";
 import type { Trx } from "./types";
 
 /**

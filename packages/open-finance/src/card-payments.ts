@@ -26,7 +26,7 @@ export interface CardPaymentLeg {
    * because the window exists precisely so the two legs may differ by a day.
    */
   id: string;
-  /** The Hermes account id of the card. */
+  /** The Horizon account id of the card. */
   cardAccountId: string;
   date: string;
   /** Positive magnitude. */

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { minorToMajor } from "@kosh/domain";
+import { minorToMajor } from "@horizon/domain";
 import { updatePurchaseItem } from "@/modules/finance/mutations";
 import { updatePurchaseItemSchema } from "@/modules/finance/validators";
 import { Button } from "@/components/ui/button";

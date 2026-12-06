@@ -16,14 +16,14 @@ import {
   transactionMetadata,
   transactions,
   users,
-} from "@kosh/db";
-import { nominalCycleDueDates } from "@hermes-finance/forecast";
+} from "@horizon/db";
+import { nominalCycleDueDates } from "@horizon/forecast";
 import type {
   PluggyAccount,
   PluggyBill,
   PluggyClient,
   PluggyTransaction,
-} from "@hermes-finance/open-finance";
+} from "@horizon/open-finance";
 import { repairInstallmentPlans } from "./cards";
 import { syncConnection } from "./sync";
 
@@ -197,7 +197,7 @@ async function ledgerSnapshot() {
 beforeEach(async () => {
   await db
     .insert(users)
-    .values({ id: userId, name: "Installment repair probe", email: `${userId}@kosh.test` })
+    .values({ id: userId, name: "Installment repair probe", email: `${userId}@horizon.test` })
     .onConflictDoNothing();
 });
 

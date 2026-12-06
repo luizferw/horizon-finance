@@ -2,9 +2,9 @@
 set -euo pipefail
 
 : "${DATABASE_URL:?DATABASE_URL is required}"
-: "${KOSH_CI_ALLOW_DATABASE_RESET:?set KOSH_CI_ALLOW_DATABASE_RESET=true for a disposable database}"
-[ "$KOSH_CI_ALLOW_DATABASE_RESET" = "true" ] || {
-  echo "Refusing to reset the database without KOSH_CI_ALLOW_DATABASE_RESET=true." >&2
+: "${HORIZON_CI_ALLOW_DATABASE_RESET:?set HORIZON_CI_ALLOW_DATABASE_RESET=true for a disposable database}"
+[ "$HORIZON_CI_ALLOW_DATABASE_RESET" = "true" ] || {
+  echo "Refusing to reset the database without HORIZON_CI_ALLOW_DATABASE_RESET=true." >&2
   exit 1
 }
 command -v psql >/dev/null || { echo "psql is required" >&2; exit 1; }
@@ -41,6 +41,6 @@ rmSync(join(dir, "meta", `${String(latest.idx).padStart(4, "0")}_snapshot.json`)
 NODE
 
 reset_database
-KOSH_MIGRATIONS_DIR="$previous" pnpm db:migrate
+HORIZON_MIGRATIONS_DIR="$previous" pnpm db:migrate
 pnpm db:migrate
 pnpm db:verify

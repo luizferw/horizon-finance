@@ -13,7 +13,7 @@ const ok = (n, c, d) => { results.push(c); console.log(`${c ? "  ok " : "FAIL "}
 
 async function login(page) {
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.fill('input[type="email"]', "demo@kosh.local");
+  await page.fill('input[type="email"]', "demo@horizon.local");
   await page.fill('input[type="password"]', "demo1234");
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15000 }).catch(() => {});

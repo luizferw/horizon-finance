@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  hermesAccountTypeFor,
+  ledgerAccountTypeFor,
   lastFourDigits,
   matchAccountCandidate,
   normalizeName,
@@ -12,7 +12,7 @@ import {
 
 function candidate(overrides: Partial<AccountMatchCandidate> = {}): AccountMatchCandidate {
   return {
-    accountId: "acc-hermes",
+    accountId: "acc-horizon",
     name: "Nubank Conta",
     institution: "Nubank",
     numberMask: "1234",
@@ -28,23 +28,23 @@ function incoming(overrides: Partial<AccountMatchInput> = {}): AccountMatchInput
     connectorName: "Nubank",
     numberMask: "0001/12345-1234",
     currencyCode: "BRL",
-    hermesType: "asset",
+    ledgerType: "asset",
     ...overrides,
   };
 }
 
-describe("hermesAccountTypeFor", () => {
-  it("maps the account kinds Hermes models", () => {
-    expect(hermesAccountTypeFor("BANK", "CHECKING_ACCOUNT")).toBe("asset");
-    expect(hermesAccountTypeFor("BANK", "SAVINGS_ACCOUNT")).toBe("asset");
-    expect(hermesAccountTypeFor("CREDIT", "CREDIT_CARD")).toBe("credit_card");
-    expect(hermesAccountTypeFor("bank", null)).toBe("asset");
+describe("ledgerAccountTypeFor", () => {
+  it("maps the account kinds Horizon models", () => {
+    expect(ledgerAccountTypeFor("BANK", "CHECKING_ACCOUNT")).toBe("asset");
+    expect(ledgerAccountTypeFor("BANK", "SAVINGS_ACCOUNT")).toBe("asset");
+    expect(ledgerAccountTypeFor("CREDIT", "CREDIT_CARD")).toBe("credit_card");
+    expect(ledgerAccountTypeFor("bank", null)).toBe("asset");
   });
 
   it("refuses the ones it has no model for, rather than guessing", () => {
-    expect(hermesAccountTypeFor("INVESTMENT", null)).toBeNull();
-    expect(hermesAccountTypeFor("LOAN", null)).toBeNull();
-    expect(hermesAccountTypeFor("BANK", "PAYMENT_ACCOUNT")).toBeNull();
+    expect(ledgerAccountTypeFor("INVESTMENT", null)).toBeNull();
+    expect(ledgerAccountTypeFor("LOAN", null)).toBeNull();
+    expect(ledgerAccountTypeFor("BANK", "PAYMENT_ACCOUNT")).toBeNull();
   });
 });
 
@@ -72,7 +72,7 @@ describe("normalizeName", () => {
 describe("matchAccountCandidate", () => {
   it("matches on the number tail plus the institution", () => {
     const decision = matchAccountCandidate(incoming(), [candidate()]);
-    expect(decision).toMatchObject({ kind: "match", accountId: "acc-hermes", confidence: "exact_mask" });
+    expect(decision).toMatchObject({ kind: "match", accountId: "acc-horizon", confidence: "exact_mask" });
   });
 
   it("still matches on the tail alone when the names share nothing", () => {

@@ -1,5 +1,5 @@
 {
-  "name": "@hermes-finance/planning",
+  "name": "@horizon/planning",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,10 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hermes-finance/forecast": "workspace:*"
+    "@horizon/forecast": "workspace:*"
   },
   "devDependencies": {
-    "@kosh/config": "workspace:*",
+    "@horizon/config": "workspace:*",
     "eslint": "^9.0.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

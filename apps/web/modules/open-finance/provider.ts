@@ -3,8 +3,8 @@ import {
   createPluggyClient,
   type NormalizeContext,
   type PluggyClient,
-} from "@hermes-finance/open-finance";
-import { minorUnitExponent } from "@kosh/domain";
+} from "@horizon/open-finance";
+import { minorUnitExponent } from "@horizon/domain";
 import { env } from "@/lib/env";
 
 /**
@@ -16,7 +16,7 @@ import { env } from "@/lib/env";
  * reload. Returns null when the integration is switched off, which is how every
  * caller decides whether there is anything to do.
  */
-const CLIENT_KEY = "__hermesPluggyClient";
+const CLIENT_KEY = "__horizonPluggyClient";
 
 type ClientHolder = typeof globalThis & { [CLIENT_KEY]?: PluggyClient };
 
@@ -39,7 +39,7 @@ export function getPluggyClient(): PluggyClient | null {
 /**
  * The context the pure normalizers need.
  *
- * `minorUnitExponent` is passed in from `@kosh/domain` rather than duplicated in
+ * `minorUnitExponent` is passed in from `@horizon/domain` rather than duplicated in
  * the integration package, so there is exactly one table deciding how many
  * decimal places a currency has.
  */

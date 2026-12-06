@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { formatMoney, todayIso } from "@kosh/domain";
+import { formatMoney, todayIso } from "@horizon/domain";
 import {
   getAccount,
   getAccountBalanceHistory,

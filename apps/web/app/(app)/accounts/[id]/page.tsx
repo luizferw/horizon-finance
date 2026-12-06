@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addDays, todayIso } from "@kosh/domain";
+import { addDays, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { getAccount, getAccountBalanceHistory, getAccountTransactions } from "@/modules/accounts/queries";
 import { listConnections } from "@/modules/open-finance/queries";

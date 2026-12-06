@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { addDays, todayIso } from "@kosh/domain";
-import { BUDGET_ESTIMATE_SOURCE } from "@hermes-finance/forecast";
+import { addDays, todayIso } from "@horizon/domain";
+import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
 import { requireUser } from "@/lib/session";
 import { formatDayMonth, formatLongDay, formatMoney, formatMonthName, formatWeekdayDay } from "@/lib/format";
 import { getNetWorthSummary, listAccounts } from "@/modules/accounts/queries";

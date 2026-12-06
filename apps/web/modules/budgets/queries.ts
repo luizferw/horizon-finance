@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
-import { budgetPeriods, budgets, db, transactions } from "@kosh/db";
-import { budgetProgress, monthRange, spentInPeriod, todayIso } from "@kosh/domain";
+import { budgetPeriods, budgets, db, transactions } from "@horizon/db";
+import { budgetProgress, monthRange, spentInPeriod, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 
 export interface BudgetWithProgress {

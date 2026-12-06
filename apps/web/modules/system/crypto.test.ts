@@ -4,12 +4,12 @@ const key = Buffer.alloc(32, 9).toString("base64");
 
 async function cryptoModule() {
   vi.resetModules();
-  return import("@kosh/db");
+  return import("@horizon/db");
 }
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  vi.stubEnv("KOSH_ENCRYPTION_KEY", key);
+  vi.stubEnv("HORIZON_ENCRYPTION_KEY", key);
 });
 
 describe("column encryption", () => {

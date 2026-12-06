@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { BUDGET_ESTIMATE_SOURCE } from "@hermes-finance/forecast";
+import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import {

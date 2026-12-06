@@ -8,7 +8,7 @@ import {
   type DateString,
   type Forecast,
   type ForecastEvent,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import { peakCardUsage, type CardActivity, type CardCharge } from "./card-usage";
 
 export interface SafeToSpendInput {

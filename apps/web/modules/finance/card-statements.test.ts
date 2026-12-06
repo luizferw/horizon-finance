@@ -12,10 +12,10 @@ import {
   installments,
   transactions,
   users,
-} from "@kosh/db";
-import { addDays, todayIso } from "@kosh/domain";
-import { debtPaymentsFromForecast } from "@hermes-finance/planning";
-import { addStatementMonths, nominalCycleFor } from "@hermes-finance/forecast";
+} from "@horizon/db";
+import { addDays, todayIso } from "@horizon/domain";
+import { debtPaymentsFromForecast } from "@horizon/planning";
+import { addStatementMonths, nominalCycleFor } from "@horizon/forecast";
 import {
   buildUserForecastDetailed,
   getCardStatement,
@@ -140,7 +140,7 @@ let openStatement: { statementMonth: string; dueAt: string };
 let olderPlanId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Card statements probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Card statements probe", email: `${userId}@horizon.test` });
   await db.insert(accounts).values({
     userId,
     name: `Bank ${stamp}`,

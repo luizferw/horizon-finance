@@ -18,8 +18,8 @@ import {
   savingsGoals,
   transactions,
   users,
-} from "@kosh/db";
-import { todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { todayIso } from "@horizon/domain";
 import { getCardStatement, getFinancePosition } from "@/modules/finance/queries";
 import { insertManualCardPurchase } from "@/test-support/manual-card-purchase";
 import type { Scope, ToolContext } from "../types";
@@ -52,7 +52,7 @@ async function run(name: string, args: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Finance writes probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Finance writes probe", email: `${userId}@horizon.test` });
   const [bank] = await db
     .insert(accounts)
     .values({ userId, name: `Bank ${stamp}`, type: "asset", currencyCode: "BRL" })

@@ -1,4 +1,4 @@
-import type { Confidence } from "@hermes-finance/forecast";
+import type { Confidence } from "@horizon/forecast";
 import { cn } from "@/lib/utils";
 
 const LABEL: Record<Confidence, string> = {

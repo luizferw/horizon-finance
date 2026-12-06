@@ -17,8 +17,8 @@ import {
   savingsGoals,
   transactions,
   users,
-} from "@kosh/db";
-import { todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { todayIso } from "@horizon/domain";
 import { getPurchasePlanImpact, getSafeToSpend } from "@/modules/finance/queries";
 import type { ReadTool, ToolContext } from "../types";
 import { financeReadsTools, METHODOLOGY } from "./finance-reads";
@@ -58,7 +58,7 @@ let archivedCardId: string;
 let planId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Finance reads probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Finance reads probe", email: `${userId}@horizon.test` });
   const [bank] = await db
     .insert(accounts)
     .values({

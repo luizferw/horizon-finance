@@ -1,6 +1,6 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
-import { db, savingsGoals } from "@kosh/db";
+import { db, savingsGoals } from "@horizon/db";
 
 export async function listGoals(userId: string) {
   return db.query.savingsGoals.findMany({

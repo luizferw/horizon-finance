@@ -1,7 +1,7 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { z } from "zod";
-import { db, users } from "@kosh/db";
+import { db, users } from "@horizon/db";
 import { env } from "@/lib/env";
 import { getUserSettings } from "@/modules/settings/queries";
 import { MCP_TOOLS } from "@/modules/agent/registry";
@@ -34,12 +34,12 @@ function describeToolError(err: unknown): string {
 }
 
 /**
- * Kosh's real MCP server (Streamable HTTP) for external clients. Authenticated
+ * Horizon's MCP server (Streamable HTTP) for external clients. Authenticated
  * by a scoped bearer token — never the browser session cookie — and tenant-
  * scoped to the token's user. Each registered tool verifies its required
  * scope against the bearer token before execution.
  *
- * Disabled unless KOSH_MCP_ENABLED=true.
+ * Disabled unless HORIZON_MCP_ENABLED=true.
  */
 const baseHandler = createMcpHandler(
   (server) => {
@@ -126,7 +126,7 @@ const baseHandler = createMcpHandler(
 );
 
 /**
- * Who a request with no bearer token belongs to, when KOSH_MCP_ALLOW_ANONYMOUS
+ * Who a request with no bearer token belongs to, when HORIZON_MCP_ALLOW_ANONYMOUS
  * is on.
  *
  * Only ever one answer: the single account on this instance. With none, or with
@@ -151,7 +151,7 @@ const authed = withMcpAuth(
     // is for a request that carries no credential at all, never a fallback that
     // quietly rescues a revoked or mistyped token.
     if (!bearer) {
-      return env().KOSH_MCP_ALLOW_ANONYMOUS ? anonymousLocalAuth() : undefined;
+      return env().HORIZON_MCP_ALLOW_ANONYMOUS ? anonymousLocalAuth() : undefined;
     }
     const resolved = await verifyMcpToken(bearer);
     if (!resolved) return undefined;
@@ -166,9 +166,9 @@ const authed = withMcpAuth(
 );
 
 async function handler(req: Request): Promise<Response> {
-  if (!env().KOSH_MCP_ENABLED) {
+  if (!env().HORIZON_MCP_ENABLED) {
     return new Response(
-      JSON.stringify({ error: "MCP is disabled. Set KOSH_MCP_ENABLED=true." }),
+      JSON.stringify({ error: "MCP is disabled. Set HORIZON_MCP_ENABLED=true." }),
       { status: 404, headers: { "content-type": "application/json" } },
     );
   }

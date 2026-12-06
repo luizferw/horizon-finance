@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { addDays } from "@kosh/domain";
+import { addDays } from "@horizon/domain";
 import {
   deleteTransaction,
   rejectTransactions,

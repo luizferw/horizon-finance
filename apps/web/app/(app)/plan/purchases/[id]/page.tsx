@@ -15,7 +15,7 @@ import type {
   MonthlyOutlookEntry,
   PlanItemMonthlyOutflow,
   PurchasePlanSimulation,
-} from "@hermes-finance/planning";
+} from "@horizon/planning";
 import { Badge } from "@/components/ui/badge";
 import { SimulationBalanceChart } from "@/components/plan/simulation-balance-chart";
 import { cn } from "@/lib/utils";

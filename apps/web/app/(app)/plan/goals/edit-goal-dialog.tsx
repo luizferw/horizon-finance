@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
-import { minorToMajor } from "@kosh/domain";
+import { minorToMajor } from "@horizon/domain";
 import { updateGoal } from "@/modules/goals/mutations";
 import { updateGoalSchema } from "@/modules/goals/validators";
 import { Button } from "@/components/ui/button";

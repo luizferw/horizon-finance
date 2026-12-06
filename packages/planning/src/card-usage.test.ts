@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ForecastEvent } from "@hermes-finance/forecast";
+import type { ForecastEvent } from "@horizon/forecast";
 import { debtPaymentsFromForecast, peakCardUsage, type CardCharge } from "./card-usage";
 
 const AS_OF = "2026-10-19";

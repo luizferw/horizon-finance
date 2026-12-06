@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { restoreBudget } from "@/modules/budgets/mutations";

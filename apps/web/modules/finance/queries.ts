@@ -17,8 +17,8 @@ import {
   purchaseItems,
   purchasePlans,
   transactions,
-} from "@kosh/db";
-import { addDays, monthRange, todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { addDays, monthRange, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import {
@@ -43,7 +43,7 @@ import {
   type RecurrenceRule,
   type StatementCheckResult,
   type VariableSpendingScenario,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import {
   calculateSafeToSpend,
   calculateSpendingRoom,
@@ -52,7 +52,7 @@ import {
   type CardActivity,
   type PlanItemOption,
   type PurchasePlanSimulation,
-} from "@hermes-finance/planning";
+} from "@horizon/planning";
 import { loadBudgetConsumption, type BudgetConsumption } from "./budget-consumption";
 import { loadCardContext, toEnginePaymentOption } from "./simulation";
 
@@ -235,7 +235,7 @@ export async function getStatementCheck(userId: string): Promise<StatementCheck>
 }
 
 function toRecurrenceInterval(interval: string): RecurrenceInterval {
-  // The Kosh enum is a strict subset of the engine's cadences.
+  // The ledger's recurrence enum is a strict subset of the engine's cadences.
   return interval as RecurrenceInterval;
 }
 
@@ -863,7 +863,7 @@ export async function buildUserForecastDetailed(
 
   // Each source already excludes what has settled: a persisted event carries
   // its own `resolvedByTransactionId`, a paid billing cycle is filtered out
-  // above, and Kosh rolls a bill's `nextDueDate` forward once it is paid. So
+  // above, and Horizon rolls a bill's `nextDueDate` forward once it is paid. So
   // there is no separate fact list to reconcile against here; matching a
   // *derived* projection to an arbitrary transaction is reconciliation proper
   // (PRD §29), which needs a preview-and-confirm flow rather than a silent join.
@@ -883,7 +883,7 @@ export async function buildUserForecastDetailed(
   // Observability without disclosure: timing, volume and staleness only. No
   // amount, account name or identifier ever reaches the log.
   console.info(
-    "[hermes forecast]",
+    "[horizon forecast]",
     `horizon=${horizonDays}d`,
     `events=${forecast.events.length}`,
     `stale_accounts=${position.staleAccountNames.length}`,

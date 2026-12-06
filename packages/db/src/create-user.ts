@@ -3,11 +3,11 @@
  *
  * Sign-up is closed over HTTP (Horizon has one user), so this is the way in:
  *
- *   KOSH_USER_EMAIL=you@example.com KOSH_USER_NAME="You" pnpm user:create
+ *   HORIZON_USER_EMAIL=you@example.com HORIZON_USER_NAME="You" pnpm user:create
  *
  * The password is read from stdin — typed at the prompt, or piped — so it
  * never sits in shell history or in the environment of a long-lived process.
- * KOSH_USER_PASSWORD is accepted for non-interactive use and should be avoided
+ * HORIZON_USER_PASSWORD is accepted for non-interactive use and should be avoided
  * otherwise.
  *
  * Refuses when any user already exists: everything that resolves "the user"
@@ -31,7 +31,7 @@ loadEnv({ path: resolve(here, "../../../.env"), quiet: true });
 const MIN_PASSWORD_LENGTH = 8;
 
 async function readPassword(): Promise<string> {
-  const fromEnv = process.env.KOSH_USER_PASSWORD;
+  const fromEnv = process.env.HORIZON_USER_PASSWORD;
   if (fromEnv) return fromEnv;
 
   const interactive = process.stdin.isTTY === true;
@@ -49,10 +49,10 @@ async function readPassword(): Promise<string> {
 }
 
 async function main() {
-  const email = process.env.KOSH_USER_EMAIL?.trim().toLowerCase();
-  const name = process.env.KOSH_USER_NAME?.trim() || email?.split("@")[0];
+  const email = process.env.HORIZON_USER_EMAIL?.trim().toLowerCase();
+  const name = process.env.HORIZON_USER_NAME?.trim() || email?.split("@")[0];
   if (!email || !email.includes("@")) {
-    throw new Error("Set KOSH_USER_EMAIL to the owner's email address.");
+    throw new Error("Set HORIZON_USER_EMAIL to the owner's email address.");
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set.");
 

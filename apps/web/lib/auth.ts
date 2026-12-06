@@ -5,7 +5,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
-import { db, users, sessions, authAccounts, verifications, twoFactors } from "@kosh/db";
+import { db, users, sessions, authAccounts, verifications, twoFactors } from "@horizon/db";
 import { SESSION_DAYS } from "./auth-policy";
 import { BRAND_NAME } from "./brand";
 import { env } from "./env";
@@ -36,7 +36,7 @@ export const auth = betterAuth({
     // Horizon has exactly one user. The public sign-up endpoint stays closed
     // unless a dev/test run opens it by name (production refuses that in
     // env.ts); the first user of a fresh instance comes from `pnpm user:create`.
-    disableSignUp: !env().KOSH_ALLOW_SIGN_UP,
+    disableSignUp: !env().HORIZON_ALLOW_SIGN_UP,
   },
   // better-auth enables rate limiting in production by default (off in dev, so
   // tests/scripts aren't throttled). Tighten the credential endpoints against

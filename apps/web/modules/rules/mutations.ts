@@ -7,7 +7,7 @@ import {
   automationRuleConditions,
   automationRules,
   db,
-} from "@kosh/db";
+} from "@horizon/db";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";

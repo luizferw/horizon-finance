@@ -32,7 +32,7 @@ export const accounts = pgTable(
     /** Last 4 digits or masked account number — never the full number. Encrypted at rest. */
     accountNumberMask: encryptedText("account_number_mask"),
     /**
-     * Legacy Kosh UPI handle (India). Nothing reads or writes it any more; the
+     * Legacy Horizon UPI handle (India). Nothing reads or writes it any more; the
      * column stays until the owner approves dropping it with the data it holds.
      */
     upiId: encryptedText("upi_id"),

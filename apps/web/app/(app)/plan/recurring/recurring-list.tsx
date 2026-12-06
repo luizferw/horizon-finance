@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon } from "@hugeicons/core-free-icons";
 import { deleteRecurring, setRecurringActive } from "@/modules/recurring/mutations";
 import { formatAbsAmount, formatDate, formatRelativeDays } from "@/lib/format";
-import { daysBetween, todayIso } from "@kosh/domain";
+import { daysBetween, todayIso } from "@horizon/domain";
 import { cn } from "@/lib/utils";
 import type { CategoryOption } from "@/components/transactions/category-picker";
 import { Badge } from "@/components/ui/badge";

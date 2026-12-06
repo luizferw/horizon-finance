@@ -9,10 +9,10 @@ import {
   automationRules,
   purchaseItems,
   purchasePlans,
-} from "@kosh/db";
+} from "@horizon/db";
 import { MCP_TOOLS, TOOL_BY_NAME } from "./registry";
 import { getSafeToSpend } from "@/modules/finance/queries";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { createPurchaseItemCore, createPurchasePlanCore } from "@/modules/finance/mutations";
 import { listAccounts } from "@/modules/accounts/queries";
 import {
@@ -28,7 +28,7 @@ let userId: string;
 let ctx: ToolContext;
 
 beforeAll(async () => {
-  const [u] = await db.select({ id: users.id }).from(users).where(eq(users.email, "demo@kosh.local")).limit(1);
+  const [u] = await db.select({ id: users.id }).from(users).where(eq(users.email, "demo@horizon.local")).limit(1);
   if (!u) throw new Error("seed demo user missing — run pnpm db:seed");
   userId = u.id;
   ctx = { userId, scopes: ALL, currency: "BRL" };
@@ -301,7 +301,7 @@ describe("purchase plan write tools", () => {
     const [other] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, "prd-scenario@kosh.local"))
+      .where(eq(users.email, "prd-scenario@horizon.local"))
       .limit(1);
     if (!other) throw new Error("prd scenario user missing — run seed:prd-scenario");
     const foreignPlan = await createPurchasePlanCore(other.id, { name: `VITEST_foreign_${Date.now()}`, currencyCode: "BRL", status: "active" });

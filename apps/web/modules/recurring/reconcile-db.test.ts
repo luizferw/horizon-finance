@@ -9,9 +9,9 @@ import {
   recurringTransactions,
   transactions,
   users,
-} from "@kosh/db";
-import { addDays, todayIso } from "@kosh/domain";
-import { addMonthsClampedIso } from "@hermes-finance/forecast";
+} from "@horizon/db";
+import { addDays, todayIso } from "@horizon/domain";
+import { addMonthsClampedIso } from "@horizon/forecast";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { buildUserForecastDetailed, getStatementCheck } from "@/modules/finance/queries";
 import { reconcileRecurringCore } from "./reconcile";
@@ -40,7 +40,7 @@ let rentDebitId: string;
 let rentDraftId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Recurring reconcile probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Recurring reconcile probe", email: `${userId}@horizon.test` });
   const [bank] = await db
     .insert(accounts)
     .values({

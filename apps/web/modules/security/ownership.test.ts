@@ -9,7 +9,7 @@ import {
   recurringTransactions,
   transactions,
   users,
-} from "@kosh/db";
+} from "@horizon/db";
 import { bulkCategorizeCore } from "@/modules/transactions/mutations";
 import { getNetWorthSummary, recomputeAccountBalances } from "@/modules/accounts/queries";
 import { getMonthSummaryFor } from "@/modules/reports/queries";
@@ -26,8 +26,8 @@ let txEuro: string;
 
 beforeAll(async () => {
   await db.insert(users).values([
-    { id: userA, name: "Owner A", email: `own-a-${stamp}@kosh.test` },
-    { id: userB, name: "Owner B", email: `own-b-${stamp}@kosh.test` },
+    { id: userA, name: "Owner A", email: `own-a-${stamp}@horizon.test` },
+    { id: userB, name: "Owner B", email: `own-b-${stamp}@horizon.test` },
   ]);
   const [a, b, euro] = await db
     .insert(accounts)

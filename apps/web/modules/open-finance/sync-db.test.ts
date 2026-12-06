@@ -18,14 +18,14 @@ import {
   transactionMetadata,
   transactions,
   users,
-} from "@kosh/db";
+} from "@horizon/db";
 import type {
   PluggyAccount,
   PluggyBill,
   PluggyClient,
   PluggyItem,
   PluggyTransaction,
-} from "@hermes-finance/open-finance";
+} from "@horizon/open-finance";
 import { syncConnection } from "./sync";
 
 /**
@@ -154,7 +154,7 @@ async function freshConnection(): Promise<string> {
 beforeEach(async () => {
   await db
     .insert(users)
-    .values({ id: userId, name: "Open Finance probe", email: `${userId}@kosh.test` })
+    .values({ id: userId, name: "Open Finance probe", email: `${userId}@horizon.test` })
     .onConflictDoNothing();
 });
 
@@ -287,7 +287,7 @@ describe("credit cards", () => {
 
     const account = await accountFor("prov-card");
     expect(account?.type).toBe("credit_card");
-    // A card's open bill is a debt, so the balance is negative in Hermes even
+    // A card's open bill is a debt, so the balance is negative in Horizon even
     // though Pluggy reports it as a positive amount owed.
     expect(account?.currentBalanceMinor).toBe(-25000);
   });

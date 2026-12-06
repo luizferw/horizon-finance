@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-retention="${KOSH_BACKUP_RETENTION_COUNT:-10}"
+retention="${HORIZON_BACKUP_RETENTION_COUNT:-10}"
 if ! [[ "$retention" =~ ^[1-9][0-9]*$ ]]; then
-  echo "KOSH_BACKUP_RETENTION_COUNT must be a positive integer." >&2
+  echo "HORIZON_BACKUP_RETENTION_COUNT must be a positive integer." >&2
   exit 1
 fi
 
 out_dir="${BACKUP_DIR:-backups}"
 test -d "$out_dir" || exit 0
-protected="${KOSH_PROTECTED_BACKUP:-}"
+protected="${HORIZON_PROTECTED_BACKUP:-}"
 kept=0
 if [ -n "$protected" ] && [ -f "$protected" ]; then
   kept=1

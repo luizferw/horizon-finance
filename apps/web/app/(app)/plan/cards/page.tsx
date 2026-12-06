@@ -21,7 +21,7 @@ export default async function CardsPage() {
     listArchivedCreditCards(user.id),
   ]);
 
-  // A ledger account of type `credit_card` is not yet a Hermes card: the limit,
+  // A ledger account of type `credit_card` is not yet a Horizon card: the limit,
   // closing day and due day cannot come from an import. Offer only the accounts
   // that have not been linked to a card record yet.
   const linked = new Set(cards.map((card) => card.accountId));

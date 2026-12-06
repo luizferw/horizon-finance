@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { getSession } from "@/lib/session";
 import { SESSION_DAYS } from "@/lib/auth-policy";
 import { formatDayMonth } from "@/lib/format";

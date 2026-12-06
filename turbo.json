@@ -5,7 +5,7 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
-      "env": ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "APP_URL", "NODE_ENV", "KOSH_*"]
+      "env": ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "APP_URL", "NODE_ENV", "HORIZON_*"]
     },
     "dev": {
       "cache": false,
@@ -16,7 +16,7 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "env": ["DATABASE_URL", "BETTER_AUTH_SECRET", "APP_URL", "KOSH_*"]
+      "env": ["DATABASE_URL", "BETTER_AUTH_SECRET", "APP_URL", "HORIZON_*"]
     }
   }
 }

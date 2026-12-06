@@ -11,8 +11,8 @@ import {
   transactions,
   userSettings,
   users,
-} from "@kosh/db";
-import { addDays, addMonthsClamped, monthRange, todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { addDays, addMonthsClamped, monthRange, todayIso } from "@horizon/domain";
 import { TOOL_BY_NAME } from "../registry";
 import type { ReadTool, ToolContext, WriteTool } from "../types";
 
@@ -60,7 +60,7 @@ async function write(name: string, args: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Ledger fixes probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Ledger fixes probe", email: `${userId}@horizon.test` });
   // A country that disagrees with the currency, for update_settings to correct.
   await db.insert(userSettings).values({ userId, country: "US", currencyCode: "BRL", locale: "pt-BR" });
   const [bank, wallet] = await db

@@ -13,8 +13,7 @@ export const users = pgTable("users", {
   image: text("image"),
   /**
    * Set by better-auth's twoFactor plugin once an authenticator code has been
-   * verified. Horizon addition to a Kosh-owned table, approved as a deliberate
-   * exception to the additive-fork rule (docs/UPSTREAM.md).
+   * verified. A column added to a table inherited from Kosh.
    */
   twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
   ...timestamps,

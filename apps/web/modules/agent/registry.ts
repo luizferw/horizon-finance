@@ -6,7 +6,7 @@ import {
   majorToMinor,
   monthRange,
   todayIso,
-} from "@kosh/domain";
+} from "@horizon/domain";
 import { getNetWorthSummary, listAccounts } from "@/modules/accounts/queries";
 import {
   getMonthSummary,

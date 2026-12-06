@@ -3,8 +3,8 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db, savingsGoals } from "@kosh/db";
-import { majorToMinor, todayIso } from "@kosh/domain";
+import { db, savingsGoals } from "@horizon/db";
+import { majorToMinor, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";

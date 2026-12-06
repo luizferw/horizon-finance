@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
-import { bills, db } from "@kosh/db";
-import { billState, daysBetween, todayIso, type BillState } from "@kosh/domain";
+import { bills, db } from "@horizon/db";
+import { billState, daysBetween, todayIso, type BillState } from "@horizon/domain";
 
 export interface BillWithState {
   bill: typeof bills.$inferSelect & {

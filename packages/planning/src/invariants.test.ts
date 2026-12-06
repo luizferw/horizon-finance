@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysIso, buildForecast, type Confidence, type ForecastEvent } from "@hermes-finance/forecast";
+import { addDaysIso, buildForecast, type Confidence, type ForecastEvent } from "@horizon/forecast";
 import { calculateSafeToSpend, comparePaymentOptions, monthlySettlementEvents } from "./planning";
 
 /** Seeded xorshift32, so a failing case can be replayed from its seed. */

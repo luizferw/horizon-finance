@@ -15,9 +15,9 @@ import {
   installments,
   transactions,
   users,
-} from "@kosh/db";
-import { BUDGET_ESTIMATE_SOURCE, type ForecastEvent } from "@hermes-finance/forecast";
-import { monthRange, todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { BUDGET_ESTIMATE_SOURCE, type ForecastEvent } from "@horizon/forecast";
+import { monthRange, todayIso } from "@horizon/domain";
 import {
   buildUserForecastDetailed,
   forecastForScenario,
@@ -35,7 +35,7 @@ import {
  * that the forecast already projects.
  *
  * Card installments pin the parcel rule. Open Finance books one transaction
- * per parcel, so each parcel counts in the month it is billed — like Kosh's
+ * per parcel, so each parcel counts in the month it is billed — like Horizon's
  * own budget progress — and the parcels still projected on future statements
  * are spending already committed for their statement's month, not room for
  * the estimate. A purchase entered by hand is one full-value transaction; its
@@ -82,7 +82,7 @@ function total(events: ForecastEvent[]): number {
 }
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Budget forecast probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Budget forecast probe", email: `${userId}@horizon.test` });
   const [bank] = await db
     .insert(accounts)
     .values({

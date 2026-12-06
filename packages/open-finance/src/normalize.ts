@@ -1,5 +1,5 @@
 /**
- * Pure translation from Pluggy payloads to Hermes facts.
+ * Pure translation from Pluggy payloads to Horizon facts.
  *
  * Nothing here performs IO. Everything returns integer minor units and
  * `YYYY-MM-DD` calendar days, which is the only shape the rest of the system
@@ -15,7 +15,7 @@ import type {
 
 /**
  * Resolving the minor-unit exponent is the caller's job so this package stays
- * free of a dependency on `@kosh/domain` (see the package boundaries in
+ * free of a dependency on `@horizon/domain` (see the package boundaries in
  * CLAUDE.md). The web adapter passes `minorUnitExponent` from there.
  */
 export interface NormalizeContext {
@@ -65,7 +65,7 @@ function toPlainDecimalString(value: number): string {
 }
 
 /**
- * Pluggy sends money as a float in major units (`142.41`). Hermes stores
+ * Pluggy sends money as a float in major units (`142.41`). Horizon stores
  * integer minor units, so this is the single most dangerous conversion in the
  * integration: an off-by-one cent here is a wrong balance forever.
  *
@@ -173,7 +173,7 @@ export interface NormalizedAccount {
   currencyCode: string;
   /**
    * Signed integer minor units. Pluggy reports a card's open bill as a positive
-   * debt; Hermes models a card as a liability, so it is negated here.
+   * debt; Horizon models a card as a liability, so it is negated here.
    */
   balanceMinor: number;
   creditLimitMinor: number | null;
@@ -418,7 +418,7 @@ export interface NormalizedBill {
    * Deliberately absent: the statement month.
    *
    * A cycle is keyed by `nominalCycleFor(closingDate, closingDay, dueDay)` in
-   * `@hermes-finance/forecast`, which is what `registerCardPurchase` and
+   * `@horizon/forecast`, which is what `registerCardPurchase` and
    * `deriveLedgerCycles` already use. Deriving it here from the due date would
    * produce a second, parallel cycle for the same month and count the bill
    * twice (PRD R3). The adapter computes it with that shared function.

@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  *
  * Algorithm: AES-256-GCM. Stored format: `enc:v1:base64(iv[12] | tag[16] | ct)`.
  *
- * Keying: `KOSH_ENCRYPTION_KEY` is a base64-encoded 32-byte key
+ * Keying: `HORIZON_ENCRYPTION_KEY` is a base64-encoded 32-byte key
  * (`openssl rand -base64 32`). When it is **unset**, encryption is disabled and
  * values are stored as plaintext — this keeps development and existing
  * deployments working. Legacy plaintext rows always remain readable, so the
@@ -23,7 +23,7 @@ let cachedKey: Buffer | null | undefined;
 
 function key(): Buffer | null {
   if (cachedKey !== undefined) return cachedKey;
-  const raw = process.env.KOSH_ENCRYPTION_KEY?.trim();
+  const raw = process.env.HORIZON_ENCRYPTION_KEY?.trim();
   if (!raw) {
     cachedKey = null;
     return null;
@@ -31,7 +31,7 @@ function key(): Buffer | null {
   const buf = Buffer.from(raw, "base64");
   if (buf.length !== 32) {
     throw new Error(
-      "KOSH_ENCRYPTION_KEY must decode to 32 bytes — generate one with `openssl rand -base64 32`.",
+      "HORIZON_ENCRYPTION_KEY must decode to 32 bytes — generate one with `openssl rand -base64 32`.",
     );
   }
   cachedKey = buf;
@@ -64,7 +64,7 @@ export function decryptSecret(value: string): string {
   const k = key();
   if (!k) {
     throw new Error(
-      "Found encrypted data but KOSH_ENCRYPTION_KEY is not set. Restore the key to read this database.",
+      "Found encrypted data but HORIZON_ENCRYPTION_KEY is not set. Restore the key to read this database.",
     );
   }
   const raw = Buffer.from(value.slice(PREFIX.length), "base64");

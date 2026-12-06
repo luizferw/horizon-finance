@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accounts, bills, creditCards, db, users } from "@kosh/db";
-import { nominalCycleFor } from "@hermes-finance/forecast";
-import { todayIso } from "@kosh/domain";
+import { accounts, bills, creditCards, db, users } from "@horizon/db";
+import { nominalCycleFor } from "@horizon/forecast";
+import { todayIso } from "@horizon/domain";
 import { buildUserForecastDetailed } from "./queries";
 
 /**
@@ -40,7 +40,7 @@ let statementDueAt: string;
 let statementMonth: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Card bill probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Card bill probe", email: `${userId}@horizon.test` });
 
   const [bank, card] = await db
     .insert(accounts)

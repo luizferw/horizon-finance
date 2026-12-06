@@ -10,15 +10,15 @@ async function loadEnv() {
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("DATABASE_URL", "postgres://kosh:strong-password@db:5432/kosh");
-  vi.stubEnv("APP_URL", "https://kosh.example.test");
+  vi.stubEnv("APP_URL", "https://horizon.example.test");
   vi.stubEnv("BETTER_AUTH_SECRET", "0123456789abcdef0123456789abcdef");
-  vi.stubEnv("KOSH_ENCRYPTION_KEY", strongKey);
-  vi.stubEnv("KOSH_MCP_ENABLED", "false");
-  vi.stubEnv("KOSH_MCP_ALLOW_ANONYMOUS", "false");
+  vi.stubEnv("HORIZON_ENCRYPTION_KEY", strongKey);
+  vi.stubEnv("HORIZON_MCP_ENABLED", "false");
+  vi.stubEnv("HORIZON_MCP_ALLOW_ANONYMOUS", "false");
   vi.stubEnv("PLUGGY_ENABLED", "false");
   vi.stubEnv("PLUGGY_CLIENT_ID", "");
   vi.stubEnv("PLUGGY_CLIENT_SECRET", "");
-  vi.stubEnv("KOSH_ALLOW_SIGN_UP", "false");
+  vi.stubEnv("HORIZON_ALLOW_SIGN_UP", "false");
   vi.stubEnv("NODE_ENV", "production");
 });
 
@@ -30,27 +30,27 @@ describe("production env validation", () => {
   });
 
   it("refuses production boot without the encryption key", async () => {
-    vi.stubEnv("KOSH_ENCRYPTION_KEY", "");
+    vi.stubEnv("HORIZON_ENCRYPTION_KEY", "");
     const { env } = await loadEnv();
-    expect(() => env()).toThrow(/KOSH_ENCRYPTION_KEY is required/);
+    expect(() => env()).toThrow(/HORIZON_ENCRYPTION_KEY is required/);
   });
 
   it("accepts a fully configured production environment", async () => {
-    vi.stubEnv("APP_URL", "https://kosh.example.com");
+    vi.stubEnv("APP_URL", "https://horizon.example.com");
     const { env } = await loadEnv();
-    expect(env().APP_URL).toBe("https://kosh.example.com");
+    expect(env().APP_URL).toBe("https://horizon.example.com");
   });
 
   it("keeps sign-up closed by default", async () => {
-    vi.stubEnv("KOSH_ALLOW_SIGN_UP", undefined);
+    vi.stubEnv("HORIZON_ALLOW_SIGN_UP", undefined);
     const { env } = await loadEnv();
-    expect(env().KOSH_ALLOW_SIGN_UP).toBe(false);
+    expect(env().HORIZON_ALLOW_SIGN_UP).toBe(false);
   });
 
   it("refuses to open sign-up in production", async () => {
-    vi.stubEnv("KOSH_ALLOW_SIGN_UP", "true");
+    vi.stubEnv("HORIZON_ALLOW_SIGN_UP", "true");
     const { env } = await loadEnv();
-    expect(() => env()).toThrow(/KOSH_ALLOW_SIGN_UP is for development and tests only/);
+    expect(() => env()).toThrow(/HORIZON_ALLOW_SIGN_UP is for development and tests only/);
   });
 
   it("accepts loopback HTTP for local Docker deployments", async () => {
@@ -60,7 +60,7 @@ describe("production env validation", () => {
   });
 
   it("refuses non-loopback production HTTP", async () => {
-    vi.stubEnv("APP_URL", "http://kosh.example.com");
+    vi.stubEnv("APP_URL", "http://horizon.example.com");
     const { env } = await loadEnv();
     expect(() => env()).toThrow(/must use HTTPS/);
   });
@@ -69,7 +69,7 @@ describe("production env validation", () => {
     vi.stubEnv("NEXT_PHASE", "phase-production-build");
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("BETTER_AUTH_SECRET", "");
-    vi.stubEnv("KOSH_ENCRYPTION_KEY", "");
+    vi.stubEnv("HORIZON_ENCRYPTION_KEY", "");
     vi.stubEnv("APP_URL", "http://localhost:3000");
     const { env } = await loadEnv();
     expect(env().BETTER_AUTH_SECRET).toMatch(/^build-only/);
@@ -106,12 +106,12 @@ describe("Open Finance configuration", () => {
 describe("anonymous MCP", () => {
   it("is off unless asked for by name", async () => {
     const { env } = await loadEnv();
-    expect(env().KOSH_MCP_ALLOW_ANONYMOUS).toBe(false);
+    expect(env().HORIZON_MCP_ALLOW_ANONYMOUS).toBe(false);
   });
 
   it("can be turned on", async () => {
-    vi.stubEnv("KOSH_MCP_ALLOW_ANONYMOUS", "true");
+    vi.stubEnv("HORIZON_MCP_ALLOW_ANONYMOUS", "true");
     const { env } = await loadEnv();
-    expect(env().KOSH_MCP_ALLOW_ANONYMOUS).toBe(true);
+    expect(env().HORIZON_MCP_ALLOW_ANONYMOUS).toBe(true);
   });
 });

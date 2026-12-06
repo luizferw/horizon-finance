@@ -44,7 +44,7 @@ type Handler = (
 const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 // per-process limiter is enough for a one-box self-hosted app; move
-// to Postgres/Redis if Kosh is deployed with multiple web replicas.
+// to Postgres/Redis if Horizon is deployed with multiple web replicas.
 const hits = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimit(req: Request, userId: string): NextResponse | null {

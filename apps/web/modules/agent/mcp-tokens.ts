@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { db, mcpAccessTokens } from "@kosh/db";
+import { db, mcpAccessTokens } from "@horizon/db";
 import { logAudit } from "@/modules/shared/audit";
 import { MCP_SCOPES, type Scope } from "./types";
 

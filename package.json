@@ -1,5 +1,5 @@
 {
-  "name": "hermes-finance",
+  "name": "horizon-finance",
   "private": true,
   "version": "0.1.0",
   "description": "Self-hosted, deterministic personal financial-position, forecast, and decision-planning engine.",
@@ -23,10 +23,10 @@
     "db:restore:fresh": "./scripts/db-restore-fresh.sh",
     "db:migrate:safe": "./scripts/db-migrate-after-backup.sh",
     "db:verify": "./scripts/db-verify-schema.sh",
-    "db:seed": "pnpm --filter @kosh/db seed",
-    "db:encrypt": "pnpm --filter @kosh/db encrypt",
+    "db:seed": "pnpm --filter @horizon/db seed",
+    "db:encrypt": "pnpm --filter @horizon/db encrypt",
     "db:studio": "drizzle-kit studio",
-    "user:create": "pnpm --filter @kosh/db create-user"
+    "user:create": "pnpm --filter @horizon/db create-user"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

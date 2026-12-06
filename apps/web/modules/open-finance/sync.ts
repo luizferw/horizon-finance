@@ -14,7 +14,7 @@ import {
   transactionSplits,
   transactions,
   type OpenFinanceSyncStats,
-} from "@kosh/db";
+} from "@horizon/db";
 import {
   accountKindOf,
   brazilianCalendarDay,
@@ -35,8 +35,8 @@ import {
   type NormalizedTransaction,
   type PluggyClient,
   type PluggyItem,
-} from "@hermes-finance/open-finance";
-import { computeImportHash, findDuplicate } from "@kosh/domain";
+} from "@horizon/open-finance";
+import { computeImportHash, findDuplicate } from "@horizon/domain";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { runRulesOnTransactions } from "@/modules/rules/engine";
 import { logAudit } from "@/modules/shared/audit";
@@ -376,7 +376,7 @@ class SyncBlocked extends Error {
 /**
  * Why this item cannot be synced right now, in words the user can act on.
  *
- * Every remedy happens at meu.pluggy.ai, never here: Hermes has no consent flow
+ * Every remedy happens at meu.pluggy.ai, never here: Horizon has no consent flow
  * and never sends credentials.
  */
 function blockingReason(item: PluggyItem, now: Date): string | null {

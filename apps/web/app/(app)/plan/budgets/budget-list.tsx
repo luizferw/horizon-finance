@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Archive01Icon, MoreVerticalIcon } from "@hugeicons/core-free-icons";
-import { minorToMajor } from "@kosh/domain";
+import { minorToMajor } from "@horizon/domain";
 import { archiveBudget } from "@/modules/budgets/mutations";
 import { formatMoney } from "@/lib/format";
 import type { CategoryOption } from "@/components/transactions/category-picker";

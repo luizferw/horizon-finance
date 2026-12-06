@@ -115,7 +115,7 @@ export function LoginForm({ showDemo = false }: { showDemo?: boolean }) {
         </FieldGroup>
         {showDemo && (
           <p className="text-[13px] font-medium text-ink-3">
-            Demo: <span className="text-ink-2">demo@kosh.local</span> / <span className="text-ink-2">demo1234</span>
+            Demo: <span className="text-ink-2">demo@horizon.local</span> / <span className="text-ink-2">demo1234</span>
           </p>
         )}
       </div>

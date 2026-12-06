@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, desc, eq } from "drizzle-orm";
-import { automationRules, automationRuns, db, transactions } from "@kosh/db";
-import { suggestRules, type RuleSuggestion } from "@kosh/domain";
+import { automationRules, automationRuns, db, transactions } from "@horizon/db";
+import { suggestRules, type RuleSuggestion } from "@horizon/domain";
 import { and, inArray, isNull } from "drizzle-orm";
 
 export async function listRules(userId: string) {

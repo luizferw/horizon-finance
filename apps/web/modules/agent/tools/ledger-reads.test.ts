@@ -21,15 +21,15 @@ import {
   transactions,
   userSettings,
   users,
-} from "@kosh/db";
-import { addMonthsClamped, monthRange, todayIso } from "@kosh/domain";
+} from "@horizon/db";
+import { addMonthsClamped, monthRange, todayIso } from "@horizon/domain";
 import { ledgerReadsTools } from "./ledger-reads";
 import { TOOLS } from "../registry";
 import type { ReadTool, ToolContext } from "../types";
 
 /**
  * Every ledger read tool against an isolated user with one of everything the
- * Kosh screens show. The fixture is small enough that the expected figures can
+ * Horizon screens show. The fixture is small enough that the expected figures can
  * be read off it directly.
  */
 const stamp = randomUUID();
@@ -58,7 +58,7 @@ async function run<T = Record<string, unknown>>(name: string, args: Record<strin
 }
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Ledger reads probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Ledger reads probe", email: `${userId}@horizon.test` });
   await db.insert(userSettings).values({
     userId,
     country: "BR",

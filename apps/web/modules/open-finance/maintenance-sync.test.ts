@@ -11,7 +11,7 @@
  *
  * It refuses to run unless both are set, which is the review:
  *
- *   VITEST_ALLOW_PLUGGY=true KOSH_RUN_REAL_SYNC=true \
+ *   VITEST_ALLOW_PLUGGY=true HORIZON_RUN_REAL_SYNC=true \
  *   DATABASE_URL="postgres://kosh:...@127.0.0.1:5432/kosh" \
  *   pnpm --filter web test modules/open-finance/maintenance-sync.test.ts
  *
@@ -20,11 +20,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { db, openFinanceConnections, openFinanceSyncRuns } from "@kosh/db";
+import { db, openFinanceConnections, openFinanceSyncRuns } from "@horizon/db";
 import { syncConnection } from "./sync";
 
 const ARMED =
-  process.env.KOSH_RUN_REAL_SYNC === "true" && process.env.VITEST_ALLOW_PLUGGY === "true";
+  process.env.HORIZON_RUN_REAL_SYNC === "true" && process.env.VITEST_ALLOW_PLUGGY === "true";
 
 describe.skipIf(!ARMED)("maintenance: sync every connection", () => {
   it("runs", async () => {

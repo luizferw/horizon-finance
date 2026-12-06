@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { accounts, db, purchaseItems, users } from "@kosh/db";
-import { addDays, todayIso } from "@kosh/domain";
+import { accounts, db, purchaseItems, users } from "@horizon/db";
+import { addDays, todayIso } from "@horizon/domain";
 import {
   buildUserForecastDetailed,
   getConfidenceBreakdown,
@@ -26,13 +26,13 @@ import { compareStoredPaymentOptions, simulateUserPurchase } from "./simulation"
  * amounts — the fixture is allowed to evolve. What must never change is that
  * every answer is internally coherent and derived from the engine.
  */
-const FIXTURE_EMAIL = "prd-scenario@kosh.local";
+const FIXTURE_EMAIL = "prd-scenario@horizon.local";
 
 let userId: string;
 
 beforeAll(async () => {
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, FIXTURE_EMAIL)).limit(1);
-  if (!user) throw new Error(`fixture user missing — run pnpm --filter @kosh/db seed:prd-scenario`);
+  if (!user) throw new Error(`fixture user missing — run pnpm --filter @horizon/db seed:prd-scenario`);
   userId = user.id;
 });
 

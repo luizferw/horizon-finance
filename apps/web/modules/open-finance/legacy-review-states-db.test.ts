@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accounts, db, transactions, users } from "@kosh/db";
+import { accounts, db, transactions, users } from "@horizon/db";
 import { settleLegacyReviewStates } from "./legacy-review-states";
 
 const stamp = randomUUID().slice(0, 8);
@@ -38,7 +38,7 @@ async function statusOf(id: string) {
 }
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Legacy review probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Legacy review probe", email: `${userId}@horizon.test` });
   const [account] = await db
     .insert(accounts)
     .values({ userId, name: "Conta", type: "asset", currencyCode: "BRL", openingBalanceMinor: 100_000 })

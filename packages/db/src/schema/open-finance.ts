@@ -1,15 +1,14 @@
 /**
  * Open Finance connections and their sync bookkeeping.
  *
- * Hermes never creates, updates or deletes a connection: the user does that at
+ * Horizon never creates, updates or deletes a connection: the user does that at
  * meu.pluggy.ai and pastes the resulting item id here. So there are no
  * credentials in these tables — the client id and secret belong to the
  * deployment and live in the environment. What is stored is the reference to
- * somebody else's record, the decision about which Hermes account it maps to,
+ * somebody else's record, the decision about which Horizon account it maps to,
  * and an audit trail of every sync.
  *
- * All three tables are new. No Kosh-owned table is altered, which is what keeps
- * upstream merges predictable (see docs/UPSTREAM.md).
+ * All three tables are Horizon's own; none of them reshapes an inherited table.
  */
 import {
   bigint,
@@ -31,7 +30,7 @@ import { accounts } from "./accounts";
 import { creditCards } from "./finance";
 import { encryptedText, timestamps } from "./helpers";
 
-/** How a provider account came to be attached to a Hermes account. */
+/** How a provider account came to be attached to a Horizon account. */
 export type OpenFinanceLinkMode =
   | "auto_created"
   | "matched_existing"
@@ -46,7 +45,7 @@ export interface OpenFinanceSyncStats {
   /** Card rows that were the bill settlement, skipped rather than double booked (PRD R4). */
   skippedCardPayments?: number;
   skippedZeroAmount?: number;
-  /** Provider accounts whose type Hermes has no model for. */
+  /** Provider accounts whose type Horizon has no model for. */
   unsupportedAccounts?: number;
   /** Accounts that failed while others succeeded, leaving the run partial. */
   failedAccounts?: { providerAccountId: string; error: string }[];
@@ -124,11 +123,11 @@ export const openFinanceConnections = pgTable("open_finance_connections", {
 ]);
 
 /**
- * The mapping between one provider account and one Hermes account, plus the
+ * The mapping between one provider account and one Horizon account, plus the
  * watermark that makes the next sync incremental.
  *
  * The link is what makes a second sync idempotent at the account level: without
- * it, every run would have to guess again which Hermes account a provider
+ * it, every run would have to guess again which Horizon account a provider
  * account belongs to, and a different guess would fork the history.
  */
 export const openFinanceAccountLinks = pgTable("open_finance_account_links", {
@@ -170,7 +169,7 @@ export const openFinanceAccountLinks = pgTable("open_finance_account_links", {
   check("open_finance_account_links_currency_code_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
   uniqueIndex("open_finance_account_links_connection_account_unique")
     .on(t.connectionId, t.providerAccountId),
-  // One Hermes account is fed by at most one provider account. Two would
+  // One Horizon account is fed by at most one provider account. Two would
   // interleave two institutions' histories into a single ledger.
   uniqueIndex("open_finance_account_links_account_unique")
     .on(t.accountId)
@@ -195,7 +194,7 @@ export const openFinanceCardPayments = pgTable("open_finance_card_payments", {
   accountLinkId: uuid("account_link_id")
     .notNull()
     .references(() => openFinanceAccountLinks.id, { onDelete: "cascade" }),
-  /** The Hermes card account this payment settled. */
+  /** The Horizon card account this payment settled. */
   accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
   /** The provider's id for the card-side row, which makes re-reading idempotent. */
   providerTransactionId: text("provider_transaction_id").notNull(),

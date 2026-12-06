@@ -32,7 +32,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@kosh/db", "@kosh/domain"],
+  transpilePackages: ["@horizon/db", "@horizon/domain"],
   serverExternalPackages: ["pg", "pg-boss"],
   output: "standalone",
   // No `X-Powered-By: Next.js`: there is no reason to tell a scanner which

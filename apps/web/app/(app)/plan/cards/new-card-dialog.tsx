@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { minorToMajor } from "@kosh/domain";
+import { minorToMajor } from "@horizon/domain";
 
 export interface CardAccountOption {
   id: string;
@@ -40,7 +40,7 @@ export interface CardAccountOption {
 }
 
 /**
- * Turns an imported `credit_card` account into a Hermes credit card.
+ * Turns an imported `credit_card` account into a Horizon credit card.
  *
  * The ledger account carries balance and history; the card record carries the
  * Brazilian domain — limit, closing day, due day, and which account settles the

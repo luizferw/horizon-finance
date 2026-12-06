@@ -1,5 +1,5 @@
 import "server-only";
-import { daysBetween, todayIso } from "@kosh/domain";
+import { daysBetween, todayIso } from "@horizon/domain";
 import { listGoals } from "@/modules/goals/queries";
 import { listRecurring } from "@/modules/recurring/queries";
 import { listBills, type BillWithState } from "@/modules/bills/queries";

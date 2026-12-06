@@ -1,13 +1,13 @@
 import "server-only";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
-import { creditCardBillingCycles, creditCards, db, paymentOptions, purchaseItems } from "@kosh/db";
-import { todayIso } from "@kosh/domain";
+import { creditCardBillingCycles, creditCards, db, paymentOptions, purchaseItems } from "@horizon/db";
+import { todayIso } from "@horizon/domain";
 import {
   nominalCycleDueDates,
   nominalCycleFor,
   type ForecastEvent,
   type VariableSpendingScenario,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import {
   comparePaymentOptions,
   recommendPurchasePlan,
@@ -18,7 +18,7 @@ import {
   type PurchaseSimulation,
   type RecommendationCandidateItem,
   type SoftReserve,
-} from "@hermes-finance/planning";
+} from "@horizon/planning";
 import {
   buildUserForecastDetailed,
   cardActivityFor,

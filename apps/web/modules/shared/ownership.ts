@@ -6,7 +6,7 @@ import {
   budgets,
   categories,
   db,
-} from "@kosh/db";
+} from "@horizon/db";
 import { ApiError } from "./api";
 
 /**

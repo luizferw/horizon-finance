@@ -4,15 +4,15 @@ import {
   accounts,
   openFinanceAccountLinks,
   type OpenFinanceLinkMode,
-} from "@kosh/db";
+} from "@horizon/db";
 import {
-  hermesAccountTypeFor,
+  ledgerAccountTypeFor,
   matchAccountCandidate,
   proposeAccountName,
   uniqueAccountName,
   type AccountMatchCandidate,
   type NormalizedAccount,
-} from "@hermes-finance/open-finance";
+} from "@horizon/open-finance";
 import type { Trx } from "./types";
 import { BRAND_SHORT } from "@/lib/brand";
 
@@ -28,7 +28,7 @@ export interface ResolvedLink {
 }
 
 /**
- * Attach a provider account to a Hermes account, creating one if needed.
+ * Attach a provider account to a Horizon account, creating one if needed.
  *
  * The decision is made once and then stored: a link that already exists is
  * reused without re-matching, because re-deciding every run risks deciding
@@ -47,7 +47,7 @@ export async function resolveAccountLink(
     ),
   });
 
-  const hermesType = hermesAccountTypeFor(incoming.providerType, incoming.subtype);
+  const ledgerType = ledgerAccountTypeFor(incoming.providerType, incoming.subtype);
 
   const shared = {
     userId,
@@ -62,10 +62,10 @@ export async function resolveAccountLink(
     providerBalanceObservedAt: new Date(),
   };
 
-  // A type Hermes has no model for is recorded and skipped rather than forced
+  // A type Horizon has no model for is recorded and skipped rather than forced
   // into the nearest thing, which would put numbers nobody can explain into the
   // forecast.
-  if (!hermesType) {
+  if (!ledgerType) {
     const note = `${BRAND_SHORT} has no model for a ${incoming.providerType}/${incoming.subtype ?? "unknown"} account yet`;
     const linkId = await upsertLink(trx, existing?.id, {
       ...shared,
@@ -106,7 +106,7 @@ export async function resolveAccountLink(
       connectorName: connection.connectorName,
       numberMask: incoming.numberMask,
       currencyCode: incoming.currencyCode,
-      hermesType,
+      ledgerType,
     },
     candidates,
   );
@@ -144,7 +144,7 @@ export async function resolveAccountLink(
     .values({
       userId,
       name,
-      type: hermesType,
+      type: ledgerType,
       currencyCode: incoming.currencyCode,
       institution: connection.connectorName,
       accountNumberMask: incoming.numberMask,

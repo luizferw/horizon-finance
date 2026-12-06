@@ -12,15 +12,15 @@ const envSchema = z.object({
     .string()
     .min(16, "BETTER_AUTH_SECRET must be at least 16 characters"),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  KOSH_STORAGE_DIR: z.string().optional(),
+  HORIZON_STORAGE_DIR: z.string().optional(),
   // Optional AES-256-GCM key (base64, 32 bytes) enabling column encryption for
   // sensitive fields. Validated here so a malformed key fails fast at boot.
-  KOSH_ENCRYPTION_KEY: z
+  HORIZON_ENCRYPTION_KEY: z
     .string()
     .optional()
     .refine(
       (v) => v === undefined || v.trim() === "" || Buffer.from(v, "base64").length === 32,
-      "KOSH_ENCRYPTION_KEY must decode to 32 bytes (openssl rand -base64 32).",
+      "HORIZON_ENCRYPTION_KEY must decode to 32 bytes (openssl rand -base64 32).",
     ),
   /**
    * Open the public sign-up endpoint. Horizon has one user, so it is closed
@@ -28,21 +28,20 @@ const envSchema = z.object({
    * scripts create throwaway users this way); production refuses it below. The
    * first user of a fresh instance comes from `pnpm user:create`.
    */
-  KOSH_ALLOW_SIGN_UP: z
+  HORIZON_ALLOW_SIGN_UP: z
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
-  KOSH_DISABLE_JOBS: z
+  HORIZON_DISABLE_JOBS: z
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
 
   // ── MCP ─────────────────────────────────────────────────────────────────
-  KOSH_MCP_ENABLED: z
+  HORIZON_MCP_ENABLED: z
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
-  KOSH_MCP_BASE_URL: z.string().optional(),
   /**
    * Serve /api/mcp without a bearer token.
    *
@@ -51,13 +50,13 @@ const envSchema = z.object({
    * read tool and every write tool, so anything that can reach the port reads
    * the whole ledger and can write to it. Off unless asked for, by name.
    */
-  KOSH_MCP_ALLOW_ANONYMOUS: z
+  HORIZON_MCP_ALLOW_ANONYMOUS: z
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
 
   // ── Open Finance (Pluggy) ───────────────────────────────────────────────
-  // Read-only ingestion of accounts, cards, transactions and bills. Hermes
+  // Read-only ingestion of accounts, cards, transactions and bills. Horizon
   // never creates or updates a connection: the user does that at meu.pluggy.ai
   // and pastes the item id into settings. Credentials belong to the deployment,
   // not to a user, so they live here rather than in the database.
@@ -95,12 +94,12 @@ const envSchema = z.object({
   const placeholders = ["change-me-to-a-long-random-string", "change-me"];
   if (cfg.NODE_ENV !== "production" || isProductionBuild) return;
 
-  if (cfg.KOSH_ALLOW_SIGN_UP) {
+  if (cfg.HORIZON_ALLOW_SIGN_UP) {
     ctx.addIssue({
       code: "custom",
-      path: ["KOSH_ALLOW_SIGN_UP"],
+      path: ["HORIZON_ALLOW_SIGN_UP"],
       message:
-        "KOSH_ALLOW_SIGN_UP is for development and tests only. Create users with `pnpm user:create`.",
+        "HORIZON_ALLOW_SIGN_UP is for development and tests only. Create users with `pnpm user:create`.",
     });
   }
   if (!process.env.DATABASE_URL) {
@@ -137,12 +136,12 @@ const envSchema = z.object({
         "Set BETTER_AUTH_SECRET to a unique value (openssl rand -base64 32).",
     });
   }
-  if (!cfg.KOSH_ENCRYPTION_KEY) {
+  if (!cfg.HORIZON_ENCRYPTION_KEY) {
     ctx.addIssue({
       code: "custom",
-      path: ["KOSH_ENCRYPTION_KEY"],
+      path: ["HORIZON_ENCRYPTION_KEY"],
       message:
-        "KOSH_ENCRYPTION_KEY is required in production. Back it up separately; losing it loses encrypted fields.",
+        "HORIZON_ENCRYPTION_KEY is required in production. Back it up separately; losing it loses encrypted fields.",
     });
   }
 });

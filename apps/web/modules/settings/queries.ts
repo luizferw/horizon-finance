@@ -1,6 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { db, userSettings } from "@kosh/db";
+import { db, userSettings } from "@horizon/db";
 
 export interface UserSettingsData {
   country: string;

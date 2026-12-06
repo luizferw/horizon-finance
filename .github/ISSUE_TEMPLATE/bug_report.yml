@@ -1,5 +1,5 @@
 name: Bug report
-description: Report reproducible incorrect behavior in Kosh.
+description: Report reproducible incorrect behavior in Horizon.
 title: "bug: "
 labels: [bug]
 body:
@@ -10,7 +10,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Kosh version or commit
+      label: Horizon version or commit
       placeholder: v0.1.0 or abc1234
     validations:
       required: true

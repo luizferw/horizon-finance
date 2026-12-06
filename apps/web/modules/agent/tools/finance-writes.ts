@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { advanceOnePeriod, formatMoney, minorToMajor, todayIso } from "@kosh/domain";
+import { advanceOnePeriod, formatMoney, minorToMajor, todayIso } from "@horizon/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { getBill } from "@/modules/bills/queries";
 import {

@@ -13,8 +13,8 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { db, transactions } from "@kosh/db";
-import { knownMinorUnitExponents } from "@kosh/domain";
+import { db, transactions } from "@horizon/db";
+import { knownMinorUnitExponents } from "@horizon/domain";
 import type { ListTransactionsInput } from "./validators";
 
 function baseWhere(userId: string): SQL {

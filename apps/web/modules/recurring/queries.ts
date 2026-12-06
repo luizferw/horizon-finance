@@ -1,6 +1,6 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
-import { db, recurringTransactions } from "@kosh/db";
+import { db, recurringTransactions } from "@horizon/db";
 
 export async function listRecurring(userId: string) {
   return db.query.recurringTransactions.findMany({

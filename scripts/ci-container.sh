@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image="${KOSH_CI_IMAGE:-kosh-ci:${GITHUB_SHA:-local}}"
+image="${HORIZON_CI_IMAGE:-horizon-ci:${GITHUB_SHA:-local}}"
 docker build --target runner --tag "$image" .
 docker run --rm --entrypoint sh "$image" -c '
   test "$(id -u):$(id -g)" = "1001:1001"
@@ -13,8 +13,8 @@ docker run --rm --entrypoint sh "$image" -c '
 
 DATABASE_URL=postgres://kosh:kosh@db:5432/kosh \
 BETTER_AUTH_SECRET=ci-secret-0123456789abcdef0123456789 \
-APP_URL=https://kosh.example.test \
-KOSH_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+APP_URL=https://horizon.example.test \
+HORIZON_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
 POSTGRES_PASSWORD=kosh \
 docker compose --env-file /dev/null config --format json | node --input-type=module -e '
   let input = "";

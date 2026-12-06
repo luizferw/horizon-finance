@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
-import { db, transactionMetadata, transactions } from "@kosh/db";
+import { db, transactionMetadata, transactions } from "@horizon/db";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 
 export interface LegacyReviewStateResult {

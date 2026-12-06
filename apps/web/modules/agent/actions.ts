@@ -16,7 +16,7 @@ const mintSchema = z.object({
 
 /** Mint a scoped MCP token. Returns the plaintext exactly once. */
 export async function mintMcpToken(input: { name: string; scopes: Scope[] }) {
-  if (!env().KOSH_MCP_ENABLED) {
+  if (!env().HORIZON_MCP_ENABLED) {
     throw new ApiError(404, "not_found", "MCP is disabled.");
   }
   const user = await requireUser();

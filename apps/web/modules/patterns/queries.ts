@@ -1,5 +1,5 @@
 import "server-only";
-import { addMonthsClamped, todayIso } from "@kosh/domain";
+import { addMonthsClamped, todayIso } from "@horizon/domain";
 import {
   getMonthlyFlows,
   getSpendingByCategory,

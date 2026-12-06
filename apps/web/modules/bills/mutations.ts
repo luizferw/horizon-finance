@@ -2,8 +2,8 @@
 
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { billPayments, bills, db, transactions } from "@kosh/db";
-import { advanceOnePeriod, majorToMinor } from "@kosh/domain";
+import { billPayments, bills, db, transactions } from "@horizon/db";
+import { advanceOnePeriod, majorToMinor } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";

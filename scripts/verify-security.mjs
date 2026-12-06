@@ -5,7 +5,7 @@
  *
  * Creates throwaway users over HTTP, so the server must run with sign-up opened
  * for the purpose (closed by default, refused in production):
- *   KOSH_ALLOW_SIGN_UP=true pnpm dev
+ *   HORIZON_ALLOW_SIGN_UP=true pnpm dev
  *
  * Usage (server must be running and pointed at a disposable database):
  *   BASE_URL=http://localhost:3000 node scripts/verify-security.mjs

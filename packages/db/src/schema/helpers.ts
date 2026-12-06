@@ -3,7 +3,7 @@ import { decryptSecret, encryptSecret } from "../crypto";
 
 /**
  * A `text` column whose value is transparently encrypted at rest (AES-256-GCM)
- * when `KOSH_ENCRYPTION_KEY` is configured. The on-disk type is plain `text`,
+ * when `HORIZON_ENCRYPTION_KEY` is configured. The on-disk type is plain `text`,
  * so switching a column to this requires no migration. Drizzle skips these
  * mappers for NULL, so nullable columns are unaffected when empty.
  *

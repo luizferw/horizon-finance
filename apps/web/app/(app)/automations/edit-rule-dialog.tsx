@@ -11,7 +11,7 @@ import {
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, PencilEdit02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
-import { majorToMinor, minorToMajor } from "@kosh/domain";
+import { majorToMinor, minorToMajor } from "@horizon/domain";
 import { updateRule } from "@/modules/rules/mutations";
 import type {
   RuleActionInput,

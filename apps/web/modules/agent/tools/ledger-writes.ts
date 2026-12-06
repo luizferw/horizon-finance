@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { formatMoney, majorToMinor, todayIso } from "@kosh/domain";
+import { formatMoney, majorToMinor, todayIso } from "@horizon/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { createAccountCore, updateAccountCore } from "@/modules/accounts/mutations";
 import { accountTypeSchema } from "@/modules/accounts/validators";

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
-import type { BillState } from "@kosh/domain";
+import type { BillState } from "@horizon/domain";
 import { deleteBill, updateBill } from "@/modules/bills/mutations";
 import { formatDayMonth, formatMoney, formatWeekdayDay } from "@/lib/format";
 import type { CategoryOption } from "@/components/transactions/category-picker";

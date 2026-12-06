@@ -1,7 +1,7 @@
 /**
  * Demo seed for development, screenshots and the database tests.
  *
- * Creates a demo user (demo@kosh.local / demo1234) with ~3 months of small,
+ * Creates a demo user (demo@horizon.local / demo1234) with ~3 months of small,
  * Brazilian finances in BRL: a checking account, savings, a credit card, cash
  * and a car loan; Pix, boleto and card spending; budgets, bills, recurring
  * rules, goals, automation rules, and daily balance snapshots. Idempotent:
@@ -21,7 +21,7 @@ import {
   toIsoDate,
   addMonthsClamped,
   type LedgerEntry,
-} from "@kosh/domain";
+} from "@horizon/domain";
 import * as schema from "./schema";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,7 +30,7 @@ loadEnv({ path: resolve(here, "../../../.env"), quiet: true });
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://kosh:kosh@localhost:5432/kosh";
 
-const DEMO_EMAIL = "demo@kosh.local";
+const DEMO_EMAIL = "demo@horizon.local";
 const DEMO_PASSWORD = "demo1234";
 const CURRENCY = "BRL";
 

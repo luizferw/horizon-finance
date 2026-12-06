@@ -18,7 +18,7 @@ interface TokenView {
 
 /**
  * Create, list, and revoke scoped MCP tokens. A new token's plaintext is shown
- * exactly once. External access is opt-in (requires KOSH_MCP_ENABLED on the
+ * exactly once. External access is opt-in (requires HORIZON_MCP_ENABLED on the
  * server too).
  */
 export function McpTokenManager({
@@ -63,7 +63,7 @@ export function McpTokenManager({
       </p>
       {!mcpEnabled && (
         <p className="mt-2 text-xs text-warning">
-          MCP is disabled on the server. Set <code>KOSH_MCP_ENABLED=true</code> to allow external clients to use these tokens.
+          MCP is disabled on the server. Set <code>HORIZON_MCP_ENABLED=true</code> to allow external clients to use these tokens.
         </p>
       )}
 

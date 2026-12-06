@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/session";
 import { getNetWorthSummary, listAccounts, type AccountRow } from "@/modules/accounts/queries";
 import { listConnections } from "@/modules/open-finance/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import { todayIso } from "@kosh/domain";
+import { todayIso } from "@horizon/domain";
 import { formatDayMonth, formatMoney } from "@/lib/format";
 import {
   BigNumber,

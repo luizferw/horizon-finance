@@ -22,15 +22,15 @@ import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { hashPassword } from "better-auth/crypto";
-import { addDays, majorToMinor, todayIso } from "@kosh/domain";
-import { addStatementMonths, expandInstallmentTail, nominalCycleDueDates, nominalCycleFor } from "@hermes-finance/forecast";
+import { addDays, majorToMinor, todayIso } from "@horizon/domain";
+import { addStatementMonths, expandInstallmentTail, nominalCycleDueDates, nominalCycleFor } from "@horizon/forecast";
 import * as schema from "./schema";
 
 const here = dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: resolve(here, "../../../.env"), quiet: true });
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://kosh:kosh@localhost:5432/kosh";
-const FIXTURE_EMAIL = "prd-scenario@kosh.local";
+const FIXTURE_EMAIL = "prd-scenario@horizon.local";
 const FIXTURE_PASSWORD = "prd-scenario-2026";
 const CURRENCY = "BRL";
 

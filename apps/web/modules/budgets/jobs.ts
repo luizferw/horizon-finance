@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { budgetPeriods, budgets, db } from "@kosh/db";
-import { monthRange, todayIso } from "@kosh/domain";
+import { budgetPeriods, budgets, db } from "@horizon/db";
+import { monthRange, todayIso } from "@horizon/domain";
 
 /**
  * Job helper (not a server action): ensure every active budget has a period

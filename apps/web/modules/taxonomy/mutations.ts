@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { categories, db } from "@kosh/db";
+import { categories, db } from "@horizon/db";
 import { requireUser } from "@/lib/session";
 import { logAudit } from "@/modules/shared/audit";
 

@@ -1,7 +1,7 @@
 "use server";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db, openFinanceAccountLinks, openFinanceConnections } from "@kosh/db";
+import { db, openFinanceAccountLinks, openFinanceConnections } from "@horizon/db";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
 import { assertAccountsOwned } from "@/modules/shared/ownership";
@@ -25,7 +25,7 @@ function revalidateOpenFinance(): void {
 /**
  * Register a connection the user already created at meu.pluggy.ai.
  *
- * All Hermes does is remember the item id. It never creates, updates or deletes
+ * All Horizon does is remember the item id. It never creates, updates or deletes
  * a bank connection, so there is no consent flow here and no credentials cross
  * this boundary.
  */
@@ -123,7 +123,7 @@ export async function removeConnection(connectionId: string) {
 }
 
 /**
- * Override which Hermes account a provider account feeds.
+ * Override which Horizon account a provider account feeds.
  *
  * Passing a null account id parks the provider account as `ignored`, which is
  * how a user says "this one is not mine to track". The previous account keeps

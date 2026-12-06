@@ -2,8 +2,8 @@ import "server-only";
 
 import { and, eq, lte, sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
-import { bills, db, systemJobs } from "@kosh/db";
-import { todayIso } from "@kosh/domain";
+import { bills, db, systemJobs } from "@horizon/db";
+import { todayIso } from "@horizon/domain";
 import { env } from "@/lib/env";
 import { ensureCurrentBudgetPeriods } from "@/modules/budgets/jobs";
 import { runScheduledOpenFinanceSync } from "@/modules/open-finance/jobs";
@@ -44,29 +44,29 @@ const JOBS: JobDefinition[] = [
 ];
 
 const globalForJobs = globalThis as typeof globalThis & {
-  koshJobsPromise?: Promise<PgBoss | null>;
+  horizonJobsPromise?: Promise<PgBoss | null>;
 };
 
 export function startJobs() {
-  if (globalForJobs.koshJobsPromise) return globalForJobs.koshJobsPromise;
-  globalForJobs.koshJobsPromise = startJobsOnce();
-  return globalForJobs.koshJobsPromise;
+  if (globalForJobs.horizonJobsPromise) return globalForJobs.horizonJobsPromise;
+  globalForJobs.horizonJobsPromise = startJobsOnce();
+  return globalForJobs.horizonJobsPromise;
 }
 
 async function startJobsOnce(): Promise<PgBoss | null> {
   const config = env();
-  if (config.KOSH_DISABLE_JOBS) {
+  if (config.HORIZON_DISABLE_JOBS) {
     return null;
   }
 
   const boss = new PgBoss({
     connectionString: config.DATABASE_URL,
-    application_name: "kosh-jobs",
+    application_name: "horizon-jobs",
     max: 2,
   });
 
   boss.on("error", (err) => {
-    console.error("[kosh jobs]", err instanceof Error ? err.name : "unknown");
+    console.error("[horizon jobs]", err instanceof Error ? err.name : "unknown");
   });
 
   await boss.start();

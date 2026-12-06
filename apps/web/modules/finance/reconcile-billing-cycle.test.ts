@@ -11,7 +11,7 @@ import {
   installments,
   transactions,
   users,
-} from "@kosh/db";
+} from "@horizon/db";
 import { reconcileBillingCycleCore } from "./mutations";
 
 /**
@@ -25,7 +25,7 @@ const userId = `reconcile_probe_${stamp}`;
 let cycleId: string;
 
 beforeAll(async () => {
-  await db.insert(users).values({ id: userId, name: "Reconcile probe", email: `${userId}@kosh.test` });
+  await db.insert(users).values({ id: userId, name: "Reconcile probe", email: `${userId}@horizon.test` });
 
   const [cardAccount] = await db
     .insert(accounts)

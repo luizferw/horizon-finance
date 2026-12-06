@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
-import { db, transactions } from "@kosh/db";
+import { db, transactions } from "@horizon/db";
 import {
   addMonthsClamped,
   calendarYearRange,
@@ -11,7 +11,7 @@ import {
   todayIso,
   type MonthlyFlow,
   type NetWorthPoint,
-} from "@kosh/domain";
+} from "@horizon/domain";
 import { getBalanceSnapshots } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";

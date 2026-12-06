@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { majorToMinor, todayIso } from "@kosh/domain";
-import type { RejectionCode } from "@hermes-finance/planning";
+import { majorToMinor, todayIso } from "@horizon/domain";
+import type { RejectionCode } from "@horizon/planning";
 import { requireUser } from "@/lib/session";
 import { getUserSettings } from "@/modules/settings/queries";
 import { listCreditCards } from "./queries";

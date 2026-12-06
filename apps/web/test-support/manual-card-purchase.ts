@@ -17,14 +17,14 @@ import {
   installmentPlans,
   installments,
   transactions,
-} from "@kosh/db";
-import { addDays, majorToMinor } from "@kosh/domain";
+} from "@horizon/db";
+import { addDays, majorToMinor } from "@horizon/domain";
 import {
   addStatementMonths,
   expandInstallmentTail,
   nominalCycleDueDates,
   nominalCycleFor,
-} from "@hermes-finance/forecast";
+} from "@horizon/forecast";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { registerCardPurchaseSchema, type RegisterCardPurchaseInput } from "@/modules/finance/validators";
 
@@ -80,7 +80,7 @@ async function findOrCreateBillingCycle(
  * atomically. The purchase amount and the installment plan are the economic
  * facts; each installment is assigned to the billing cycle the card's own
  * closing/due days say it lands in (`nominalCycleFor`/`nominalCycleDueDates`
- * from `@hermes-finance/forecast` — the cycle math is never reimplemented
+ * from `@horizon/forecast` — the cycle math is never reimplemented
  * here). The last installment absorbs the rounding remainder
  * (`expandInstallmentTail`), so the parcels always sum to the purchase total
  * exactly.

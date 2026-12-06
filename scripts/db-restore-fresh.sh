@@ -27,9 +27,9 @@ tables="$(
   psql "$DATABASE_URL" -Atc \
     "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE';"
 )"
-if [ "$tables" != "0" ] && [ "${KOSH_RESTORE_ALLOW_NON_EMPTY:-false}" != "true" ]; then
+if [ "$tables" != "0" ] && [ "${HORIZON_RESTORE_ALLOW_NON_EMPTY:-false}" != "true" ]; then
   echo "target database is not fresh ($tables public tables). Refusing restore." >&2
-  echo "Set KOSH_RESTORE_ALLOW_NON_EMPTY=true only for a deliberate overwrite drill." >&2
+  echo "Set HORIZON_RESTORE_ALLOW_NON_EMPTY=true only for a deliberate overwrite drill." >&2
   exit 1
 fi
 
