@@ -7,10 +7,37 @@ import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Tick02Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 
+/**
+ * Radix opens a dropdown on pointerdown. On a phone that is the moment a
+ * finger lands to scroll, so swiping across a ⋮ opened its menu. Select and
+ * Popover already wait for the click on touch; this makes the dropdown do the
+ * same: for touch and pen the trigger swallows pointerdown and toggles on
+ * click, which the browser only fires when the finger lifts without
+ * scrolling. Mouse and keyboard keep Radix's behaviour.
+ */
+const DropdownToggleContext = React.createContext<(() => void) | null>(null)
+
 function DropdownMenu({
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [uncontrolled, setUncontrolled] = React.useState(defaultOpen ?? false)
+  const open = openProp ?? uncontrolled
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setUncontrolled(next)
+      onOpenChange?.(next)
+    },
+    [openProp, onOpenChange],
+  )
+  const toggle = React.useCallback(() => setOpen(!open), [open, setOpen])
+  return (
+    <DropdownToggleContext.Provider value={toggle}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" open={open} onOpenChange={setOpen} {...props} />
+    </DropdownToggleContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -22,11 +49,28 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  onPointerDown,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  const toggle = React.useContext(DropdownToggleContext)
+  const lastPointer = React.useRef<string>("mouse")
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        lastPointer.current = event.pointerType
+        // preventDefault makes Radix skip its own pointerdown toggle.
+        if (event.pointerType !== "mouse") event.preventDefault()
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        if (event.defaultPrevented) return
+        // A click with detail 0 comes from the keyboard, which Radix handles.
+        if (lastPointer.current !== "mouse" && event.detail > 0) toggle?.()
+        lastPointer.current = "mouse"
+      }}
       {...props}
     />
   )
