@@ -24,7 +24,7 @@ docker compose ps
 curl -fsS -I "$APP_URL/api/system/health"
 ```
 
-3. Back up `BETTER_AUTH_SECRET` and `KOSH_ENCRYPTION_KEY` in a password manager or offline secret store. If `KOSH_ENCRYPTION_KEY` is lost, encrypted account masks, UPI/UTR references, and notes are unrecoverable.
+3. Back up `BETTER_AUTH_SECRET` and `KOSH_ENCRYPTION_KEY` in a password manager or offline secret store. If `KOSH_ENCRYPTION_KEY` is lost, encrypted account masks, narrations, and notes are unrecoverable.
 
 ## Backup
 
@@ -113,20 +113,6 @@ docker compose up -d web
 
 `--no-deps` prevents the repair command from starting or touching PostgreSQL.
 Fresh volumes do not need this repair.
-
-If `pnpm db:verify` reports duplicate import hashes, inspect first:
-
-```bash
-pnpm db:forensics:duplicates
-```
-
-Only when the report shows exact duplicate imported transactions, run the gated cleanup through the safe migration path:
-
-```bash
-KOSH_ALLOW_DEDUPLICATION=true pnpm db:migrate:safe
-```
-
-This creates a backup first, soft-deletes only exact imported duplicates, recomputes affected balances, runs migrations, and verifies guardrails. It does not touch manually-created transactions.
 
 ## Rollback
 

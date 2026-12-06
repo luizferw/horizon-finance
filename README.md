@@ -3,8 +3,9 @@
 Horizon Finance é um fork do Kosh estendido com um motor determinístico de posição financeira, forecast e planejamento de decisões. A infraestrutura do Kosh continua sendo a base; veja [a arquitetura](docs/ARCHITECTURE.md), [o domínio](docs/DOMAIN.md) e [a política de upstream](docs/UPSTREAM.md).
 
 Horizon Finance is a self-hosted personal-finance app for people who want to manage their
-own accounts, transactions, budgets, bills, recurring commitments, goals, CSV
-imports, and reports without handing their ledger to a hosted product.
+own accounts, transactions, budgets, bills, recurring commitments, goals and
+reports without handing their ledger to a hosted product. Transactions come only
+from Open Finance (Pluggy).
 
 It is practical finance software, not financial advice. Verify important
 decisions independently.
@@ -15,11 +16,10 @@ decisions independently.
 
 Inherited from Kosh:
 
-- Accounts, transactions, transfers, categories, tags, and CSV imports.
-- Budgets, bills, recurring transaction drafts, savings goals, and reports.
+- Accounts, transactions, transfers and categories.
+- Budgets, bills, recurring rules, savings goals, and reports.
 - Exact integer-minor-unit money math; no invented foreign-exchange rates.
-- Optional AI-assisted questions through Google Gemini, disabled by default.
-- Optional, read-only external MCP access with per-user tokens.
+- Optional external MCP access with per-user, scoped tokens.
 - PostgreSQL backups, migration verification, and deployment health checks.
 
 Added by Horizon Finance:
@@ -38,7 +38,7 @@ Added by Horizon Finance:
 - **Payment comparator** — ranks à vista against installment plans under hard
   constraints (balance floor, hard reserve, card limit, deadline) and explains
   every verdict. When no option is viable it says so instead of inventing one.
-- **OFX and CSV imports**, idempotent by external id or fingerprint.
+- **Open Finance sync** (Pluggy, read-only), idempotent by external id or fingerprint.
 - **MCP finance tools** so an agent can query the engine — never the tables.
 
 ## Architecture
@@ -63,8 +63,8 @@ facts and return deterministic results. The model may explain those results; it
 never produces them.
 
 Horizon is a pnpm/Turborepo workspace. Normal finance data stays in your
-PostgreSQL database. CSV imports are parsed and stored in that database; Horizon
-does not currently persist uploaded attachments to the storage volume.
+PostgreSQL database; Horizon does not currently persist uploaded attachments to
+the storage volume.
 
 ## Requirements
 
@@ -141,7 +141,6 @@ ones are:
 | `KOSH_ENCRYPTION_KEY` | Production | Base64 32-byte key for selected sensitive columns. |
 | `KOSH_DISABLE_JOBS` | No | Disables in-process background jobs. |
 | `KOSH_ALLOW_SIGN_UP` | No | Opens HTTP sign-up for development and smoke tests; refused in production. |
-| `KOSH_AI_ENABLED` / `GEMINI_API_KEY` | No | Enables the optional Gemini integration. |
 | `KOSH_MCP_ENABLED` | No | Enables the optional external, read-only MCP endpoint. |
 
 Production startup rejects default database credentials, a weak/default auth
@@ -204,9 +203,8 @@ openssl rand -base64 32
 In production this key is required. When configured, Horizon encrypts these
 columns with AES-256-GCM before they are written to PostgreSQL:
 
-- `accounts.account_number_mask`, `accounts.upi_id`, and `accounts.notes`
-- `transactions.notes`, `transactions.narration`, `transactions.counterparty_upi_id`,
-  `transactions.upi_reference`, and `transactions.utr_number`
+- `accounts.account_number_mask`, `accounts.upi_id` (legacy, unused), and `accounts.notes`
+- `transactions.notes` and `transactions.narration`
 - `bills.notes`
 
 The key is not stored in the database. Back it up separately: losing it makes
@@ -217,18 +215,15 @@ a key is introduced; run `pnpm db:encrypt` once to backfill them.
 
 ### Optional external services
 
-AI and MCP are off by default. When `KOSH_AI_ENABLED=true`, Ask Horizon sends the
-question, relevant conversation context, and selected tool results to Google
-Gemini. It does not send the whole database, but it is still an external
-service; leave it disabled if that is not acceptable for your deployment.
-External MCP tokens are read-only and opt-in.
+MCP is off by default. External MCP tokens are opt-in and carry only the scopes
+they were minted with; a token without a write scope is read-only.
 
 Horizon does not claim compliance certification or a security guarantee. See
 [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
 
 ## Operations
 
-Horizon runs pg-boss jobs in the web process by default for recurring drafts,
+Horizon runs pg-boss jobs in the web process by default for recurring rules,
 budget carry-forward, bill checks, and health pulses. Set
 `KOSH_DISABLE_JOBS=true` for constrained environments.
 

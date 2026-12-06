@@ -12,7 +12,7 @@ Next.js (web)          MCP / Horizon
 │ packages/open-finance          │  normalização Pluggy (puro) + cliente REST
 │ packages/planning              │  safe-to-spend, simulação, comparador
 │ packages/forecast              │  projeção diária, recorrências, faturas, parcelas
-│ packages/domain (Kosh)         │  ledger, imports (CSV/OFX), regras, categorias
+│ packages/domain (Kosh)         │  ledger, dedupe, regras, categorias
 │ packages/db (Kosh + extensões) │  PostgreSQL / Drizzle / audit
 └────────────────────────────────┘
 ```
