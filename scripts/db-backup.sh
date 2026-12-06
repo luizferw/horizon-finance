@@ -21,9 +21,9 @@ command -v pg_restore >/dev/null || {
 umask 077
 out_dir="${BACKUP_DIR:-backups}"
 mkdir -p "$out_dir"
-tmp="$(mktemp "$out_dir/.kosh-backup.XXXXXX")"
+tmp="$(mktemp "$out_dir/.horizon-backup.XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
-file="$out_dir/kosh-$(date -u +%Y%m%dT%H%M%SZ)-${tmp##*.}.dump"
+file="$out_dir/horizon-$(date -u +%Y%m%dT%H%M%SZ)-${tmp##*.}.dump"
 
 pg_dump --format=custom --no-owner --no-acl --file "$tmp" "$DATABASE_URL"
 if ! pg_restore --list "$tmp" >/dev/null; then

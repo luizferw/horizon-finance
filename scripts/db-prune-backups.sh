@@ -15,7 +15,13 @@ if [ -n "$protected" ] && [ -f "$protected" ]; then
   kept=1
 fi
 
-mapfile -t backups < <(find "$out_dir" -maxdepth 1 -type f -name 'kosh-*.dump' -print | sort -r)
+# Newest first by the timestamp after the prefix. Backups taken before the
+# rename to Horizon are named kosh-*.dump; they rotate out with the new ones.
+mapfile -t backups < <(
+  find "$out_dir" -maxdepth 1 -type f \( -name 'horizon-*.dump' -o -name 'kosh-*.dump' \) -print |
+    awk '{ name = $0; sub(/.*\//, "", name); sub(/^(horizon|kosh)-/, "", name); print name "\t" $0 }' |
+    sort -r | cut -f2-
+)
 for file in "${backups[@]}"; do
   [ "$file" = "$protected" ] && continue
   if [ "$kept" -lt "$retention" ]; then
