@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { canOpenOutside, RELOCK_AFTER_MS, shouldRelock, staysInApp } from '@/shell/policy';
+import { canOpenOutside, insetsScript, isSite, RELOCK_AFTER_MS, shouldRelock, staysInApp } from '@/shell/policy';
 
 describe('staysInApp', () => {
   it('keeps Horizon pages inside the app', () => {
@@ -42,5 +42,18 @@ describe('shouldRelock', () => {
     expect(shouldRelock(null, 10_000_000)).toBe(false);
     expect(shouldRelock(1_000, 1_000 + RELOCK_AFTER_MS - 1)).toBe(false);
     expect(shouldRelock(1_000, 1_000 + RELOCK_AFTER_MS)).toBe(true);
+  });
+});
+
+describe('insets', () => {
+  it('hands rounded, non-negative dp values to the page', () => {
+    const js = insetsScript({ top: 31.6, bottom: -2 });
+    expect(js).toContain("'--safe-top','32px'");
+    expect(js).toContain("'--safe-bottom','0px'");
+  });
+
+  it('pads natively only off Horizon', () => {
+    expect(isSite('https://finance.luizwitt.dev/plan')).toBe(true);
+    expect(isSite('https://polished-snow-8c85.cloudflareaccess.com/cdn-cgi/access/login/x')).toBe(false);
   });
 });

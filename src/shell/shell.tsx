@@ -8,7 +8,7 @@ import { WebView, type WebViewNavigation, type WebViewProps } from 'react-native
 
 import { colors } from '@/theme';
 
-import { canOpenOutside, shouldRelock, START_URL, staysInApp } from './policy';
+import { canOpenOutside, insetsScript, isSite, shouldRelock, START_URL, staysInApp } from './policy';
 import { LockScreen, OfflineScreen } from './screens';
 
 // WebView 14.x class types don't line up with React 19.3's; the public surface is the same (see Covil).
@@ -30,6 +30,9 @@ export function Shell() {
   const [lockMessage, setLockMessage] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const canGoBack = useRef(false);
+  // Pages outside Horizon (the Cloudflare Access login) don't read the injected
+  // insets, so those get the native padding instead.
+  const [onSite, setOnSite] = useState(true);
   const backgroundSince = useRef<number | null>(null);
   const authenticating = useRef(false);
 
@@ -93,6 +96,13 @@ export function Shell() {
     return () => sub.remove();
   }, [locked]);
 
+  const inject = insetsScript(insets);
+
+  // Insets can change after the first load (rotation, gesture vs. 3-button nav).
+  useEffect(() => {
+    web.current?.injectJavaScript(inject);
+  }, [inject]);
+
   const onShouldStartLoadWithRequest = (req: WebViewNavigation) => {
     if (staysInApp(req.url)) return true;
     if (canOpenOutside(req.url)) Linking.openURL(req.url).catch(() => {});
@@ -100,14 +110,20 @@ export function Shell() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+    // Edge to edge: the page runs under the status bar and the gesture area,
+    // and pads itself with the insets the shell injects (insetsScript), so the
+    // tab bar's black fade reaches the bottom of the screen.
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: onSite ? 0 : insets.top, paddingBottom: onSite ? 0 : insets.bottom }}>
       <Web
         ref={web}
         source={{ uri: START_URL }}
+        injectedJavaScriptBeforeContentLoaded={inject}
+        injectedJavaScript={inject}
         applicationNameForUserAgent="HorizonApp/1"
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         onNavigationStateChange={(nav) => {
           canGoBack.current = nav.canGoBack;
+          setOnSite(isSite(nav.url));
         }}
         onLoadEnd={() => setOffline(false)}
         onError={() => setOffline(true)}

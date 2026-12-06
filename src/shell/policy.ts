@@ -16,6 +16,12 @@ export const ACCESS_ORIGIN = 'https://polished-snow-8c85.cloudflareaccess.com';
 /** The only origins the WebView may show. */
 const ALLOWED = [ORIGIN, ACCESS_ORIGIN];
 
+/** Whether a URL is Horizon itself (which pads for the insets), not the Access login. */
+export function isSite(url: string): boolean {
+  const rest = url.slice(ORIGIN.length);
+  return url.toLowerCase().startsWith(ORIGIN) && (rest === '' || /^[/?#]/.test(rest));
+}
+
 /** Where the app lands; the server redirects to /login when there is no session. */
 export const START_URL = `${ORIGIN}/overview`;
 
@@ -42,6 +48,18 @@ export function staysInApp(url: string): boolean {
 /** Whether a link the app refuses may be handed to the system (browser, mail, phone). */
 export function canOpenOutside(url: string): boolean {
   return /^(https?|mailto|tel):/i.test(url);
+}
+
+/**
+ * Script that hands the phone's real insets to the web app. The Android
+ * WebView reports 0 for env(safe-area-inset-*), so the page reads
+ * --safe-top/--safe-bottom instead (apps/web/app/globals.css). WebView CSS
+ * pixels are dp, the same unit the insets come in.
+ */
+export function insetsScript(insets: { top: number; bottom: number }): string {
+  const top = Math.max(0, Math.round(insets.top));
+  const bottom = Math.max(0, Math.round(insets.bottom));
+  return `(function(){var s=document.documentElement.style;s.setProperty('--safe-top','${top}px');s.setProperty('--safe-bottom','${bottom}px');})();true;`;
 }
 
 /** Lock again when the app has been in the background for at least RELOCK_AFTER_MS. */
