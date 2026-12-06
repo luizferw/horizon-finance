@@ -175,6 +175,12 @@ apps/web ──► @horizon/db · @horizon/domain · @horizon/forecast · @horiz
   plus the only file in the workspace that talks to a third-party API. Read-only by construction.
   See `docs/OPEN-FINANCE.md`.
 
+`apps/mobile` is the Android APK: an Expo shell that shows the web app in a WebView and adds only
+the phone lock and navigation policy (read `apps/mobile/AGENTS.md` and `apps/mobile/docs/CONTEXT.md`).
+It is **outside the pnpm workspace** (`!apps/mobile` in `pnpm-workspace.yaml`) and uses npm with its
+own lockfile, so turbo, `pnpm test` and the Docker image never see it; CI checks it in the `mobile`
+job. Run its commands from `apps/mobile` with npm.
+
 The pure packages know nothing of React, Next.js, Postgres, or MCP. They take normalized
 integer-minor-unit facts and return deterministic results.
 

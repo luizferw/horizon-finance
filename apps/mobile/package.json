@@ -40,8 +40,7 @@
     "ota": "npx -y eas-cli@latest update --channel preview --environment preview --platform android --non-interactive",
     "publish:apk": "bash scripts/publish-apk.sh",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
-    "prepare": "git config core.hooksPath .githooks"
+    "test": "jest"
   },
   "private": true,
   "jest": {

@@ -1,6 +1,8 @@
 packages:
   - apps/*
   - packages/*
+  # The Expo shell keeps its own npm lockfile: React Native's toolchain stays out of the web build.
+  - "!apps/mobile"
 allowBuilds:
   "@google/genai": false
   esbuild: true

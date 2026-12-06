@@ -3,6 +3,7 @@
 **/.turbo
 apps/web/.next
 apps/web/out
+apps/mobile
 **/dist
 data
 backups

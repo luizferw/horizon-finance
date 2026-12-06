@@ -4,7 +4,7 @@ Leia isto antes de trabalhar no projeto.
 
 ## O que é
 
-Casca Android do Horizon Finance (`~/projects/hermes-finance`, no ar em https://finance.luizwitt.dev). O app não tem interface própria: mostra o web num WebView e acrescenta só o que o navegador não dá.
+Casca Android do Horizon Finance (`apps/web` neste mesmo repo, no ar em https://finance.luizwitt.dev). O app não tem interface própria: mostra o web num WebView e acrescenta só o que o navegador não dá.
 
 - **Decisão de 05/12/2026:** uma interface só. O web é responsivo no design do Allot (no celular igual a este app, no desktop o mobile adaptado). Um app React Native próprio lendo `/api/mcp` com token foi proposto e recusado.
 - **Login:** o mesmo do web (e-mail, senha e 2FA por app autenticador). A sessão dura 90 dias e mora no cookie do WebView. Não há tela de token.
