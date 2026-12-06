@@ -5,7 +5,6 @@ import {
   transactions,
   accounts,
   categories,
-  tags,
   budgets,
   bills,
   recurringTransactions,
@@ -61,14 +60,13 @@ export async function getTransactionsForExport(
 /**
  * A portable JSON dump of everything a user owns. Encrypted columns are
  * decrypted on read, so the export is plaintext (it's the user's own data).
- * Join tables for budgets/tags are omitted; pg_dump is the lossless backup.
+ * The budget join table is omitted; pg_dump is the lossless backup.
  */
 export async function getAccountDataExport(userId: string) {
-  const [settings, acc, cats, tg, txns, bdg, bl, rec, goals] = await Promise.all([
+  const [settings, acc, cats, txns, bdg, bl, rec, goals] = await Promise.all([
     db.query.userSettings.findFirst({ where: eq(userSettings.userId, userId) }),
     db.query.accounts.findMany({ where: eq(accounts.userId, userId) }),
     db.query.categories.findMany({ where: eq(categories.userId, userId) }),
-    db.query.tags.findMany({ where: eq(tags.userId, userId) }),
     db.query.transactions.findMany({
       where: and(eq(transactions.userId, userId), isNull(transactions.deletedAt)),
     }),
@@ -93,7 +91,6 @@ export async function getAccountDataExport(userId: string) {
     settings: settings ?? null,
     accounts: acc,
     categories: cats,
-    tags: tg,
     transactions: txns,
     transactionSplits: splits,
     budgets: bdg,

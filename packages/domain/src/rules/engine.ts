@@ -17,7 +17,6 @@ export type RuleConditionField =
 
 export type RuleActionType =
   | "set_category"
-  | "add_tag"
   | "rename_merchant"
   /**
    * Retired: it moved rows out of the review inbox, which no longer exists
@@ -101,7 +100,6 @@ export function matchesRule(tx: RuleTransaction, rule: RuleLike): boolean {
 /** What a rule would change on one transaction. All fields optional. */
 export interface RuleDiff {
   setCategoryId?: string;
-  addTagIds?: string[];
   renameMerchant?: string;
   assignBudgetId?: string;
   linkBillId?: string;
@@ -113,11 +111,6 @@ export function evaluateActions(actions: RuleAction[]): RuleDiff {
     switch (action.type) {
       case "set_category":
         if (action.value) diff.setCategoryId = action.value;
-        break;
-      case "add_tag":
-        if (action.value) {
-          diff.addTagIds = [...(diff.addTagIds ?? []), action.value];
-        }
         break;
       case "rename_merchant":
         if (action.value) diff.renameMerchant = action.value;

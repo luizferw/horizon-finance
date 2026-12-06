@@ -37,14 +37,7 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
-  // ── AI / agent ──────────────────────────────────────────────────────────
-  // Kosh runs fully without any of these; absent key ⇒ deterministic fallback.
-  GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
-  KOSH_AI_ENABLED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
+  // ── MCP ─────────────────────────────────────────────────────────────────
   KOSH_MCP_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -62,9 +55,6 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
-  /** Secret for signing confirmation payloads + (optionally) MCP. Falls back to
-   * BETTER_AUTH_SECRET when unset. */
-  KOSH_MCP_AUTH_SECRET: z.string().optional(),
 
   // ── Open Finance (Pluggy) ───────────────────────────────────────────────
   // Read-only ingestion of accounts, cards, transactions and bills. Hermes
@@ -88,7 +78,7 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
 }).superRefine((cfg, ctx) => {
-  // Checked before the production-only block below, unlike the AI gate: a
+  // Checked before the production-only block below: a
   // half-configured Pluggy integration fails in development too, and it fails as
   // a confusing 401 from a third party rather than as a configuration error.
   if (cfg.PLUGGY_ENABLED && (!cfg.PLUGGY_CLIENT_ID || !cfg.PLUGGY_CLIENT_SECRET)) {
@@ -153,13 +143,6 @@ const envSchema = z.object({
       path: ["KOSH_ENCRYPTION_KEY"],
       message:
         "KOSH_ENCRYPTION_KEY is required in production. Back it up separately; losing it loses encrypted fields.",
-    });
-  }
-  if (cfg.KOSH_AI_ENABLED && !cfg.GEMINI_API_KEY) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["GEMINI_API_KEY"],
-      message: "GEMINI_API_KEY is required when KOSH_AI_ENABLED=true.",
     });
   }
 });

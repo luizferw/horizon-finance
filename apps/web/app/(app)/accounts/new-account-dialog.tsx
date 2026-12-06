@@ -47,7 +47,7 @@ const TYPE_OPTIONS = [
   {
     value: "wallet",
     label: "Wallet",
-    hint: "UPI / prepaid wallet — PhonePe, Paytm, GPay balance",
+    hint: "Prepaid or payment-app balance — Mercado Pago, PicPay",
   },
   {
     value: "credit_card",
@@ -122,7 +122,7 @@ export function NewAccountDialog({
               <FieldLabel htmlFor="acc-name">Name</FieldLabel>
               <Input
                 id="acc-name"
-                placeholder="e.g. HDFC Salary Account"
+                placeholder="e.g. Nubank Conta"
                 {...form.register("name")}
               />
               {errors.name && <FieldError>{errors.name.message}</FieldError>}
@@ -182,7 +182,7 @@ export function NewAccountDialog({
                 <FieldLabel htmlFor="acc-institution">Institution</FieldLabel>
                 <Input
                   id="acc-institution"
-                  placeholder="e.g. HDFC Bank"
+                  placeholder="e.g. Nubank"
                   {...form.register("institution")}
                 />
               </Field>
@@ -199,16 +199,7 @@ export function NewAccountDialog({
                     {...form.register("limit")}
                   />
                 </Field>
-              ) : (
-                <Field>
-                  <FieldLabel htmlFor="acc-upi">UPI ID</FieldLabel>
-                  <Input
-                    id="acc-upi"
-                    placeholder="you@okhdfcbank (optional)"
-                    {...form.register("upiId")}
-                  />
-                </Field>
-              )}
+              ) : null}
             </div>
 
             <Controller

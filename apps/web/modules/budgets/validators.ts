@@ -5,7 +5,7 @@ export const createBudgetSchema = z.object({
   categoryIds: z.array(z.string().uuid()).min(1, "Pick at least one category"),
   /** Planned amount per month, major units. */
   plannedAmount: z.coerce.number().positive("Plan a positive amount"),
-  currencyCode: z.string().length(3).default("INR"),
+  currencyCode: z.string().length(3).default("BRL"),
 });
 
 export const updateBudgetSchema = z.object({

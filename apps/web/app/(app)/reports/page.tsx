@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
 import {
-  getFinancialYearSummary,
+  getYearSummary,
   getMonthlyFlows,
   getNetWorthSeries,
 } from "@/modules/reports/queries";
@@ -25,10 +25,10 @@ export default async function PatternsPage() {
     getPatternsView(user.id),
     getMonthlyFlows(user.id, 8),
     getNetWorthSeries(user.id, 8),
-    getFinancialYearSummary(user.id, settings.financialYearStartMonth),
+    getYearSummary(user.id),
   ]);
   const currency = settings.currencyCode;
-  const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long" }).format(
+  const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long" }).format(
     new Date(),
   );
 

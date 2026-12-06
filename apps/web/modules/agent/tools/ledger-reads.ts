@@ -9,7 +9,7 @@ import {
   listAccounts,
 } from "@/modules/accounts/queries";
 import {
-  getFinancialYearSummary,
+  getYearSummary,
   getMonthlyFlows,
   getNetWorthSeries,
   getRecentCashflow,
@@ -26,15 +26,12 @@ import {
 } from "@/modules/transactions/validators";
 import { getRuleSuggestions, listRuleRuns, listRules } from "@/modules/rules/queries";
 import { getPatternsView } from "@/modules/patterns/queries";
-import { readConfidence } from "@/modules/confidence/queries";
 import { listBills } from "@/modules/bills/queries";
 import { listRecurring } from "@/modules/recurring/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import { listGoals } from "@/modules/goals/queries";
 import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
-import { getImportFile, listImportFiles, listImportMappings } from "@/modules/imports/queries";
-import { getUserSettings } from "@/modules/settings/queries";
-import { isOnboarded } from "@/modules/onboarding/queries";
+import { getUserSettings, hasSavedSettings } from "@/modules/settings/queries";
 import { getSystemHealth } from "@/modules/system/queries";
 import { isJobStale } from "@/modules/system/schedule";
 import {
@@ -43,8 +40,8 @@ import {
   listLinkTargets,
   listSyncRuns,
 } from "@/modules/open-finance/queries";
-import { listCategories, listTags, listTagsWithUsage } from "@/modules/taxonomy/queries";
-import { currencyWarningBlocks, isoDateSchema, monthLabel, read } from "./shared";
+import { listCategories } from "@/modules/taxonomy/queries";
+import { isoDateSchema, monthLabel, read } from "./shared";
 import type { ReadTool } from "../types";
 import { BRAND_SHORT } from "@/lib/brand";
 
@@ -73,14 +70,6 @@ async function findCategoryByName(userId: string, name: string) {
   return category;
 }
 
-async function findTagByName(userId: string, name: string) {
-  const tags = await listTags(userId);
-  const h = name.trim().replace(/^#/, "").toLowerCase();
-  const tag = tags.find((t) => t.name.toLowerCase() === h);
-  if (!tag) throw new Error(`No tag named "${name}".`);
-  return tag;
-}
-
 function iso(value: Date | null | undefined) {
   return value ? value.toISOString() : null;
 }
@@ -98,9 +87,6 @@ function daysBetweenIso(fromIso: string, toIso: string) {
 
 const LEDGER_STATUSES_NOTE =
   "Only transactions in a ledger status (imported, reviewed, posted) count; pending and rejected ones and soft-deleted rows are excluded.";
-
-const DUPLICATE_NOTE =
-  "A suspected duplicate is an incoming row that matched an existing transaction on the same account: the same external id, the same import hash (account + date + amount + description), or — fuzzy — the same amount within one day. It is a hint for review, not a merge; the suspected original is returned so the two can be compared.";
 
 const CONDITION_LABEL: Record<string, string> = {
   description_contains: "description contains",
@@ -121,7 +107,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "search_transactions",
     title: "Search transactions",
     description:
-      "The Transactions page: the full ledger, newest first (by date, then creation time), with the same filters and pagination as the screen. Filters: q (case-insensitive substring of description, merchant or raw bank description — notes and narration are encrypted and cannot be searched), account (by accountId or account name, exact else partial; matches both the source account and the destination of a transfer, archived accounts included; filters.account echoes the account actually used), category (categoryId or name), uncategorized=true (only rows with no category; overrides category), tag (tagId or exact tag name; rows carrying that tag), status, type, from/to (inclusive ISO dates), minAmount/maxAmount (major units, compared against the absolute amount, converted with a 2-decimal exponent exactly as the UI does). page/pageSize (pageSize up to 200, the UI uses 50). Each row has date, description, merchant, raw description, notes, category, account, transfer target account (transfers only), status, type, signed amount in integer minor units (negative = money out of the source account) with its currency, and tags. total is the count of every row matching the filters, not just this page. Rows of every status are returned unless status is set; rejected and pending rows do not count toward balances. Sums are computed here, so never add rows up yourself: pageSums = signed sum of this page's rows per currency, with the row count; totalSums = signed sum of EVERY row matching the filters (all pages), per currency with its count, computed by the database. Both are stored signed amounts (expenses and outgoing transfers negative, income positive) and mix whatever types and statuses the filters let through — filter by type and status (e.g. type=expense) for a spending total; an incoming transfer matched through an account filter keeps the source account's negative sign.",
+      "The Transactions page: the full ledger, newest first (by date, then creation time), with the same filters and pagination as the screen. Filters: q (case-insensitive substring of description, merchant or raw bank description — notes and narration are encrypted and cannot be searched), account (by accountId or account name, exact else partial; matches both the source account and the destination of a transfer, archived accounts included; filters.account echoes the account actually used), category (categoryId or name), uncategorized=true (only rows with no category; overrides category), status, type, from/to (inclusive ISO dates), minAmount/maxAmount (major units, compared against the absolute amount, converted with a 2-decimal exponent exactly as the UI does). page/pageSize (pageSize up to 200, the UI uses 50). Each row has date, description, merchant, raw description, notes, category, account, transfer target account (transfers only), status, type, signed amount in integer minor units (negative = money out of the source account) with its currency. total is the count of every row matching the filters, not just this page. Rows of every status are returned unless status is set; rejected and pending rows do not count toward balances. Sums are computed here, so never add rows up yourself: pageSums = signed sum of this page's rows per currency, with the row count; totalSums = signed sum of EVERY row matching the filters (all pages), per currency with its count, computed by the database. Both are stored signed amounts (expenses and outgoing transfers negative, income positive) and mix whatever types and statuses the filters let through — filter by type and status (e.g. type=expense) for a spending total; an incoming transfer matched through an account filter keeps the source account's negative sign.",
     requiredScope: "finance:read",
     input: z.object({
       q: z.string().max(200).optional().describe("substring of description, merchant or raw description"),
@@ -131,8 +117,6 @@ export const ledgerReadsTools: ReadTool[] = [
       categoryId: uuid.optional(),
       category: z.string().max(150).optional().describe("category name (exact, else partial match)"),
       uncategorized: z.boolean().optional().describe("true = only transactions without a category"),
-      tagId: uuid.optional(),
-      tag: z.string().max(60).optional().describe("tag name (exact, case-insensitive, leading # ignored)"),
       status: transactionStatusSchema.optional(),
       type: transactionTypeSchema.optional(),
       from: isoDateSchema.optional(),
@@ -153,14 +137,12 @@ export const ledgerReadsTools: ReadTool[] = [
       const categoryId = args.uncategorized
         ? undefined
         : (args.categoryId ?? (args.category ? (await findCategoryByName(ctx.userId, args.category)).id : undefined));
-      const tagId = args.tagId ?? (args.tag ? (await findTagByName(ctx.userId, args.tag)).id : undefined);
       const pageSize = args.pageSize ?? args.limit ?? 50;
       const filters = {
         q: args.q ?? args.text,
         accountId,
         categoryId,
         uncategorized: args.uncategorized,
-        tagId,
         status: args.status,
         type: args.type,
         from: args.from,
@@ -186,7 +168,6 @@ export const ledgerReadsTools: ReadTool[] = [
         type: t.type,
         amountMinor: t.amountMinor,
         currency: t.currencyCode,
-        tags: t.transactionTags.map(({ tag }) => tag.name),
       }));
       const pageCount = Math.max(1, Math.ceil(total / pageSize));
       const pageSums = new Map<string, { currency: string; sumMinor: number; count: number }>();
@@ -209,7 +190,6 @@ export const ledgerReadsTools: ReadTool[] = [
             account: account?.name ?? null,
             categoryId: categoryId ?? null,
             uncategorized: args.uncategorized ?? false,
-            tagId: tagId ?? null,
             status: args.status ?? null,
             type: args.type ?? null,
             from: args.from ?? null,
@@ -221,19 +201,6 @@ export const ledgerReadsTools: ReadTool[] = [
           totalSums: totals.map((t) => ({ currency: t.currencyCode, sumMinor: t.sumMinor, count: t.count })),
           transactions: rows,
         },
-        block: {
-          type: "transactions",
-          title: "Transactions",
-          rows: rows.map((r) => ({
-            id: r.id,
-            date: r.date,
-            description: r.description,
-            amountMinor: r.amountMinor,
-            currency: r.currency,
-            category: r.category?.name ?? null,
-          })),
-          moreCount: Math.max(0, total - (page - 1) * pageSize - rows.length),
-        },
       };
     },
   }),
@@ -242,7 +209,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_transaction",
     title: "Get transaction",
     description:
-      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), tags, notes, account and transfer destination, raw bank description, narration, UPI reference, counterparty UPI id, UTR number, external id, extra metadata key/values, the linked bill, suspectedDuplicateOf (on an excluded legacy row: the Open Finance row that replaced it when the sync found the two were the same movement; on older rows: the import-time duplicate hint), and the source: 'Imported from <file>' when it came from a CSV import, 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry'; sourceKind is the same as import, open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so import, recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
+      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), notes, account and transfer destination, raw bank description, narration, external id, extra metadata key/values, the linked bill, suspectedDuplicateOf (on an excluded legacy row: the Open Finance row that replaced it when the sync found the two were the same movement; on older rows: the import-time duplicate hint), and the source: 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry' (typed by hand or imported from a file before PRD R10); sourceKind is the same as open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
     requiredScope: "finance:read",
     input: z.object({ id: uuid }),
     async execute(ctx, args) {
@@ -270,18 +237,13 @@ export const ledgerReadsTools: ReadTool[] = [
             description: split.description,
             category: split.category ? { id: split.category.id, name: split.category.name } : null,
           })),
-          tags: tx.transactionTags.map(({ tag }) => ({ id: tag.id, name: tag.name })),
           notes: tx.notes,
           rawDescription: tx.rawDescription,
           narration: tx.narration,
-          upiReference: tx.upiReference,
-          counterpartyUpiId: tx.counterpartyUpiId,
-          utrNumber: tx.utrNumber,
           externalId: tx.externalId,
           metadata: tx.metadata.map((m) => ({ key: m.key, value: m.value })),
           source: source.label,
           sourceKind: source.kind,
-          importFile: tx.importFile ? { id: tx.importFile.id, fileName: tx.importFile.fileName } : null,
           recurringTransaction: tx.recurringTransaction
             ? { id: tx.recurringTransaction.id, name: tx.recurringTransaction.name }
             : null,
@@ -297,23 +259,6 @@ export const ledgerReadsTools: ReadTool[] = [
             : null,
           createdAt: iso(tx.createdAt),
           updatedAt: iso(tx.updatedAt),
-        },
-      };
-    },
-  }),
-
-  read({
-    name: "get_tags",
-    title: "Tags",
-    description:
-      "Every tag the user has (the tag picker on the Transactions page), by name: id, name, color (null when none was chosen) and transactionCount — how many non-deleted transactions of any status carry it. Tag names are what create_transaction, update_transaction, search_transactions (tag) and add_tag rule actions take. Tags (like categories) cannot be deleted anywhere in the app, so there is no delete tool; an unused tag is simply one with transactionCount 0.",
-    requiredScope: "finance:read",
-    input: z.object({}),
-    async execute(ctx) {
-      const tags = await listTagsWithUsage(ctx.userId);
-      return {
-        forModel: {
-          tags: tags.map((t) => ({ id: t.id, name: t.name, color: t.color, transactionCount: t.transactionCount })),
         },
       };
     },
@@ -351,23 +296,21 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "list_rules",
     title: "List rules",
     description:
-      "Every automation rule, as the Automations page lists them (ordered by priority, then name). Each has name, description, active/paused, runOnImport (runs automatically after a CSV import commit), matchAll (true = every condition must match, AND; false = any, OR), priority (lower runs first), conditions and actions with their stored values and a human label (account, category, tag, bill and budget ids resolved to names; amount values are stored in integer minor units and compared against the absolute transaction amount), and the last run (matched = transactions the conditions selected, applied = transactions actually changed, error, start time).",
+      "Every automation rule, as the Automations page lists them (ordered by priority, then name). Each has name, description, active/paused, runOnImport (runs automatically on the rows each Open Finance sync creates), matchAll (true = every condition must match, AND; false = any, OR), priority (lower runs first), conditions and actions with their stored values and a human label (account, category, bill and budget ids resolved to names; amount values are stored in integer minor units and compared against the absolute transaction amount), and the last run (matched = transactions the conditions selected, applied = transactions actually changed, error, start time).",
     requiredScope: "rules:read",
     input: z.object({}),
     async execute(ctx) {
-      const [rules, settings, accounts, categories, tags, bills, budgets, archivedBudgets] = await Promise.all([
+      const [rules, settings, accounts, categories, bills, budgets, archivedBudgets] = await Promise.all([
         listRules(ctx.userId),
         getUserSettings(ctx.userId),
         listAccounts(ctx.userId),
         listCategories(ctx.userId),
-        listTags(ctx.userId),
         listBills(ctx.userId),
         listBudgetsWithProgress(ctx.userId),
         listArchivedBudgets(ctx.userId),
       ]);
       const accountName = new Map(accounts.map((a) => [a.id, a.name]));
       const categoryName = new Map(categories.map((c) => [c.id, c.name]));
-      const tagName = new Map(tags.map((t) => [t.id, t.name]));
       const billName = new Map(bills.map((b) => [b.bill.id, b.bill.name]));
       const budgetName = new Map([...budgets, ...archivedBudgets].map((b) => [b.id, b.name]));
       const money = (value: string) => {
@@ -387,8 +330,6 @@ export const ledgerReadsTools: ReadTool[] = [
         switch (type) {
           case "set_category":
             return `categorise as ${value ? (categoryName.get(value) ?? "a deleted category") : "nothing"}`;
-          case "add_tag":
-            return `add tag ${value ? (tagName.get(value) ?? "a deleted tag") : "nothing"}`;
           case "rename_merchant":
             return `rename merchant to "${value ?? ""}"`;
           case "mark_reviewed":
@@ -429,19 +370,6 @@ export const ledgerReadsTools: ReadTool[] = [
       });
       return {
         forModel: { currency: settings.currencyCode, rules: full },
-        block: {
-          type: "ruleList",
-          title: "Your rules",
-          rules: full.map((r) => ({
-            id: r.id,
-            name: r.name,
-            isActive: r.isActive,
-            priority: r.priority,
-            conditionCount: r.conditions.length,
-            actionCount: r.actions.length,
-            lastRun: r.lastRun ? { matched: r.lastRun.matched, applied: r.lastRun.applied, at: r.lastRun.startedAt ?? "" } : null,
-          })),
-        },
       };
     },
   }),
@@ -450,7 +378,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_rule_runs",
     title: "Rule runs",
     description:
-      "Recent rule executions, newest first (the Automations page shows 8; default 20, up to 200): rule name (null when the rule was deleted), trigger (manual, import or test), matched (transactions the conditions selected), applied (transactions actually changed — a match already in the target state is not re-applied), error, start and finish time.",
+      "Recent rule executions, newest first (the Automations page shows 8; default 20, up to 200): rule name (null when the rule was deleted), trigger (manual; import = run by an Open Finance sync on the rows it created; test), matched (transactions the conditions selected), applied (transactions actually changed — a match already in the target state is not re-applied), error, start and finish time.",
     requiredScope: "rules:read",
     input: z.object({ limit: z.number().int().min(1).max(200).default(20) }),
     async execute(ctx, args) {
@@ -479,7 +407,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_accounts",
     title: "Accounts",
     description:
-      "The Accounts page. Each account has type (asset = bank, cash, wallet, investment, credit_card, liability), institution, masked number, UPI id, current balance in integer minor units in the account's own currency (opening balance + every imported/reviewed/posted transaction on it + incoming transfers; a credit card's negative balance is what is owed), credit limit (cards) or original principal (liabilities), includeInNetWorth and isArchived. Archived accounts are left out unless includeArchived is true. netWorth is the page header: over non-archived accounts in the user's default currency with includeInNetWorth on, assets = sum of positive balances, liabilities = sum of negative balances (as a positive figure), netWorth = assets − liabilities; foreign-currency accounts are listed but excluded from it, never converted. subtotalsByType sums each type's non-archived balances as the page does.",
+      "The Accounts page. Each account has type (asset = bank, cash, wallet, investment, credit_card, liability), institution, masked number, current balance in integer minor units in the account's own currency (opening balance + every imported/reviewed/posted transaction on it + incoming transfers; a credit card's negative balance is what is owed), credit limit (cards) or original principal (liabilities), includeInNetWorth and isArchived. Archived accounts are left out unless includeArchived is true. netWorth is the page header: over non-archived accounts in the user's default currency with includeInNetWorth on, assets = sum of positive balances, liabilities = sum of negative balances (as a positive figure), netWorth = assets − liabilities; foreign-currency accounts are listed but excluded from it, never converted. subtotalsByType sums each type's non-archived balances as the page does.",
     requiredScope: "finance:read",
     input: z.object({ includeArchived: z.boolean().default(false) }),
     async execute(ctx, args) {
@@ -491,7 +419,6 @@ export const ledgerReadsTools: ReadTool[] = [
         type: a.type,
         institution: a.institution,
         accountNumberMask: a.accountNumberMask,
-        upiId: a.upiId,
         balanceMinor: a.currentBalanceMinor,
         currency: a.currencyCode,
         limitMinor: a.limitMinor,
@@ -519,12 +446,6 @@ export const ledgerReadsTools: ReadTool[] = [
           subtotalsByType: [...subtotals.values()],
           accounts: rows,
         },
-        block: {
-          type: "accounts",
-          title: "Accounts",
-          rows: rows.map((r) => ({ id: r.id, name: r.name, balanceMinor: r.balanceMinor, currency: r.currency })),
-        },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
       };
     },
   }),
@@ -533,7 +454,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_account",
     title: "Account detail",
     description:
-      "The account detail page for one account id: name, type, currency, institution, masked number, UPI id, notes, current balance (minor units; opening balance + its ledger transactions + incoming transfers), opening balance and its date, limit (credit limit for a card, original principal for a liability), includeInNetWorth, isArchived, and the 25 most recent transactions touching it (as source or as transfer destination, every status). For an incoming transfer effectiveAmountMinor is the amount with the sign flipped, i.e. the effect on THIS account, exactly as the page shows it; amountMinor is the stored amount from the source account's side. For a full, filterable history call search_transactions with this accountId. Returns error not_found for an unknown or another user's id.",
+      "The account detail page for one account id: name, type, currency, institution, masked number, notes, current balance (minor units; opening balance + its ledger transactions + incoming transfers), opening balance and its date, limit (credit limit for a card, original principal for a liability), includeInNetWorth, isArchived, and the 25 most recent transactions touching it (as source or as transfer destination, every status). For an incoming transfer effectiveAmountMinor is the amount with the sign flipped, i.e. the effect on THIS account, exactly as the page shows it; amountMinor is the stored amount from the source account's side. For a full, filterable history call search_transactions with this accountId. Returns error not_found for an unknown or another user's id.",
     requiredScope: "finance:read",
     input: z.object({ accountId: uuid }),
     async execute(ctx, args) {
@@ -548,7 +469,6 @@ export const ledgerReadsTools: ReadTool[] = [
           currency: account.currencyCode,
           institution: account.institution,
           accountNumberMask: account.accountNumberMask,
-          upiId: account.upiId,
           notes: account.notes,
           balanceMinor: account.currentBalanceMinor,
           openingBalanceMinor: account.openingBalanceMinor,
@@ -627,15 +547,6 @@ export const ledgerReadsTools: ReadTool[] = [
           netMinor: inflow - outflow,
           points,
         },
-        block: {
-          type: "cashflow",
-          title: "Recorded cashflow",
-          range: `Last ${args.days} days`,
-          currency: settings.currencyCode,
-          inflowMinor: inflow,
-          outflowMinor: outflow,
-          netMinor: inflow - outflow,
-        },
       };
     },
   }),
@@ -674,7 +585,7 @@ export const ledgerReadsTools: ReadTool[] = [
   read({
     name: "get_patterns",
     title: "Spending patterns",
-    description: `The figures on the Patterns page, as computed by the patterns view. Default currency only; ${LEDGER_STATUSES_NOTE} keptMonths/ofMonths: over the months with activity among the last 6 calendar months (current month included), how many had net (income − expense) ≥ 0 — the page reads this as 'You've kept money in X of the last Y months'. avgSavingsRatePct: the average, over those months that had income, of (income − expense) / income, ×100 and rounded (0 when no month had income) — each month weighs the same, so it differs from confidence's 'Keeping X%' (this month only) and the financial-year rate (pooled over the year); see get_methodology reports.savingsRates. thisMonthSpendMinor / lastMonthSpendMinor: total expense this calendar month vs last (expense transactions only, refunds not netted), and spendDeltaMinor = this − last. whereItGoes (the 'Where it goes' bars): this month's spending per category, largest first. drift ('What's shifting'): per category, this month vs last month, sorted by absolute change — currentMinor, priorMinor, deltaMinor = current − prior, deltaPct = round(delta / prior × 100) (null when there was no prior spend), isNew when there was no prior spend; categories spent last month but not this month appear with current 0 and −100%. topCategory: this month's biggest category and its share of this month's spend.`,
+    description: `The figures on the Patterns page, as computed by the patterns view. Default currency only; ${LEDGER_STATUSES_NOTE} keptMonths/ofMonths: over the months with activity among the last 6 calendar months (current month included), how many had net (income − expense) ≥ 0 — the page reads this as 'You've kept money in X of the last Y months'. avgSavingsRatePct: the average, over those months that had income, of (income − expense) / income, ×100 and rounded (0 when no month had income) — each month weighs the same, so it differs from the year rate (pooled over the calendar year); see get_methodology reports.savingsRates. thisMonthSpendMinor / lastMonthSpendMinor: total expense this calendar month vs last (expense transactions only, refunds not netted), and spendDeltaMinor = this − last. whereItGoes (the 'Where it goes' bars): this month's spending per category, largest first. drift ('What's shifting'): per category, this month vs last month, sorted by absolute change — currentMinor, priorMinor, deltaMinor = current − prior, deltaPct = round(delta / prior × 100) (null when there was no prior spend), isNew when there was no prior spend; categories spent last month but not this month appear with current 0 and −100%. topCategory: this month's biggest category and its share of this month's spend.`,
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -721,50 +632,13 @@ export const ledgerReadsTools: ReadTool[] = [
 
   read({
     name: "get_financial_year_summary",
-    title: "Financial year summary",
-    description: `The financial-year panel on the Patterns page ('Earned / Spent / Saved'). The year is the current financial year from the user's settings (financialYearStartMonth, e.g. 4 = April–March). incomeMinor = sum of positive income transactions, expenseMinor = sum of negative expense transactions as a positive figure, netMinor (Saved) = income − expense, savingsRatePct = round(net / income × 100), 0 when there is no income. Default currency only; transfers excluded. ${LEDGER_STATUSES_NOTE} The year-to-date is partial until the year ends.`,
+    title: "Year summary",
+    description: `The year panel on the Patterns page ('Earned / Spent / Saved'). The year is the current calendar year, January to December (label "2026"). incomeMinor = sum of positive income transactions, expenseMinor = sum of negative expense transactions as a positive figure, netMinor (Saved) = income − expense, savingsRatePct = round(net / income × 100), 0 when there is no income. Default currency only; transfers excluded. ${LEDGER_STATUSES_NOTE} The year-to-date is partial until the year ends.`,
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
-      const settings = await getUserSettings(ctx.userId);
-      const fy = await getFinancialYearSummary(ctx.userId, settings.financialYearStartMonth);
-      return {
-        forModel: { currency: settings.currencyCode, financialYearStartMonth: settings.financialYearStartMonth, ...fy },
-      };
-    },
-  }),
-
-  read({
-    name: "get_confidence",
-    title: "Financial confidence",
-    description:
-      "The confidence card on the Overview: a 0–100 composite with band, a one-line read, week delta, streak, 30-day trend and the factors lifting or weighing on it. Five factors, each 0–100; a factor that does not apply is dropped and the base weights are renormalised over the rest (weight is returned); when none applies there is no composite: score 0, band finding, no factors. Liquid balance = the NET balance of non-archived cash, wallet and bank (asset) accounts in the default currency — overdrafts subtract, so it can be negative; it is the same total get_position reports. Runway (base 30%): liquid balance ÷ average monthly expense of the completed months among the last 6 (this month's expense if none); 6 months = 100, 0 or below = 0. Cashflow (20%): this month's savings rate r = (income − expense)/income, score = 35 + 217·r clamped; 32 when spending with no income yet. On plan (15%): budgets with a period this month, 100 − 130 × over/total. Obligations (15%): active bills (tracked on the Bills page, whatever account they are charged to, cards included) whose next due date is within the next 14 days or already past, default currency, at their typed expected amount: 100 if the liquid balance is at least their total ('What's due is covered') else 55 ('What's due exceeds your cash'), minus 35 per overdue bill; the factor is dropped when no such bill exists. Card statements and recurring items are not part of it. Goals (10%): share of goals on pace (achieved counts; a dated goal is on pace when progress ≥ 90% of the elapsed share of its timeline; an undated one when it has any progress). score = round(Σ score×weight). Bands: ≥80 secure, ≥62 steady, ≥42 finding footing, else stretched. A factor is lifting at ≥65 and weighing below 45. onTop = no bill overdue (stored readings from before the review inbox was removed also required an empty inbox). weekDelta = today's score − the latest stored daily reading at least 7 days old (null if none); streakDays = consecutive days back from today whose stored reading was onTop. History comes from snapshots the Overview stores when opened; this tool overlays today's reading in memory and does NOT write one, so asking does not alter the history.",
-    requiredScope: "finance:read",
-    input: z.object({}),
-    async execute(ctx) {
-      const view = await readConfidence(ctx.userId);
-      const factor = (f: (typeof view.factors)[number]) => ({
-        key: f.key,
-        label: f.label,
-        score: f.score,
-        status: f.status,
-        weight: Math.round(f.weight * 1000) / 1000,
-        note: f.note,
-      });
-      return {
-        forModel: {
-          score: view.score,
-          band: view.band,
-          read: view.read,
-          onTop: view.onTop,
-          weekDelta: view.weekDelta,
-          streakDays: view.streakDays,
-          trend: view.trend,
-          factors: view.factors.map(factor),
-          lifting: view.lifting.map((f) => f.key),
-          weighing: view.weighing.map((f) => f.key),
-        },
-      };
+      const [settings, year] = await Promise.all([getUserSettings(ctx.userId), getYearSummary(ctx.userId)]);
+      return { forModel: { currency: settings.currencyCode, ...year } };
     },
   }),
 
@@ -800,7 +674,6 @@ export const ledgerReadsTools: ReadTool[] = [
       }));
       return {
         forModel: { bills: rows },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
       };
     },
   }),
@@ -850,21 +723,6 @@ export const ledgerReadsTools: ReadTool[] = [
         }));
       return {
         forModel: { recurring: rows },
-        block: {
-          type: "recurring",
-          title: "Recurring transactions",
-          rows: rows
-            .filter((r) => r.isActive)
-            .map((r) => ({
-              id: r.id,
-              name: r.name,
-              amountMinor: Math.abs(r.amountMinor),
-              currency: r.currency,
-              interval: r.interval,
-              nextDate: r.nextRunDate,
-            })),
-        },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
       };
     },
   }),
@@ -908,22 +766,6 @@ export const ledgerReadsTools: ReadTool[] = [
           budgets: rows,
           missingPeriods: budgets.filter((b) => !b.hasPeriod).length,
         },
-        block: {
-          type: "budgets",
-          title: "Budget status",
-          period: monthLabel(monthIso),
-          rows: budgets.map((b) => ({
-            id: b.id,
-            name: b.name,
-            plannedMinor: b.plannedMinor,
-            spentMinor: b.spentMinor,
-            remainingMinor: b.remainingMinor,
-            ratio: b.ratio,
-            isOver: b.isOver,
-            currency: b.currencyCode,
-          })),
-        },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
       };
     },
   }),
@@ -932,7 +774,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_archived_budgets",
     title: "Archived budgets",
     description:
-      "Budgets that were archived (the 'Archived' list under the Budgets page), by name. They are excluded from budget progress, the forecast and confidence until restored.",
+      "Budgets that were archived (the 'Archived' list under the Budgets page), by name. They are excluded from budget progress and the forecast until restored.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -986,135 +828,6 @@ export const ledgerReadsTools: ReadTool[] = [
       });
       return {
         forModel: { goals: rows },
-        block: {
-          type: "goals",
-          title: "Savings goals",
-          rows: rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            currentMinor: r.currentMinor,
-            targetMinor: r.targetMinor,
-            ratio: Math.min(1, r.ratio),
-            currency: r.currency,
-            targetDate: r.targetDate,
-          })),
-        },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
-      };
-    },
-  }),
-
-  /* ── imports ───────────────────────────────────────────────────────────── */
-
-  read({
-    name: "get_import_files",
-    title: "Import history",
-    description:
-      "The 'Recent imports' list on the Import page: the 30 most recent CSV uploads, newest first, with file name, target account, status (uploaded → mapped → previewed → committed, or failed), row count, error message, the column mapping and date format used, upload time and commit time. Row-level detail is in get_import_file.",
-    requiredScope: "finance:read",
-    input: z.object({}),
-    async execute(ctx) {
-      const files = await listImportFiles(ctx.userId);
-      return {
-        forModel: {
-          files: files.map((f) => ({
-            id: f.id,
-            fileName: f.fileName,
-            account: f.account ? { id: f.account.id, name: f.account.name } : null,
-            status: f.status,
-            rowCount: f.rowCount,
-            errorMessage: f.errorMessage,
-            columns: f.columns,
-            mapping: f.mapping,
-            dateFormat: f.dateFormat,
-            createdAt: iso(f.createdAt),
-            committedAt: iso(f.committedAt),
-          })),
-        },
-      };
-    },
-  }),
-
-  read({
-    name: "get_import_mappings",
-    title: "Import templates",
-    description:
-      "Saved CSV column mappings (the templates offered by the Import wizard), most recently updated first: name, mapping of CSV columns to fields, and date format.",
-    requiredScope: "finance:read",
-    input: z.object({}),
-    async execute(ctx) {
-      const mappings = await listImportMappings(ctx.userId);
-      return {
-        forModel: {
-          mappings: mappings.map((m) => ({
-            id: m.id,
-            name: m.name,
-            mapping: m.mapping,
-            dateFormat: m.dateFormat,
-            updatedAt: iso(m.updatedAt),
-          })),
-        },
-      };
-    },
-  }),
-
-  read({
-    name: "get_import_file",
-    title: "Import preview",
-    description: `One CSV import with its row-level preview, as the Import wizard shows it: file name, account, status, columns, mapping, date format, error, and the rows in file order (paged; page/pageSize up to 200). Each row has its index, raw CSV values, status (pending = ready to import, approved, rejected, duplicate = excluded by default, error), parsed date, parsed amount in integer minor units (in the account's currency), parsed description, parsed external id, parse error, the transaction it created (after commit) and, for duplicates, the existing transaction it matched (id, description, date, amount). ${DUPLICATE_NOTE} counts tallies every row of the file by status. Returns error not_found for an unknown or another user's id.`,
-    requiredScope: "finance:read",
-    input: z.object({
-      id: uuid,
-      page: z.number().int().min(1).default(1),
-      pageSize: z.number().int().min(1).max(200).default(100),
-    }),
-    async execute(ctx, args) {
-      const file = await getImportFile(ctx.userId, args.id);
-      if (!file) return { forModel: { error: "not_found" } };
-      const counts: Record<string, number> = {};
-      for (const row of file.rows) counts[row.status] = (counts[row.status] ?? 0) + 1;
-      const start = (args.page - 1) * args.pageSize;
-      const rows = file.rows.slice(start, start + args.pageSize);
-      return {
-        forModel: {
-          id: file.id,
-          fileName: file.fileName,
-          account: file.account,
-          currency: file.account?.currencyCode ?? null,
-          status: file.status,
-          rowCount: file.rowCount,
-          columns: file.columns,
-          mapping: file.mapping,
-          dateFormat: file.dateFormat,
-          errorMessage: file.errorMessage,
-          createdAt: iso(file.createdAt),
-          committedAt: iso(file.committedAt),
-          counts,
-          totalRows: file.rows.length,
-          page: args.page,
-          pageSize: args.pageSize,
-          hasMore: start + rows.length < file.rows.length,
-          rows: rows.map((row) => ({
-            id: row.id,
-            rowIndex: row.rowIndex,
-            raw: row.raw,
-            status: row.status,
-            parsedDate: row.parsedDate,
-            parsedAmountMinor: row.parsedAmountMinor,
-            parsedDescription: row.parsedDescription,
-            parsedExternalId: row.parsedExternalId,
-            parseError: row.parseError,
-            transactionId: row.transactionId,
-            duplicateOf: row.duplicateOfTransaction
-              ? {
-                  id: row.duplicateOfTransaction.id,
-                  description: row.duplicateOfTransaction.description,
-                  date: row.duplicateOfTransaction.date,
-                  amountMinor: row.duplicateOfTransaction.amountMinor,
-                }
-              : null,
-          })),
-        },
       };
     },
   }),
@@ -1125,11 +838,11 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_settings",
     title: "Settings",
     description:
-      "The user's regional settings: default currency (every report, net worth, patterns and confidence figure uses only this currency; other currencies are excluded, not converted), locale (number and date formatting), date format, financial year start month (1–12; drives get_financial_year_summary), and country (ISO 3166-1 alpha-2). Country is only recorded — onboarding sets it from the region picked there (India, Pakistan, Bangladesh, Sri Lanka, or US for 'Global'; there is no Brazil option) and nothing in the app reads it: currency, locale, date format and financial year are separate settings, so a country that disagrees with them (e.g. IN with BRL/pt-BR) changes no figure. update_settings can correct it. Defaults (IN, INR, en-IN, dd MMM yyyy, April) apply until settings are saved; isDefault says whether that is the case.",
+      "The user's regional settings: default currency (every report, net worth and patterns figure uses only this currency; other currencies are excluded, not converted), locale (number and date formatting), date format, and country (ISO 3166-1 alpha-2). Country is only recorded; nothing in the app reads it. Year figures (get_financial_year_summary) always use the calendar year. Defaults (BR, BRL, pt-BR, dd MMM yyyy) apply until settings are saved; isDefault says whether that is the case.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
-      const [settings, saved] = await Promise.all([getUserSettings(ctx.userId), isOnboarded(ctx.userId)]);
+      const [settings, saved] = await Promise.all([getUserSettings(ctx.userId), hasSavedSettings(ctx.userId)]);
       return { forModel: { ...settings, isDefault: !saved } };
     },
   }),

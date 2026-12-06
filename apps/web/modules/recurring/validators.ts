@@ -9,7 +9,7 @@ export const createRecurringSchema = z
     categoryId: z.string().uuid().nullish(),
     /** Major units, positive; sign derived from type. */
     amount: z.coerce.number().positive("Amount must be positive"),
-    currencyCode: z.string().length(3).default("INR"),
+    currencyCode: z.string().length(3).default("BRL"),
     description: z.string().min(1).max(300),
     interval: z.enum(["weekly", "monthly", "quarterly", "yearly"]).default("monthly"),
     nextRunDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd"),

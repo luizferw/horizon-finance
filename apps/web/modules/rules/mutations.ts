@@ -15,7 +15,6 @@ import {
   assertBillsOwned,
   assertBudgetsOwned,
   assertCategoriesOwned,
-  assertTagsOwned,
 } from "@/modules/shared/ownership";
 import {
   createRuleSchema,
@@ -37,7 +36,6 @@ async function assertRuleActionsOwned(
   const byType = (type: string) =>
     actions.filter((a) => a.type === type).map((a) => a.value ?? null);
   await assertCategoriesOwned(userId, byType("set_category"));
-  await assertTagsOwned(userId, byType("add_tag"));
   await assertBillsOwned(userId, byType("link_bill"));
   await assertBudgetsOwned(userId, byType("assign_budget"));
 }

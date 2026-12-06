@@ -63,7 +63,6 @@ import {
 } from "@/modules/rules/core";
 import {
   currencyCodeInput,
-  currencyWarningBlocks,
   formatMajor,
   isoDateSchema,
   monthIsoFor,
@@ -88,7 +87,6 @@ import type {
   WriteTool,
   Tool,
   ExecStatus,
-  Scope,
 } from "./types";
 import { BRAND_SHORT } from "@/lib/brand";
 
@@ -165,12 +163,6 @@ const readTools: ReadTool[] = [
       };
       return {
         forModel,
-        block: {
-          type: "figure",
-          title: "Net worth",
-          figure: { label: "Net worth", amountMinor: nw.netWorthMinor, currency: ctx.currency },
-          caption: `This month: kept ${formatMoney(month.netMinor, ctx.currency)}`,
-        },
       };
     },
   }),
@@ -203,11 +195,6 @@ const readTools: ReadTool[] = [
           categoryId: null,
         });
       }
-      const title = args.month
-        ? `Where it went · ${monthLabel(monthIso)}`
-        : args.period === "last_month"
-          ? "Where it went · last month"
-          : "Where it went";
       return {
         forModel: {
           month: monthLabel(monthIso),
@@ -218,13 +205,6 @@ const readTools: ReadTool[] = [
           truncated: rest.length > 0,
           categories: rows,
           currency: ctx.currency,
-        },
-        block: {
-          type: "breakdown",
-          title,
-          currency: ctx.currency,
-          rows: rows.map(({ name, color, spentMinor }) => ({ name, color, spentMinor })),
-          totalMinor: total,
         },
       };
     },
@@ -245,18 +225,11 @@ const readTools: ReadTool[] = [
         getMonthSummaryFor(ctx.userId, thisIso),
       ]);
       const label = (iso: string) =>
-        new Intl.DateTimeFormat("en-IN", { month: "long" }).format(
+        new Intl.DateTimeFormat("en-US", { month: "long" }).format(
           new Date(`${iso.slice(0, 7)}-01T00:00:00`),
         );
       return {
         forModel: { last: { ...a, label: label(lastIso) }, current: { ...b, label: label(thisIso) }, currency: ctx.currency },
-        block: {
-          type: "comparison",
-          title: "This month vs last",
-          currency: ctx.currency,
-          a: { label: label(lastIso), ...a },
-          b: { label: label(thisIso), ...b },
-        },
       };
     },
   }),
@@ -280,8 +253,6 @@ const readTools: ReadTool[] = [
       }));
       return {
         forModel: { commitments: rows, currency: ctx.currency },
-        block: { type: "commitments", title: "Coming up", currency: ctx.currency, rows },
-        blocks: currencyWarningBlocks(ctx.currency, rows.map((row) => row.currency)),
       };
     },
   }),
@@ -313,13 +284,6 @@ const readTools: ReadTool[] = [
           currency: ctx.currency,
           method: "largest absolute category changes, current month versus prior month",
           changes: rows,
-        },
-        block: {
-          type: "anomalies",
-          title: "Largest spending changes",
-          currency: ctx.currency,
-          rows,
-          note: "Category changes compared with last month. This highlights movement; it does not identify fraud.",
         },
       };
     },
@@ -363,7 +327,6 @@ const readTools: ReadTool[] = [
       ].filter((item): item is { label: string; detail: string; href: string } => item !== null);
       return {
         forModel: { complete: items.length === 0, missing: items.map((item) => item.label) },
-        block: { type: "missingData", title: "Data readiness", items },
       };
     },
   }),
@@ -399,11 +362,11 @@ const readTools: ReadTool[] = [
   read({
     name: "propose_rule",
     title: "Propose a rule (dry run)",
-    description: `Build a deterministic rule from typed conditions and actions — the same vocabulary and name resolution as create_rule — and DRY-RUN it against the ledger. Does NOT save or activate anything. ${RULE_SEMANTICS} Scan: every non-deleted transaction in status pending, imported, reviewed or posted (rejected rows are never touched by rules); scannedCount is that total, matchedCount how many the conditions select. alreadyInTargetCount is how many of those matches the actions would leave unchanged (category already set, merchant already renamed, every tag already present), so matchedCount − alreadyInTargetCount is what run_rule would report as applied right now. sample: up to 8 matched rows, newest first, each with date, description, signed amount in minor units, currency, current category and status, and wouldChange. resolved echoes the conditions and actions as stored (names resolved to ids, amounts converted to minor units). Always propose before creating.`,
+    description: `Build a deterministic rule from typed conditions and actions — the same vocabulary and name resolution as create_rule — and DRY-RUN it against the ledger. Does NOT save or activate anything. ${RULE_SEMANTICS} Scan: every non-deleted transaction in status pending, imported, reviewed or posted (rejected rows are never touched by rules); scannedCount is that total, matchedCount how many the conditions select. alreadyInTargetCount is how many of those matches the actions would leave unchanged (category already set, merchant already renamed), so matchedCount − alreadyInTargetCount is what run_rule would report as applied right now. sample: up to 8 matched rows, newest first, each with date, description, signed amount in minor units, currency, current category and status, and wouldChange. resolved echoes the conditions and actions as stored (names resolved to ids, amounts converted to minor units). Always propose before creating.`,
     requiredScope: "rules:read",
     input: ruleDefinitionInput,
     async execute(ctx, args) {
-      const { definition, when, then, conditionLabels, actionLabels } = await resolveRuleDefinition(ctx, args);
+      const { definition, when, then } = await resolveRuleDefinition(ctx, args);
       const [preview, categories] = await Promise.all([
         rulePreview(ctx, definition),
         listCategories(ctx.userId),
@@ -433,24 +396,6 @@ const readTools: ReadTool[] = [
           sample,
           warning: broad ? "This looks broad — consider narrowing the conditions before activating." : undefined,
           note: "Not saved. Call create_rule to activate after the user confirms.",
-        },
-        block: {
-          type: "ruleDraft",
-          draft: {
-            name: definition.name,
-            matchAll: definition.matchAll,
-            conditions: definition.conditions.map((c, i) => ({ field: c.field, value: c.value, label: conditionLabels[i]! })),
-            actions: definition.actions.map((a, i) => ({ type: a.type, value: a.value ?? null, label: actionLabels[i]! })),
-            matchedCount: preview.matchedCount,
-            scannedCount: preview.scannedCount,
-            sample: sample.map((s) => ({
-              description: s.description,
-              date: s.date,
-              amountMinor: s.amountMinor,
-              currency: s.currency,
-            })),
-            warning: broad ? "This looks broad — consider narrowing the conditions before activating." : undefined,
-          },
         },
       };
     },
@@ -877,7 +822,7 @@ const writeTools: WriteTool[] = [
     name: "run_rule",
     title: "Run rule now",
     description:
-      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, add_tag adds the tag, rename_merchant sets the merchant; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed, tag already present — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
+      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, rename_merchant sets the merchant; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
     risk: "sensitive",
     requiredScope: "rules:write",
     input: z.object({ id: z.string().uuid() }),
@@ -1219,7 +1164,3 @@ export const TOOLS: Tool[] = [
 ];
 export const MCP_TOOLS: Tool[] = TOOLS;
 export const TOOL_BY_NAME = new Map<string, Tool>(TOOLS.map((t) => [t.name, t]));
-
-export function toolsForScopes(scopes: Scope[]): Tool[] {
-  return TOOLS.filter((t) => scopes.includes(t.requiredScope));
-}

@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/command";
 import { MORE_NAV, PRIMARY_NAV, SETTINGS_NAV } from "@/components/app-shell/nav";
 import { formatAmount, formatDateShort } from "@/lib/format";
-import { useQuickAdd } from "@/hooks/use-quick-add";
 
 const CommandMenuContext = React.createContext<{
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -107,17 +106,6 @@ export function CommandMenuProvider({
     [router],
   );
 
-  // Quick-add: "coffee 180 upi" -> a transaction draft, saved in one keystroke.
-  // Shared brain with the Home ask bar and the mobile sheet.
-  const qa = useQuickAdd(query, {
-    enabled: open,
-    onSaved: () => {
-      onOpenChange(false);
-      router.refresh();
-    },
-  });
-  const { draft, account: draftAccount, canSave: canQuickAdd } = qa;
-
   const term = query.trim().toLowerCase();
   const hasQuery = term.length > 0;
   const matches = (label: string) => !hasQuery || label.toLowerCase().includes(term);
@@ -133,9 +121,7 @@ export function CommandMenuProvider({
   // Default highlight: a matched transaction (jump-to-match), else the top
   // command. Recomputed only when the candidate set changes; arrow-key
   // navigation in between is preserved via `active`.
-  const defaultActive = canQuickAdd
-    ? "qa-add"
-    : hasResults
+  const defaultActive = hasResults
     ? `tx-${results[0]!.id}`
     : createItems[0]
       ? createItems[0].label
@@ -170,28 +156,6 @@ export function CommandMenuProvider({
           onValueChange={setQuery}
         />
         <CommandList>
-          {canQuickAdd && (
-            <>
-              <CommandGroup heading="Quick add">
-                <CommandItem value="qa-add" onSelect={() => qa.save()}>
-                  <HugeiconsIcon icon={PlusSignIcon} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {draft!.description || draft!.merchant || "Transaction"}
-                    {draft!.method ? ` · ${draft!.method}` : ""}
-                    {draft!.categoryHint ? ` · #${draft!.categoryHint}` : ""}
-                    <span className="text-muted-foreground"> → {draftAccount!.name}</span>
-                  </span>
-                  <span className="ml-2 shrink-0 font-amount tabular-nums">
-                    {formatAmount(
-                      draft!.type === "income" ? draft!.amountMinor : -draft!.amountMinor,
-                      draftAccount!.currencyCode,
-                    )}
-                  </span>
-                </CommandItem>
-              </CommandGroup>
-              <CommandSeparator />
-            </>
-          )}
           {showTransactions && hasResults && (
             <CommandGroup heading="Transactions">
               {results.map((tx) => (

@@ -6,7 +6,6 @@ import {
   budgets,
   categories,
   db,
-  tags,
 } from "@kosh/db";
 import { ApiError } from "./api";
 
@@ -26,7 +25,7 @@ function distinctIds(ids: ReadonlyArray<string | null | undefined>): string[] {
 
 async function assertOwned(
   userId: string,
-  table: typeof accounts | typeof categories | typeof tags | typeof bills | typeof budgets,
+  table: typeof accounts | typeof categories | typeof bills | typeof budgets,
   ids: ReadonlyArray<string | null | undefined>,
   label: string,
 ): Promise<void> {
@@ -53,13 +52,6 @@ export function assertCategoriesOwned(
   ids: ReadonlyArray<string | null | undefined>,
 ): Promise<void> {
   return assertOwned(userId, categories, ids, "Category");
-}
-
-export function assertTagsOwned(
-  userId: string,
-  ids: ReadonlyArray<string | null | undefined>,
-): Promise<void> {
-  return assertOwned(userId, tags, ids, "Tag");
 }
 
 export function assertBillsOwned(

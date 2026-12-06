@@ -56,7 +56,6 @@ const CONDITION_OPTIONS = [
 
 const ACTION_OPTIONS = [
   { value: "set_category", label: "Set category" },
-  { value: "add_tag", label: "Add tag" },
   { value: "rename_merchant", label: "Rename merchant" },
 ] as const;
 
@@ -81,7 +80,6 @@ interface RuleForm {
 export function NewRuleDialog({
   accounts,
   categories,
-  tags,
   currencyCode,
   defaultOpen = false,
   defaultContains,
@@ -89,7 +87,6 @@ export function NewRuleDialog({
 }: {
   accounts: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string }>;
-  tags: Array<{ id: string; name: string }>;
   currencyCode: string;
   defaultOpen?: boolean;
   defaultContains?: string;
@@ -188,7 +185,7 @@ export function NewRuleDialog({
               <FieldLabel htmlFor="rule-name">Name</FieldLabel>
               <Input
                 id="rule-name"
-                placeholder="e.g. Swiggy to Eating Out"
+                placeholder="e.g. iFood to Restaurants"
                 {...form.register("name")}
               />
               {form.formState.errors.name && (
@@ -335,7 +332,6 @@ export function NewRuleDialog({
               <ActionValueField
                 type={actionType}
                 categories={categories}
-                tags={tags}
                 value={form.watch("actionValue")}
                 onChange={(value) => form.setValue("actionValue", value)}
                 register={form.register("actionValue")}
@@ -438,7 +434,7 @@ function ConditionValueField({
         type={field.startsWith("amount_") ? "number" : "text"}
         step="0.01"
         inputMode={field.startsWith("amount_") ? "decimal" : undefined}
-        placeholder={field.startsWith("amount_") ? "0.00" : "e.g. swiggy"}
+        placeholder={field.startsWith("amount_") ? "0.00" : "e.g. ifood"}
         {...register}
       />
       {field.startsWith("amount_") && (
@@ -452,7 +448,6 @@ function ConditionValueField({
 function ActionValueField({
   type,
   categories,
-  tags,
   value,
   onChange,
   register,
@@ -460,7 +455,6 @@ function ActionValueField({
 }: {
   type: RuleActionInput["type"];
   categories: Array<{ id: string; name: string }>;
-  tags: Array<{ id: string; name: string }>;
   value: string;
   onChange: (value: string) => void;
   register: UseFormRegisterReturn;
@@ -487,33 +481,13 @@ function ActionValueField({
     );
   }
 
-  if (type === "add_tag") {
-    return (
-      <Field data-invalid={!!error}>
-        <FieldLabel>Tag</FieldLabel>
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Pick tag" />
-          </SelectTrigger>
-          <SelectContent>
-            {tags.map((tag) => (
-              <SelectItem key={tag.id} value={tag.id}>
-                #{tag.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {error && <FieldError>{error}</FieldError>}
-      </Field>
-    );
-  }
 
   return (
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor="rule-action-value">Value</FieldLabel>
       <Input
         id="rule-action-value"
-        placeholder="e.g. Swiggy"
+        placeholder="e.g. iFood"
         {...register}
       />
       {error && <FieldError>{error}</FieldError>}

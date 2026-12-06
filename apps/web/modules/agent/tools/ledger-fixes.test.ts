@@ -7,9 +7,7 @@ import {
   bills,
   categories,
   db,
-  tags,
   transactionMetadata,
-  transactionTags,
   transactions,
   userSettings,
   users,
@@ -63,8 +61,8 @@ async function write(name: string, args: Record<string, unknown>) {
 
 beforeAll(async () => {
   await db.insert(users).values({ id: userId, name: "Ledger fixes probe", email: `${userId}@kosh.test` });
-  // An Indian default country with Brazilian money, as onboarding left it for the real user.
-  await db.insert(userSettings).values({ userId, country: "IN", currencyCode: "BRL", locale: "pt-BR" });
+  // A country that disagrees with the currency, for update_settings to correct.
+  await db.insert(userSettings).values({ userId, country: "US", currencyCode: "BRL", locale: "pt-BR" });
   const [bank, wallet] = await db
     .insert(accounts)
     .values([
@@ -87,8 +85,6 @@ beforeAll(async () => {
   ids.market = market!.id;
   ids.fun = fun!.id;
   ids.home = home!.id;
-  const [tag] = await db.insert(tags).values({ userId, name: "viagem" }).returning({ id: tags.id });
-  ids.tag = tag!.id;
 
   const base = { userId, accountId: ids.bank, type: "expense" as const, currencyCode: "BRL", date: today };
   const [groceries, cinema, homeGoods, pending, synced, utility] = await db
@@ -108,7 +104,6 @@ beforeAll(async () => {
   ids.pending = pending!.id;
   ids.synced = synced!.id;
   ids.utility = utility!.id;
-  await db.insert(transactionTags).values({ transactionId: ids.homeGoods, tagId: ids.tag });
   await db.insert(transactionMetadata).values({ transactionId: ids.synced, key: "open_finance.provider", value: "pluggy" });
 
   const [bill] = await db
@@ -155,17 +150,6 @@ describe("propose_rule", () => {
     expect(byDescription["GIASSI SUPERMERCADO"]).toMatchObject({ category: "Mercado", wouldChange: false });
     expect(byDescription["GIASSI LAR"]).toMatchObject({ category: "Casa", wouldChange: true, amountMinor: -2_000 });
   });
-
-  it("accepts add_tag like create_rule", async () => {
-    const out = await read("propose_rule", {
-      name: "Tag giassi",
-      conditions: [{ field: "description_contains", value: "giassi" }],
-      actions: [{ type: "add_tag", value: "#viagem" }],
-    });
-    expect(out.then).toBe("add tag #viagem");
-    expect(out.matchedCount).toBe(2);
-    expect(out.alreadyInTargetCount).toBe(1);
-  });
 });
 
 describe("get_spending_breakdown", () => {
@@ -209,28 +193,9 @@ describe("search_transactions", () => {
     expect(out.pageSums[0].count).toBe(1);
   });
 
-  it("filters by tag name and by type/status for a spending total", async () => {
-    const tagged = await read("search_transactions", { tag: "viagem" });
-    expect(tagged.transactions.map((t: any) => t.description)).toEqual(["GIASSI LAR"]);
+  it("filters by type/status for a spending total", async () => {
     const spend = await read("search_transactions", { type: "expense", status: "posted", from: monthRange(today).start });
     expect(spend.totalSums).toEqual([{ currency: "BRL", sumMinor: -20_000, count: 4 }]);
-    await expect(read("search_transactions", { tag: "nope" })).rejects.toThrow(/No tag named/);
-  });
-});
-
-describe("get_tags", () => {
-  it("lists tags with how many transactions carry each", async () => {
-    const out = await read("get_tags");
-    expect(out.tags).toEqual([expect.objectContaining({ name: "viagem", transactionCount: 1 })]);
-  });
-});
-
-describe("get_confidence", () => {
-  it("does not call bills covered when the net liquid balance is negative", async () => {
-    const out = await read("get_confidence");
-    const obligations = out.factors.find((f: any) => f.key === "obligations");
-    // -457 200 + 15 000 is below the 2 690 due; summing only positive balances read 15 000 as covered.
-    expect(obligations).toMatchObject({ score: 55, note: "What's due exceeds your cash" });
   });
 });
 
@@ -260,15 +225,13 @@ describe("run_rule", () => {
     const created = await write("create_rule", {
       name: `Giassi ${stamp}`,
       conditions: [{ field: "description_contains", value: "giassi" }],
-      actions: [
-        { type: "set_category", value: "Mercado" },
-        { type: "add_tag", value: "viagem" },
-      ],
+      actions: [{ type: "set_category", value: "Mercado" }],
     });
     const ruleId = created.data.id as string;
     const first = await write("run_rule", { id: ruleId });
-    expect(first.detail).toBe("2 matched, 2 changed, 0 already in the target state");
-    // Everything now has the category and the tag: a re-run changes nothing.
+    // GIASSI SUPERMERCADO is already in Mercado; only GIASSI LAR changes.
+    expect(first.detail).toBe("2 matched, 1 changed, 1 already in the target state");
+    // Everything now has the category: a re-run changes nothing.
     const second = await write("run_rule", { id: ruleId });
     expect(second.detail).toBe("2 matched, 0 changed, 2 already in the target state");
   });
@@ -276,7 +239,7 @@ describe("run_rule", () => {
 
 describe("settings", () => {
   it("lets update_settings correct the country", async () => {
-    expect(await read("get_settings")).toMatchObject({ country: "IN", currencyCode: "BRL", isDefault: false });
+    expect(await read("get_settings")).toMatchObject({ country: "US", currencyCode: "BRL", isDefault: false });
     const saved = await write("update_settings", { country: "br" });
     expect(saved.data).toMatchObject({ country: "BR", currency: "BRL" });
     expect(await read("get_settings")).toMatchObject({ country: "BR", isDefault: false });

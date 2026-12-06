@@ -13,7 +13,6 @@ beforeEach(() => {
   vi.stubEnv("APP_URL", "https://kosh.example.test");
   vi.stubEnv("BETTER_AUTH_SECRET", "0123456789abcdef0123456789abcdef");
   vi.stubEnv("KOSH_ENCRYPTION_KEY", strongKey);
-  vi.stubEnv("KOSH_AI_ENABLED", "false");
   vi.stubEnv("KOSH_MCP_ENABLED", "false");
   vi.stubEnv("KOSH_MCP_ALLOW_ANONYMOUS", "false");
   vi.stubEnv("PLUGGY_ENABLED", "false");

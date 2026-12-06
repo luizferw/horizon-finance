@@ -62,7 +62,7 @@ import {
 } from "@/modules/recurring/mutations";
 import type { CreateRecurringInput, UpdateRecurringInput } from "@/modules/recurring/validators";
 import { getTransaction, listUnlinkedExpenseCandidates } from "@/modules/transactions/queries";
-import type { ConfirmField, ExecStatus, ReadTool, ResponseBlock, WriteTool } from "../types";
+import type { ConfirmField, ExecStatus, ReadTool, WriteTool } from "../types";
 import {
   currencyCodeInput,
   formatMajor,
@@ -84,7 +84,6 @@ function completed(title: string, detail?: string) {
     status: "completed" as ExecStatus,
     title,
     detail,
-    block: { type: "result", status: "completed", title, detail } as ResponseBlock,
   };
 }
 

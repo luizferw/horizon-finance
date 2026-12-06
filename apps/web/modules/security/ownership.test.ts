@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import {
   accounts,
-  aiConversations,
-  aiMessages,
   auditLogs,
   categories,
   db,
@@ -12,10 +10,7 @@ import {
   transactions,
   users,
 } from "@kosh/db";
-import {
-  bulkCategorizeCore,
-  createTransactionCore,
-} from "@/modules/transactions/mutations";
+import { bulkCategorizeCore } from "@/modules/transactions/mutations";
 import { getNetWorthSummary, recomputeAccountBalances } from "@/modules/accounts/queries";
 import { getMonthSummaryFor } from "@/modules/reports/queries";
 
@@ -28,7 +23,6 @@ let accountEuro: string;
 let categoryB: string;
 let txA: string;
 let txEuro: string;
-let conversationB: string;
 
 beforeAll(async () => {
   await db.insert(users).values([
@@ -38,8 +32,8 @@ beforeAll(async () => {
   const [a, b, euro] = await db
     .insert(accounts)
     .values([
-      { userId: userA, name: `A ${stamp}`, type: "asset", currencyCode: "INR" },
-      { userId: userB, name: `B ${stamp}`, type: "asset", currencyCode: "INR" },
+      { userId: userA, name: `A ${stamp}`, type: "asset", currencyCode: "BRL" },
+      { userId: userB, name: `B ${stamp}`, type: "asset", currencyCode: "BRL" },
       {
         userId: userA,
         name: `A EUR ${stamp}`,
@@ -58,11 +52,6 @@ beforeAll(async () => {
     .values({ userId: userB, name: `B cat ${stamp}` })
     .returning({ id: categories.id });
   categoryB = cat!.id;
-  const [conversation] = await db
-    .insert(aiConversations)
-    .values({ userId: userB, title: `Ownership probe ${stamp}` })
-    .returning({ id: aiConversations.id });
-  conversationB = conversation!.id;
   // Ledger rows arrive only from the Open Finance sync (PRD R10), so the
   // fixtures are written directly, as the sync would.
   const [probe, euroProbe] = await db
@@ -75,7 +64,7 @@ beforeAll(async () => {
         status: "posted",
         date: "2026-07-01",
         amountMinor: -1000,
-        currencyCode: "INR",
+        currencyCode: "BRL",
         description: "ownership probe",
       },
       {
@@ -104,20 +93,6 @@ afterAll(async () => {
 });
 
 describe("ownership guards", () => {
-  it("refuses a hand-made transaction outright, own account or not (PRD R10)", async () => {
-    for (const accountId of [accountA, accountB]) {
-      await expect(
-        createTransactionCore(userA, {
-          accountId,
-          type: "expense",
-          date: "2026-07-01",
-          amount: 10,
-          description: "manual entry",
-        }),
-      ).rejects.toMatchObject({ status: 409, code: "open_finance_only" });
-    }
-  });
-
   it("rejects bulk categorize with another user's category", async () => {
     await expect(
       bulkCategorizeCore(userA, { ids: [txA], categoryId: categoryB }),
@@ -126,21 +101,13 @@ describe("ownership guards", () => {
 
   it("rejects cross-owner child rows at the database boundary", async () => {
     await expect(
-      db.insert(aiMessages).values({
-        conversationId: conversationB,
-        userId: userA,
-        role: "user",
-        text: "cross-user message",
-      }),
-    ).rejects.toThrow();
-    await expect(
       db.insert(transactions).values({
         userId: userA,
         accountId: accountB,
         type: "expense",
         date: "2026-07-01",
         amountMinor: -100,
-        currencyCode: "INR",
+        currencyCode: "BRL",
         description: "cross-user transaction",
       }),
     ).rejects.toThrow();
@@ -151,7 +118,7 @@ describe("ownership guards", () => {
         name: "cross-user recurring",
         type: "expense",
         amountMinor: -100,
-        currencyCode: "INR",
+        currencyCode: "BRL",
         description: "cross-user recurring",
         nextRunDate: "2026-08-01",
       }),

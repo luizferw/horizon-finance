@@ -29,7 +29,6 @@ jobs:
       BETTER_AUTH_SECRET: ci-secret-0123456789abcdef0123456789
       APP_URL: http://localhost:3000
       KOSH_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      KOSH_AI_ENABLED: "false"
       KOSH_MCP_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4

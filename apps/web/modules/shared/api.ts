@@ -49,15 +49,9 @@ const hits = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimit(req: Request, userId: string): NextResponse | null {
   if (!unsafeMethods.has(req.method)) return null;
-  const path = new URL(req.url).pathname;
-  const bucket = path.startsWith("/api/imports")
-    ? "imports"
-    : path.startsWith("/api/agent")
-      ? "agent"
-      : "write";
-  const limit = bucket === "write" ? 60 : 20;
+  const limit = 60;
   const now = Date.now();
-  const key = `${userId}:${bucket}`;
+  const key = `${userId}:write`;
   const entry = hits.get(key);
   if (!entry || entry.resetAt <= now) {
     hits.set(key, { count: 1, resetAt: now + 60_000 });

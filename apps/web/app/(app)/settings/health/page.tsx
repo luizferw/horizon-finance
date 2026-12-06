@@ -153,7 +153,7 @@ export default async function HealthPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        {job.lastRunAt ? job.lastRunAt.toLocaleString("en-IN") : "Never"}
+                        {job.lastRunAt ? job.lastRunAt.toLocaleString("pt-BR") : "Never"}
                       </TableCell>
                       <TableCell className="text-right font-amount">
                         {job.lastDurationMs ? `${job.lastDurationMs}ms` : "-"}

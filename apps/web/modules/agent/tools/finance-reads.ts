@@ -1,6 +1,5 @@
 import "server-only";
 import { z } from "zod";
-import { formatMoney } from "@kosh/domain";
 import { BUDGET_ESTIMATE_SOURCE } from "@hermes-finance/forecast";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
@@ -166,7 +165,7 @@ export const METHODOLOGY = {
       "Match window: 5 days either side of the occurrence date (2 for weekly rules), so a payday moved by a weekend or holiday still matches. Amount tolerance for an automatic match: ±20% of the rule's amount, same sign.",
       "Evidence, strongest first: a settlement recorded by an earlier run (stable — a second row arriving later does not undo it; it is reported as duplicateSuspectIds); a row that names the rule (an approved draft, method explicit_link), matched to the nearest occurrence in the window; an automatic match on the rule's account, only when the row is the single candidate for the occurrence and the occurrence the single one for the row. Otherwise NEEDS_REVIEW — the engine never picks.",
       "Status: SETTLED, NEEDS_REVIEW, EXPECTED (date today or later, nothing yet), LATE (past its date, inside the window: still owed, projected on today at MEDIUM), MISSED (past the window with no row: reported, no longer projected).",
-      "Settlements are stored with unique (rule, occurrence date) and unique (transaction), so reconciliation is idempotent. It runs after each Open Finance sync, CSV import commit and recurring job run. A pending draft of the recurring job for an occurrence another row settled is rejected and pointed at that row (restorable from the transaction detail on the Transactions page, or restore_transactions). Duplicate detection on import ignores pending recurring drafts, so the bank's row is never held back as a duplicate of the guess.",
+      "Settlements are stored with unique (rule, occurrence date) and unique (transaction), so reconciliation is idempotent. It runs after each Open Finance sync and recurring job run. A pending draft of the recurring job for an occurrence another row settled is rejected and pointed at that row (restorable from the transaction detail on the Transactions page, or restore_transactions). The sync's duplicate detection ignores pending recurring drafts, so the bank's row is never held back as a duplicate of the guess.",
       "Statement check: per liquid account, ledger balance against the latest institution balance; differenceMinor = statement − ledger. Reported, never corrected.",
     ],
   },
@@ -268,7 +267,6 @@ export const METHODOLOGY = {
       "search_transactions",
       "propose_rule",
       "run_rule",
-      "get_confidence",
     ],
     ledgerScope:
       "Every report reads recorded facts only (never the forecast): non-deleted transactions in a ledger status (imported, reviewed, posted — pending and rejected never count), in the user's default currency (other currencies are excluded, never converted). Months are calendar months; the current month is to date. 'Today' is the date in the server's time zone (the container's TZ, UTC unless configured), which can be a day ahead of the user's local date late in the evening.",
@@ -279,10 +277,9 @@ export const METHODOLOGY = {
     comparePeriods:
       "compare_periods: income/expense/net of this month to date versus all of last month (so early in a month 'this month' is naturally lower). find_unusual_spending and get_patterns.drift compare the same two months per category: delta = current − prior, deltaPct = round(delta / prior × 100), null and isNew when there was no prior spend, sorted by absolute delta.",
     savingsRates: [
-      "Three different savings rates exist and answer different questions; quote the one that matches the question and say which.",
+      "Two different savings rates exist and answer different questions; quote the one that matches the question and say which.",
       "get_patterns.avgSavingsRatePct: the plain average of each month's (income − expense) / income over the months with activity among the last 6 calendar months (current partial month included) that had income, ×100 rounded. Each month weighs the same regardless of size, so months of −25%, +11%, −14%, −20%, +25%, +26% average to about 0.",
-      "get_confidence cashflow note 'Keeping X% of what you earn': this calendar month only, (income − expense) / income so far this month.",
-      "get_financial_year_summary.savingsRatePct: the whole financial year to date pooled, round((Σ income − Σ expense) / Σ income × 100) — weighted by money, not by month.",
+      "get_financial_year_summary.savingsRatePct: the whole calendar year to date pooled, round((Σ income − Σ expense) / Σ income × 100) — weighted by money, not by month.",
     ],
     cashFlowWindow:
       "get_cash_flow(days=N) runs from the date N days ago through today inclusive, so it has N+1 daily points (days with nothing are zero). Per day inflow = positive income/expense amounts (a refund counts as inflow), outflow = negative ones as a positive figure; transfers excluded.",
@@ -293,14 +290,8 @@ export const METHODOLOGY = {
     ruleMatching: [
       "Rules (propose_rule, run_rule, create_rule, runOnImport) scan every non-deleted transaction in status pending, imported, reviewed or posted, of any date — the whole ledger, not a recent window; rejected rows are never touched. Conditions that can be expressed in SQL pre-filter the scan, but every row is still judged in memory by the same predicate, so the pre-filter never changes the result.",
       "description_contains matches description or merchant, case-insensitive substring; raw_text_contains matches the raw bank description or the (encrypted) narration; amount_* compare the absolute amount in minor units; account_is is the source account; transaction_type_is the type.",
-      "matched = rows the conditions select; applied = rows actually changed. A match already in the target state (same category, same merchant, every tag present) is matched but not applied; propose_rule reports it as alreadyInTargetCount.",
+      "matched = rows the conditions select; applied = rows actually changed. A match already in the target state (same category, same merchant) is matched but not applied; propose_rule reports it as alreadyInTargetCount.",
       "There is no review or approval step (PRD R10): the Open Finance sync writes every row final — posted, or pending for a bank authorization that has not settled (R3) — and runOnImport rules run on the new rows. The old mark_reviewed rule action is retired and does nothing.",
-    ],
-    confidence: [
-      "get_confidence is the Overview's 0–100 composite, distinct from get_confidence_breakdown (the forecast's fact-vs-assumption split).",
-      "Liquid balance = net balance of non-archived cash, wallet and bank accounts in the default currency, overdrafts included (can be negative); the same total as get_position.",
-      "Factors (base weight; dropped when not applicable, weights renormalised): runway 30% = liquid ÷ average monthly expense of the completed months among the last 6, 6 months = 100; cashflow 20% = 35 + 217 × this month's savings rate, 32 when spending with no income yet; on plan 15% = 100 − 130 × budgets over / budgets with a period; obligations 15% = 100 if liquid ≥ total of active bills due within 14 days or overdue (else 55), minus 35 per overdue bill; goals 10% = share of goals on pace; no factor applies → no composite (score 0, band finding).",
-      "score = round(Σ factor × weight). Bands: ≥80 secure, ≥62 steady, ≥42 finding (finding footing), else stretched.",
     ],
   },
 } as const;
@@ -354,24 +345,6 @@ export const financeReadsTools: ReadTool[] = [
           estimatedVariableMinor: result.estimatedVariableMinor,
           safeToSpendByScenario: result.safeToSpendByScenario,
           staleAccountNames: result.staleAccountNames,
-        },
-        block: {
-          type: "safeToSpend",
-          title: "Safe to spend",
-          period: `${result.forecast.asOf} to ${result.forecast.horizonEnd}`,
-          safeMinor: result.safeToSpendMinor,
-          incomeMinor: result.forecast.events
-            .filter((event) => event.amountMinor > 0)
-            .reduce((total, event) => total + event.amountMinor, 0),
-          expenseMinor: result.committedMinor,
-          committedMinor: result.committedMinor,
-          currency: ctx.currency,
-          note:
-            `Best on ${result.bestOption.label}, leaving ${result.bestOption.settlementDate}. ` +
-            `Minimum projected balance ${formatMoney(result.minimumBalanceMinor, ctx.currency)} on ${result.minimumBalanceDate}.` +
-            (result.staleAccountNames.length > 0
-              ? ` Uses a balance that is a few days old for ${result.staleAccountNames.join(", ")}.`
-              : ""),
         },
       };
     },

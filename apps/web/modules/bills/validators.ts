@@ -7,7 +7,7 @@ export const createBillSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
   /** Major units. */
   expectedAmount: z.coerce.number().positive("Amount must be positive"),
-  currencyCode: z.string().length(3).default("INR"),
+  currencyCode: z.string().length(3).default("BRL"),
   recurrence: recurrenceSchema.default("monthly"),
   /**
    * A fixed bill always projects at `expectedAmount`. A variable one prefers

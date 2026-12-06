@@ -35,7 +35,6 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
       APP_URL: ${APP_URL:?set APP_URL}
       KOSH_ENCRYPTION_KEY: ${KOSH_ENCRYPTION_KEY:-}
-      KOSH_ALLOW_DEDUPLICATION: ${KOSH_ALLOW_DEDUPLICATION:-false}
       KOSH_BACKUP_RETENTION_COUNT: ${KOSH_BACKUP_RETENTION_COUNT:-10}
     volumes:
       - ./backups:/app/backups
@@ -56,13 +55,9 @@ services:
       KOSH_ENCRYPTION_KEY: ${KOSH_ENCRYPTION_KEY:-}
       KOSH_STORAGE_DIR: /app/data/storage
       KOSH_DISABLE_JOBS: ${KOSH_DISABLE_JOBS:-false}
-      KOSH_AI_ENABLED: ${KOSH_AI_ENABLED:-false}
       KOSH_MCP_ENABLED: ${KOSH_MCP_ENABLED:-false}
       KOSH_MCP_BASE_URL: ${KOSH_MCP_BASE_URL:-}
-      KOSH_MCP_AUTH_SECRET: ${KOSH_MCP_AUTH_SECRET:-}
       KOSH_MCP_ALLOW_ANONYMOUS: ${KOSH_MCP_ALLOW_ANONYMOUS:-false}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       # Open Finance. Without these the container starts fine and the feature
       # simply reports itself as off, which is the intended default.
       PLUGGY_ENABLED: ${PLUGGY_ENABLED:-false}

@@ -13,17 +13,11 @@ import {
   budgetPeriods,
   budgets,
   categories,
-  confidenceSnapshots,
   db,
-  importFiles,
-  importMappings,
-  importRows,
   recurringTransactions,
   savingsGoals,
-  tags,
   transactionMetadata,
   transactionSplits,
-  transactionTags,
   transactions,
   userSettings,
   users,
@@ -60,7 +54,7 @@ function tool(name: string): ReadTool {
 async function run<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}) {
   const t = tool(name);
   const result = await t.execute(ctx, t.input.parse(args));
-  return result as { forModel: T; block?: { type: string } };
+  return result as { forModel: T };
 }
 
 beforeAll(async () => {
@@ -71,7 +65,6 @@ beforeAll(async () => {
     currencyCode: "BRL",
     locale: "pt-BR",
     dateFormat: "dd/MM/yyyy",
-    financialYearStartMonth: 1,
   });
 
   const [bank, card, old] = await db
@@ -116,14 +109,6 @@ beforeAll(async () => {
     .returning({ id: categories.id });
   ids.food = food!.id;
   ids.salary = salary!.id;
-  const [tag] = await db.insert(tags).values({ userId, name: "casa" }).returning({ id: tags.id });
-  ids.tag = tag!.id;
-
-  const [file] = await db
-    .insert(importFiles)
-    .values({ userId, accountId: ids.bank, fileName: "extrato.csv", status: "committed", rowCount: 2 })
-    .returning({ id: importFiles.id });
-  ids.file = file!.id;
 
   const [income, grocery, dupe, rejected, transfer] = await db
     .insert(transactions)
@@ -153,8 +138,6 @@ beforeAll(async () => {
         rawDescription: "PIX ZONA SUL 123",
         narration: "secret narration",
         notes: "weekly shop",
-        upiReference: "UPI-1",
-        utrNumber: "UTR-1",
         externalId: "ext-1",
         categoryId: ids.food,
       },
@@ -167,7 +150,6 @@ beforeAll(async () => {
         amountMinor: -12_345,
         currencyCode: "BRL",
         description: "ZONA SUL",
-        importFileId: ids.file,
       },
       {
         userId,
@@ -198,32 +180,11 @@ beforeAll(async () => {
   ids.rejected = rejected!.id;
   ids.transfer = transfer!.id;
   await db.update(transactions).set({ suspectedDuplicateOfId: ids.grocery }).where(eq(transactions.id, ids.dupe));
-  await db.insert(transactionTags).values({ transactionId: ids.grocery, tagId: ids.tag });
   await db.insert(transactionSplits).values([
     { transactionId: ids.grocery, categoryId: ids.food, amountMinor: -10_000, description: "food" },
     { transactionId: ids.grocery, categoryId: null, amountMinor: -2_345, description: "other" },
   ]);
   await db.insert(transactionMetadata).values({ transactionId: ids.grocery, key: "nsu", value: "42" });
-
-  await db.insert(importRows).values([
-    {
-      importFileId: ids.file,
-      rowIndex: 0,
-      raw: { data: today, valor: "-123.45" },
-      status: "duplicate",
-      parsedDate: today,
-      parsedAmountMinor: -12_345,
-      parsedDescription: "ZONA SUL",
-      duplicateOfTransactionId: ids.grocery,
-    },
-    { importFileId: ids.file, rowIndex: 1, raw: { data: "x" }, status: "error", parseError: "bad date" },
-  ]);
-  await db.insert(importMappings).values({
-    userId,
-    name: "Nubank",
-    mapping: { date: "data", amount: "valor", description: "descricao" },
-    dateFormat: "yyyy-MM-dd",
-  });
 
   const [rule] = await db
     .insert(automationRules)
@@ -237,7 +198,6 @@ beforeAll(async () => {
   ]);
   await db.insert(automationRuleActions).values([
     { ruleId: ids.rule, type: "set_category", value: ids.food },
-    { ruleId: ids.rule, type: "add_tag", value: ids.tag },
   ]);
   await db.insert(automationRuns).values({ ruleId: ids.rule, userId, trigger: "manual", matchedCount: 3, appliedCount: 1 });
 
@@ -314,7 +274,7 @@ afterAll(async () => {
 
 describe("ledger read tools", () => {
   it("searches the ledger with the UI's filters and paging", async () => {
-    const all = await run<{ total: number; transactions: Array<{ id: string; tags: string[] }> }>("search_transactions");
+    const all = await run<{ total: number; transactions: Array<{ id: string }> }>("search_transactions");
     expect(all.forModel.total).toBe(5);
 
     const byAccount = await run<{
@@ -325,12 +285,12 @@ describe("ledger read tools", () => {
     expect(byAccount.forModel.total).toBe(1);
     expect(byAccount.forModel.transactions[0]!.id).toBe(ids.transfer);
 
-    const filtered = await run<{ total: number; transactions: Array<{ id: string; tags: string[]; rawDescription: string }> }>(
+    const filtered = await run<{ total: number; transactions: Array<{ id: string; rawDescription: string }> }>(
       "search_transactions",
       { category: "Mercado", status: "posted", minAmount: 100, maxAmount: 200, q: "zona" },
     );
     expect(filtered.forModel.total).toBe(1);
-    expect(filtered.forModel.transactions[0]).toMatchObject({ id: ids.grocery, tags: ["casa"], rawDescription: "PIX ZONA SUL 123" });
+    expect(filtered.forModel.transactions[0]).toMatchObject({ id: ids.grocery, rawDescription: "PIX ZONA SUL 123" });
 
     const paged = await run<{ total: number; pageCount: number; transactions: unknown[] }>("search_transactions", {
       page: 2,
@@ -347,15 +307,13 @@ describe("ledger read tools", () => {
     expect(forModel).toMatchObject({
       narration: "secret narration",
       notes: "weekly shop",
-      upiReference: "UPI-1",
-      utrNumber: "UTR-1",
       externalId: "ext-1",
       source: "Manual entry",
       metadata: [{ key: "nsu", value: "42" }],
     });
     expect(forModel.splits).toHaveLength(2);
     const dupe = await run<Record<string, unknown>>("get_transaction", { id: ids.dupe });
-    expect(dupe.forModel.source).toBe("Imported from extrato.csv");
+    expect(dupe.forModel).toMatchObject({ source: "Manual entry", suspectedDuplicateOf: { id: ids.grocery } });
     const missing = await run<{ error?: string }>("get_transaction", { id: randomUUID() });
     expect(missing.forModel.error).toBe("not_found");
   });
@@ -384,9 +342,7 @@ describe("ledger read tools", () => {
     const [rule] = rules.forModel.rules;
     expect(rule!.summary).toContain(`account is Banco ${stamp}`);
     expect(rule!.summary).toContain("categorise as Mercado");
-    expect(rule!.summary).toContain("add tag casa");
     expect(rule!.lastRun).toMatchObject({ matched: 3, applied: 1 });
-    expect(rules.block?.type).toBe("ruleList");
 
     const runs = await run<{ runs: Array<{ rule: string | null; trigger: string }> }>("get_rule_runs", { limit: 5 });
     expect(runs.forModel.runs[0]).toMatchObject({ rule: "Mercado rule", trigger: "manual" });
@@ -421,9 +377,8 @@ describe("ledger read tools", () => {
     expect(stranger.forModel.error).toBe("not_found");
   });
 
-  it("reports cash flow, net worth, monthly flows, patterns and the financial year", async () => {
+  it("reports cash flow, net worth, monthly flows, patterns and the year", async () => {
     const cash = await run<{ inflowMinor: number; outflowMinor: number; points: unknown[] }>("get_cash_flow", { days: 7 });
-    expect(cash.block?.type).toBe("cashflow");
     expect(cash.forModel.points.length).toBeGreaterThanOrEqual(7);
     expect(cash.forModel.outflowMinor).toBe(12_345 + 12_345); // posted + imported; transfer and rejected excluded
 
@@ -441,16 +396,6 @@ describe("ledger read tools", () => {
     expect(fy.forModel.incomeMinor).toBe(500_000);
   });
 
-  it("reads confidence without writing a snapshot", async () => {
-    const { forModel } = await run<{ score: number; band: string; trend: Array<{ date: string; score: number }> }>(
-      "get_confidence",
-    );
-    expect(forModel.score).toBeGreaterThanOrEqual(0);
-    expect(forModel.trend.at(-1)).toEqual({ date: today, score: forModel.score });
-    const stored = await db.select().from(confidenceSnapshots).where(eq(confidenceSnapshots.userId, userId));
-    expect(stored).toHaveLength(0);
-  });
-
   it("lists bills, recurring, budgets, archived budgets and goals in full", async () => {
     const billsOut = await run<{ bills: Array<{ name: string; state: string; amountStrategy: string }> }>("get_bills");
     expect(billsOut.forModel.bills).toHaveLength(2);
@@ -463,13 +408,11 @@ describe("ledger read tools", () => {
     );
     expect(recurring.forModel.recurring).toHaveLength(2);
     expect(recurring.forModel.recurring.find((r) => r.name === "Aluguel")?.transferAccount?.name).toBe(`Cartao ${stamp}`);
-    expect(recurring.block?.type).toBe("recurring");
 
     const budgetsOut = await run<{
       totals: Array<{ plannedMinor: number; spentMinor: number }>;
       budgets: Array<{ categories: Array<{ name: string }>; spentMinor: number }>;
     }>("get_budgets");
-    expect(budgetsOut.block?.type).toBe("budgets");
     expect(budgetsOut.forModel.budgets[0]!.categories[0]!.name).toBe("Mercado");
     expect(budgetsOut.forModel.totals[0]).toEqual({ currency: "BRL", plannedMinor: 100_000, spentMinor: 12_345 });
 
@@ -480,24 +423,11 @@ describe("ledger read tools", () => {
       "get_goals",
     );
     expect(goals.forModel.goals[0]).toMatchObject({ percent: 25, remainingMinor: 150_000, account: { name: `Banco ${stamp}` } });
-    expect(goals.block?.type).toBe("goals");
   });
 
-  it("exposes imports, settings, system health and open finance", async () => {
-    const files = await run<{ files: Array<{ id: string; fileName: string }> }>("get_import_files");
-    expect(files.forModel.files[0]).toMatchObject({ id: ids.file, fileName: "extrato.csv" });
-    const mappings = await run<{ mappings: Array<{ name: string }> }>("get_import_mappings");
-    expect(mappings.forModel.mappings[0]!.name).toBe("Nubank");
-    const preview = await run<{
-      counts: Record<string, number>;
-      rows: Array<{ duplicateOf: { id: string } | null; parseError: string | null }>;
-    }>("get_import_file", { id: ids.file });
-    expect(preview.forModel.counts).toEqual({ duplicate: 1, error: 1 });
-    expect(preview.forModel.rows[0]!.duplicateOf?.id).toBe(ids.grocery);
-    expect(preview.forModel.rows[1]!.parseError).toBe("bad date");
-
-    const settings = await run<{ currencyCode: string; financialYearStartMonth: number }>("get_settings");
-    expect(settings.forModel).toMatchObject({ currencyCode: "BRL", financialYearStartMonth: 1 });
+  it("exposes settings, system health and open finance", async () => {
+    const settings = await run<{ currencyCode: string; country: string; isDefault: boolean }>("get_settings");
+    expect(settings.forModel).toMatchObject({ currencyCode: "BRL", country: "BR", isDefault: false });
 
     const health = await run<{ checks: unknown[]; version: string }>("get_system_health");
     expect(health.forModel.checks.length).toBeGreaterThan(0);

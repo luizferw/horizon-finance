@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   computeImportHash,
   findDuplicate,
-  findIntraBatchDuplicates,
   normalizeDescription,
 } from "./dedupe";
 
@@ -83,16 +82,5 @@ describe("findDuplicate", () => {
       existing,
     );
     expect(match).toBeNull();
-  });
-});
-
-describe("findIntraBatchDuplicates", () => {
-  it("flags later occurrences of identical rows", () => {
-    const rows = [
-      { date: "2026-01-05", amountMinor: -45000, description: "swiggy", externalId: null },
-      { date: "2026-01-05", amountMinor: -45000, description: "SWIGGY", externalId: null },
-      { date: "2026-01-06", amountMinor: -100, description: "other", externalId: null },
-    ];
-    expect(findIntraBatchDuplicates(acct, rows)).toEqual(new Set([1]));
   });
 });

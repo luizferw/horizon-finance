@@ -3,7 +3,7 @@ import { z, type ZodType } from "zod";
 import { addMonthsClamped, formatMoney, majorToMinor, todayIso } from "@kosh/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
-import type { PreparedWrite, ReadTool, ReadToolResult, ResponseBlock, Scope, ToolContext, WriteTool } from "../types";
+import type { PreparedWrite, ReadTool, ReadToolResult, Scope, ToolContext, WriteTool } from "../types";
 
 /* ── definition helpers (infer arg type from the zod schema) ────────────── */
 
@@ -61,31 +61,9 @@ export function monthIsoFor(period?: "this_month" | "last_month") {
 }
 
 export function monthLabel(iso: string) {
-  return new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(
     new Date(`${iso.slice(0, 7)}-01T00:00:00`),
   );
-}
-
-export function currencyWarning(
-  defaultCurrency: string,
-  currencies: string[],
-): ResponseBlock | undefined {
-  const otherCurrencies = [...new Set(currencies)].filter(
-    (currency) => currency !== defaultCurrency,
-  );
-  return otherCurrencies.length
-    ? {
-        type: "currencyWarning",
-        defaultCurrency,
-        otherCurrencies,
-        text: `Totals use ${defaultCurrency}. Other currencies are shown separately and are not added to it.`,
-      }
-    : undefined;
-}
-
-export function currencyWarningBlocks(defaultCurrency: string, currencies: string[]) {
-  const warning = currencyWarning(defaultCurrency, currencies);
-  return warning ? [warning] : undefined;
 }
 
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

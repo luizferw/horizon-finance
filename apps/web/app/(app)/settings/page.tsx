@@ -108,7 +108,7 @@ export default async function SettingsPage() {
             <PanelLabel>This server</PanelLabel>
             <RuleList>
               <LinkRow href="/settings/health" label="Health" value={issues === 0 ? "All good" : `${issues} ${issues === 1 ? "issue" : "issues"}`} />
-              <LinkRow href="/settings/ai" label="AI and MCP access" />
+              <LinkRow href="/settings/mcp" label="MCP access" />
               <LinkRow href="/settings/open-finance" label="Open Finance" />
               <a
                 href="/api/export/transactions"

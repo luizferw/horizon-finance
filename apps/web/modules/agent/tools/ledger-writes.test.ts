@@ -6,17 +6,14 @@ import {
   automationRules,
   categories,
   db,
-  importFiles,
   openFinanceAccountLinks,
   openFinanceConnections,
-  tags,
   transactions,
   userSettings,
   users,
 } from "@kosh/db";
 import type { ToolContext, WriteTool } from "../types";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
-import { commitImportCore, uploadImportCore } from "@/modules/imports/mutations";
 import { ledgerWritesTools } from "./ledger-writes";
 
 /**
@@ -46,7 +43,6 @@ async function run(name: string, args: Record<string, unknown>) {
 }
 
 let bankId: string;
-let walletId: string;
 
 beforeAll(async () => {
   await db.insert(users).values({ id: userId, name: "Ledger writes probe", email: `${userId}@kosh.test` });
@@ -54,12 +50,7 @@ beforeAll(async () => {
     .insert(accounts)
     .values({ userId, name: "Probe Bank", type: "asset", currencyCode: "BRL", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 })
     .returning();
-  const [wallet] = await db
-    .insert(accounts)
-    .values({ userId, name: "Probe Wallet", type: "wallet", currencyCode: "BRL", openingBalanceMinor: 0, currentBalanceMinor: 0 })
-    .returning();
   bankId = bank!.id;
-  walletId = wallet!.id;
 });
 
 afterAll(async () => {
@@ -71,17 +62,12 @@ async function balance(accountId: string) {
   return row!.currentBalanceMinor;
 }
 
-describe("categories and tags", () => {
-  it("creates a category and a tag, and reports an existing one without writing", async () => {
+describe("categories", () => {
+  it("creates a category, and reports an existing one without writing", async () => {
     const cat = await run("create_category", { name: "Groceries" });
     expect(cat.data.created).toBe(true);
     const again = await run("create_category", { name: "Groceries" });
     expect(again.data).toMatchObject({ created: false, id: cat.data.id });
-
-    const tag = await run("create_tag", { name: "trip" });
-    expect(tag.data.created).toBe(true);
-    const rows = await db.select().from(tags).where(eq(tags.userId, userId));
-    expect(rows.map((r) => r.name)).toEqual(["trip"]);
   });
 });
 
@@ -111,15 +97,14 @@ describe("transactions", () => {
 
   it("offers no tool that creates a transaction", () => {
     const names = ledgerWritesTools.map((t) => t.name);
-    for (const gone of ["create_transaction", "upload_import", "apply_import_mapping", "commit_import"]) {
+    for (const gone of ["create_transaction", "upload_import", "apply_import_mapping", "commit_import", "delete_import", "create_tag"]) {
       expect(names).not.toContain(gone);
     }
   });
 
-  it("updates fields and replaces tags", async () => {
-    const { data } = await run("update_transaction", { id: txId, description: "Supermarket", notes: null, tags: [], merchant: "Pão" });
-    expect(data.changed).toEqual(expect.arrayContaining(["description", "notes", "tagIds", "merchant"]));
-    expect(data.tags).toEqual([]);
+  it("updates the fields passed", async () => {
+    const { data } = await run("update_transaction", { id: txId, description: "Supermarket", notes: null, merchant: "Pão" });
+    expect(data.changed).toEqual(expect.arrayContaining(["description", "notes", "merchant"]));
     const row = await db.query.transactions.findFirst({ where: eq(transactions.id, txId) });
     expect(row?.description).toBe("Supermarket");
     expect(row?.merchant).toBe("Pão");
@@ -153,13 +138,13 @@ describe("transactions", () => {
 describe("rules", () => {
   let ruleId: string;
 
-  it("creates a rule with description, runOnImport and add_tag", async () => {
+  it("creates a rule with description and runOnImport", async () => {
     const { data, prepared } = await run("create_rule", {
-      name: "Tag markets",
+      name: "Rename markets",
       description: "probe",
       runOnImport: false,
       conditions: [{ field: "amount_greater_than", value: "10" }],
-      actions: [{ type: "add_tag", value: "trip" }],
+      actions: [{ type: "rename_merchant", value: "Market" }],
     });
     ruleId = data.id as string;
     expect(prepared.fields.find((f) => f.label === "When")?.value).toContain("amount greater than");
@@ -169,7 +154,7 @@ describe("rules", () => {
     });
     expect(row).toMatchObject({ description: "probe", runOnImport: false });
     expect(row?.conditions[0]?.value).toBe("1000");
-    expect(row?.actions[0]?.type).toBe("add_tag");
+    expect(row?.actions[0]).toMatchObject({ type: "rename_merchant", value: "Market" });
   });
 
   it("updates and deletes the rule", async () => {
@@ -207,27 +192,6 @@ describe("accounts", () => {
 
     const t = tool("update_account");
     await expect(t.prepare(ctx, t.input.parse({ account: "Probe Card", currency: "USD" }))).rejects.toThrow(/currency/);
-  });
-});
-
-describe("imports", () => {
-  it("refuses every import step in the core (PRD R10)", async () => {
-    await expect(
-      uploadImportCore(userId, { accountId: walletId, fileName: "probe.csv", csvText: "Date,Amount\n01/10/2026,1" }),
-    ).rejects.toMatchObject({ status: 409, code: "open_finance_only" });
-    await expect(commitImportCore(userId, { importFileId: randomUUID() } as never)).rejects.toMatchObject({
-      status: 409,
-      code: "open_finance_only",
-    });
-  });
-
-  it("still deletes an import left over from before the rule", async () => {
-    const [file] = await db
-      .insert(importFiles)
-      .values({ userId, accountId: walletId, fileName: "old.csv" })
-      .returning({ id: importFiles.id });
-    await run("delete_import", { importFileId: file!.id });
-    expect(await db.query.importFiles.findFirst({ where: eq(importFiles.id, file!.id) })).toBeUndefined();
   });
 });
 

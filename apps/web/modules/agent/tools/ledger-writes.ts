@@ -13,8 +13,8 @@ import {
   updateTransactionCore,
 } from "@/modules/transactions/mutations";
 import type { UpdateTransactionInput } from "@/modules/transactions/validators";
-import { listCategories, listTags } from "@/modules/taxonomy/queries";
-import { createCategoryCore, createTagCore } from "@/modules/taxonomy/mutations";
+import { listCategories } from "@/modules/taxonomy/queries";
+import { createCategoryCore } from "@/modules/taxonomy/mutations";
 import {
   createRuleCore,
   deleteRuleCore,
@@ -23,8 +23,6 @@ import {
 } from "@/modules/rules/core";
 import { previewRuleDefinition } from "@/modules/rules/engine";
 import type { CreateRuleInput } from "@/modules/rules/validators";
-import { getImportFile } from "@/modules/imports/queries";
-import { deleteImportCore } from "@/modules/imports/mutations";
 import { getUserSettings } from "@/modules/settings/queries";
 import { updateUserSettingsCore } from "@/modules/settings/mutations";
 import { listConnections } from "@/modules/open-finance/queries";
@@ -34,7 +32,7 @@ import {
   updateAccountLinkCore,
 } from "@/modules/open-finance/mutations";
 import { syncConnection } from "@/modules/open-finance/sync";
-import type { ExecStatus, ResponseBlock, ToolContext, WriteTool } from "../types";
+import type { ExecStatus, ToolContext, WriteTool } from "../types";
 import {
   currencyCodeInput,
   formatMajor,
@@ -60,7 +58,6 @@ function completed(title: string, detail?: string, data?: unknown, status: ExecS
     status,
     title,
     detail,
-    block: { type: "result", status, title, detail } as ResponseBlock,
     data,
   };
   return outcome;
@@ -75,17 +72,6 @@ async function requireCategory(userId: string, name: string) {
   const category = await resolveCategory(userId, name);
   if (!category) throw new Error(`No category matching "${name}". Create it with create_category first.`);
   return category;
-}
-
-/** Tags by exact (case-insensitive) name. Unknown names fail loudly. */
-async function resolveTags(userId: string, names: string[]) {
-  if (names.length === 0) return [];
-  const tags = await listTags(userId);
-  return names.map((name) => {
-    const tag = tags.find((t) => t.name.toLowerCase() === name.trim().replace(/^#/, "").toLowerCase());
-    if (!tag) throw new Error(`No tag named "${name}". Create it with create_tag first.`);
-    return tag;
-  });
 }
 
 /** Account by name including archived ones (needed to un-archive). No fallback. */
@@ -128,12 +114,12 @@ const ruleConditionInput = z.object({
 });
 
 const ruleActionInput = z.object({
-  type: z.enum(["set_category", "add_tag", "rename_merchant"]),
+  type: z.enum(["set_category", "rename_merchant"]),
   value: z
     .string()
     .max(300)
     .nullish()
-    .describe("category name for set_category; tag name for add_tag; new merchant name for rename_merchant"),
+    .describe("category name for set_category; new merchant name for rename_merchant"),
 });
 
 export const ruleDefinitionInput = z.object({
@@ -143,7 +129,7 @@ export const ruleDefinitionInput = z.object({
   runOnImport: z
     .boolean()
     .default(true)
-    .describe("true = the rule also runs automatically on every future CSV import and Open Finance sync"),
+    .describe("true = the rule also runs automatically on the rows every future Open Finance sync creates"),
   conditions: z.array(ruleConditionInput).min(1).max(10),
   actions: z.array(ruleActionInput).min(1).max(10),
 });
@@ -163,9 +149,6 @@ interface ResolvedRule {
   definition: CreateRuleInput;
   when: string;
   then: string;
-  /** One human label per condition / action, in definition order. */
-  conditionLabels: string[];
-  actionLabels: string[];
 }
 
 export async function resolveRuleDefinition(ctx: ToolContext, input: RuleDefinitionInput): Promise<ResolvedRule> {
@@ -202,11 +185,6 @@ export async function resolveRuleDefinition(ctx: ToolContext, input: RuleDefinit
       const category = await requireCategory(ctx.userId, a.value);
       actions.push({ type: "set_category", value: category.id });
       actionLabels.push(`categorise as ${category.name}`);
-    } else if (a.type === "add_tag") {
-      if (!a.value) throw new Error("add_tag needs a tag name.");
-      const [tag] = await resolveTags(ctx.userId, [a.value]);
-      actions.push({ type: "add_tag", value: tag!.id });
-      actionLabels.push(`add tag #${tag!.name}`);
     } else {
       if (!a.value) throw new Error("rename_merchant needs a new merchant name.");
       actions.push({ type: "rename_merchant", value: a.value });
@@ -225,8 +203,6 @@ export async function resolveRuleDefinition(ctx: ToolContext, input: RuleDefinit
     },
     when: conditionLabels.join(input.matchAll ? " AND " : " OR "),
     then: actionLabels.join(", "),
-    conditionLabels,
-    actionLabels,
   };
 }
 
@@ -239,20 +215,12 @@ export async function rulePreview(ctx: ToolContext, definition: CreateRuleInput)
 }
 
 export const RULE_SEMANTICS =
-  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), add_tag (tag name), rename_merchant (new name). There is no mark_reviewed any more: every transaction is final when the Open Finance sync writes it (PRD R10); a stored rule that still carries it does nothing for that action. Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to every future CSV import commit and Open Finance sync.";
-
-/* ── import wizard ─────────────────────────────────────────────────────── */
-
-async function requireImport(userId: string, importFileId: string) {
-  const file = await getImportFile(userId, importFileId);
-  if (!file) throw new Error("Import not found.");
-  return file;
-}
+  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), rename_merchant (new name). There is no mark_reviewed any more: every transaction is final when the Open Finance sync writes it (PRD R10); a stored rule that still carries it does nothing for that action. Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to the rows every future Open Finance sync creates.";
 
 /* ── settings (the options the settings screen offers) ──────────────────── */
 
-const SETTINGS_CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "BRL"] as const;
-const SETTINGS_LOCALES = ["en-IN", "en-US", "en-GB", "pt-BR"] as const;
+const SETTINGS_CURRENCIES = ["BRL", "USD", "EUR", "GBP"] as const;
+const SETTINGS_LOCALES = ["pt-BR", "en-US", "en-GB"] as const;
 const SETTINGS_DATE_FORMATS = ["dd MMM yyyy", "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy"] as const;
 
 /* ── open finance ──────────────────────────────────────────────────────── */
@@ -275,7 +243,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "update_transaction",
     title: "Edit transaction",
     description:
-      "Edit one transaction by id. Only the fields you pass change. Editable: date, description, merchant (null clears), category (name; null clears; also mirrored onto the single split), notes (null clears), tags (names; REPLACES the whole tag set, [] removes all), status (posted or rejected only; reject_transactions / restore_transactions do the same). Amount, account and type are not editable here or on screen (they determine balances and duplicate detection). On an Open Finance row the bank stays the source of truth (PRD R10): the next sync re-reads the last days and resets date, amount and status to what the bank reports, while a description or merchant you changed is kept, and a category is never touched. Status semantics: posted (and legacy imported/reviewed) rows count in account balances; pending (an unsettled bank authorization) and rejected rows do not. Changing status recomputes the affected account balances (both legs for a transfer), which the position and forecast start from.",
+      "Edit one transaction by id. Only the fields you pass change. Editable: date, description, merchant (null clears), category (name; null clears; also mirrored onto the single split), notes (null clears), status (posted or rejected only; reject_transactions / restore_transactions do the same). Amount, account and type are not editable here or on screen (they determine balances and duplicate detection). On an Open Finance row the bank stays the source of truth (PRD R10): the next sync re-reads the last days and resets date, amount and status to what the bank reports, while a description or merchant you changed is kept, and a category is never touched. Status semantics: posted (and legacy imported/reviewed) rows count in account balances; pending (an unsettled bank authorization) and rejected rows do not. Changing status recomputes the affected account balances (both legs for a transfer), which the position and forecast start from.",
     risk: "write",
     requiredScope: "transactions:write",
     input: z.object({
@@ -285,7 +253,6 @@ export const ledgerWritesTools: WriteTool[] = [
       merchant: z.string().max(150).nullish(),
       category: z.string().nullish().describe("category name, or null to clear"),
       notes: z.string().max(2000).nullish(),
-      tags: z.array(z.string()).max(20).optional().describe("replaces all tags"),
       status: z.enum(["posted", "rejected"]).optional(),
     }),
     async prepare(ctx, args) {
@@ -317,14 +284,6 @@ export const ledgerWritesTools: WriteTool[] = [
         changes.notes = args.notes;
         fields.push({ label: "Notes", value: args.notes ?? "(cleared)" });
       }
-      if (args.tags !== undefined) {
-        const tags = await resolveTags(ctx.userId, args.tags);
-        changes.tagIds = tags.map((t) => t.id);
-        fields.push({
-          label: "Tags",
-          value: `${tx.transactionTags.map((t) => `#${t.tag.name}`).join(" ") || "none"} → ${tags.map((t) => `#${t.name}`).join(" ") || "none"}`,
-        });
-      }
       if (args.status !== undefined) {
         changes.status = args.status;
         fields.push({ label: "Status", value: `${tx.status} → ${args.status}` });
@@ -347,7 +306,6 @@ export const ledgerWritesTools: WriteTool[] = [
         changed: Object.keys(p.changes),
         status: tx?.status,
         category: tx?.category?.name ?? null,
-        tags: tx?.transactionTags.map((t) => t.tag.name) ?? [],
       });
     },
   }),
@@ -567,7 +525,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "create_account",
     title: "Create account",
     description:
-      "Create an account, like the New account dialog. type: asset (bank account), cash, wallet (UPI/prepaid), credit_card, liability (loan/debt), investment. Only asset, cash and wallet are liquid: they feed the position, safe-to-spend and the cash forecast. `openingBalance` is in MAJOR units (enter a liability's outstanding amount as negative) and is stored in minor units with the account currency's exponent; it is the base every later transaction adds to, and it is recorded as today's balance snapshot. `openingBalanceDate` (default today) is when that balance was true. `currency` defaults to the user's display currency. `limit` (major units) is the credit limit for a credit_card or original principal for a liability. `upiId` applies to non-card accounts. includeInNetWorth (default true): when false the account is still tracked but excluded from the net worth total (which also only sums non-archived accounts in the display currency). Returns the account id.",
+      "Create an account, like the New account dialog. type: asset (bank account), cash, wallet (prepaid/payment app), credit_card, liability (loan/debt), investment. Only asset, cash and wallet are liquid: they feed the position, safe-to-spend and the cash forecast. `openingBalance` is in MAJOR units (enter a liability's outstanding amount as negative) and is stored in minor units with the account currency's exponent; it is the base every later transaction adds to, and it is recorded as today's balance snapshot. `openingBalanceDate` (default today) is when that balance was true. `currency` defaults to the user's display currency. `limit` (major units) is the credit limit for a credit_card or original principal for a liability. includeInNetWorth (default true): when false the account is still tracked but excluded from the net worth total (which also only sums non-archived accounts in the display currency). Returns the account id.",
     risk: "write",
     requiredScope: "transactions:write",
     input: z.object({
@@ -578,7 +536,6 @@ export const ledgerWritesTools: WriteTool[] = [
       currency: currencyCodeInput.optional(),
       institution: z.string().max(120).optional(),
       limit: z.number().min(0).optional().describe("major units; credit_card or liability only"),
-      upiId: z.string().max(120).optional(),
       includeInNetWorth: z.boolean().default(true),
     }),
     async prepare(ctx, args) {
@@ -596,7 +553,6 @@ export const ledgerWritesTools: WriteTool[] = [
         type: args.type,
         currencyCode,
         institution: args.institution,
-        upiId: args.upiId,
         openingBalance: args.openingBalance,
         openingBalanceDate,
         limit: args.limit,
@@ -611,7 +567,6 @@ export const ledgerWritesTools: WriteTool[] = [
           { label: "Opening balance", value: `${formatMajor(args.openingBalance, currencyCode)} as of ${openingBalanceDate}` },
           ...(args.institution ? [{ label: "Institution", value: args.institution }] : []),
           ...(args.limit !== undefined ? [{ label: args.type === "credit_card" ? "Credit limit" : "Original principal", value: formatMajor(args.limit, currencyCode) }] : []),
-          ...(args.upiId ? [{ label: "UPI ID", value: args.upiId }] : []),
           { label: "Net worth", value: args.includeInNetWorth ? "Counted" : "Not counted" },
         ],
         undoable: true,
@@ -699,7 +654,7 @@ export const ledgerWritesTools: WriteTool[] = [
     },
   }),
 
-  /* ── categories & tags ── */
+  /* ── categories ── */
   write({
     name: "create_category",
     title: "Create category",
@@ -730,71 +685,11 @@ export const ledgerWritesTools: WriteTool[] = [
     },
   }),
 
-  write({
-    name: "create_tag",
-    title: "Create tag",
-    description:
-      "Create a tag (name up to 60 chars, optional color) for use on transactions and in add_tag rule actions. Names are unique per user: if it exists, nothing is written and the existing id is returned with created=false.",
-    risk: "write",
-    requiredScope: "transactions:write",
-    input: z.object({
-      name: z.string().min(1).max(60),
-      color: z.string().max(30).optional(),
-    }),
-    async prepare(_ctx, args) {
-      return {
-        payload: args,
-        title: "Create tag?",
-        summary: `#${args.name}`,
-        fields: [{ label: "Name", value: `#${args.name}` }],
-        undoable: true,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as { name: string; color?: string };
-      const tag = await createTagCore(ctx.userId, p);
-      if (tag) return completed("Tag created", tag.name, { id: tag.id, name: tag.name, created: true });
-      const existing = (await listTags(ctx.userId)).find((t) => t.name === p.name);
-      return completed("Tag already exists", p.name, { id: existing?.id ?? null, name: p.name, created: false });
-    },
-  }),
-
-  /* ── imports (the three-step wizard) ── */
-  write({
-    name: "delete_import",
-    title: "Delete import",
-    description:
-      "Abandon an uncommitted import (uploaded or previewed), deleting the file and its parsed rows. Nothing in the ledger changes. Committed imports are ledger history and cannot be deleted.",
-    risk: "sensitive",
-    requiredScope: "transactions:write",
-    input: z.object({ importFileId: z.string().uuid() }),
-    async prepare(ctx, args) {
-      const file = await requireImport(ctx.userId, args.importFileId);
-      if (file.status === "committed") throw new Error("Committed imports are part of the ledger history.");
-      return {
-        payload: { importFileId: file.id },
-        title: "Delete this import?",
-        summary: file.fileName,
-        fields: [
-          { label: "File", value: file.fileName },
-          { label: "Rows", value: String(file.rowCount) },
-          { label: "Status", value: file.status },
-        ],
-        undoable: false,
-      };
-    },
-    async execute(ctx, payload) {
-      const p = payload as { importFileId: string };
-      const r = await deleteImportCore(ctx.userId, p.importFileId);
-      return completed("Import deleted", r.fileName, { importFileId: p.importFileId });
-    },
-  }),
-
   /* ── settings ── */
   write({
     name: "update_settings",
     title: "Update settings",
-    description: `Change display settings, as the Settings screen does. currency (${SETTINGS_CURRENCIES.join(", ")}): the currency dashboard and report totals are computed in, the default for amounts tools don't specify, and the only currency summed into net worth; transactions keep their stored currency and nothing is converted. locale (${SETTINGS_LOCALES.join(", ")}): number and date formatting. dateFormat (${SETTINGS_DATE_FORMATS.join(", ")}): how dates are displayed. country (ISO 3166-1 alpha-2, e.g. BR): recorded only — onboarding set it from the region picked there and nothing in the app reads it, so changing it changes no figure; use it to correct a country that disagrees with the currency and locale. The Settings screen offers currency, locale and date format; country has no field there. Pass only what changes.`,
+    description: `Change display settings, as the Settings screen does. currency (${SETTINGS_CURRENCIES.join(", ")}): the currency dashboard and report totals are computed in, the default for amounts tools don't specify, and the only currency summed into net worth; transactions keep their stored currency and nothing is converted. locale (${SETTINGS_LOCALES.join(", ")}): number and date formatting. dateFormat (${SETTINGS_DATE_FORMATS.join(", ")}): how dates are displayed. country (ISO 3166-1 alpha-2, e.g. BR): recorded only — nothing in the app reads it, so changing it changes no figure. The Settings screen offers currency, locale and date format; country has no field there. Pass only what changes.`,
     risk: "write",
     requiredScope: "settings:write",
     input: z.object({

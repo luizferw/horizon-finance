@@ -89,7 +89,7 @@ beforeAll(async () => {
       userId,
       name: `Bank ${stamp}`,
       type: "asset",
-      currencyCode: "INR",
+      currencyCode: "BRL",
       openingBalanceMinor: 1_000_000,
       currentBalanceMinor: 1_000_000,
     })
@@ -107,7 +107,7 @@ beforeAll(async () => {
     periodStart: monthStart,
     periodEnd: monthEnd,
     plannedAmountMinor: PLANNED_MINOR,
-    currencyCode: "INR",
+    currencyCode: "BRL",
   });
 
   await db.insert(transactions).values([
@@ -117,7 +117,7 @@ beforeAll(async () => {
       type: "expense",
       date: monthStart,
       amountMinor: -SPENT_MINOR,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       description: "Supermarket",
       categoryId: groceries!.id,
     },
@@ -128,7 +128,7 @@ beforeAll(async () => {
       type: "expense",
       date: monthStart,
       amountMinor: -SPENT_MINOR,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       description: "Supermarket (duplicate)",
       categoryId: groceries!.id,
       deletedAt: new Date(),
@@ -141,7 +141,7 @@ beforeAll(async () => {
       userId,
       name: `Card ${stamp}`,
       type: "credit_card",
-      currencyCode: "INR",
+      currencyCode: "BRL",
       openingBalanceMinor: 0,
       currentBalanceMinor: -(PARCEL_MINOR + OLD_PARCEL_MINOR),
     })
@@ -152,7 +152,7 @@ beforeAll(async () => {
       userId,
       accountId: cardAccount!.id,
       name: `Card ${stamp}`,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       creditLimitMinor: 1_000_000,
       defaultClosingDay: 25,
       defaultDueDay: 5,
@@ -172,7 +172,7 @@ beforeAll(async () => {
         type: "expense",
         date: monthStart,
         amountMinor: -transactionMinor,
-        currencyCode: "INR",
+        currencyCode: "BRL",
         description: `Card purchase ${opts.first}/${opts.total}`,
         categoryId: groceries!.id,
       })
@@ -209,7 +209,7 @@ beforeAll(async () => {
     userId,
     name: "Grocery delivery club",
     expectedAmountMinor: BILL_MINOR,
-    currencyCode: "INR",
+    currencyCode: "BRL",
     recurrence: "monthly",
     nextDueDate: monthEnd,
     accountId: bank!.id,

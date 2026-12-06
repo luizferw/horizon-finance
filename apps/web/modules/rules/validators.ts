@@ -16,7 +16,6 @@ export const ruleConditionSchema = z.object({
 export const ruleActionSchema = z.object({
   type: z.enum([
     "set_category",
-    "add_tag",
     "rename_merchant",
     "assign_budget",
     "link_bill",

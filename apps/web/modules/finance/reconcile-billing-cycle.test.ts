@@ -29,7 +29,7 @@ beforeAll(async () => {
 
   const [cardAccount] = await db
     .insert(accounts)
-    .values({ userId, name: `Card ${stamp}`, type: "credit_card", currencyCode: "INR" })
+    .values({ userId, name: `Card ${stamp}`, type: "credit_card", currencyCode: "BRL" })
     .returning({ id: accounts.id });
 
   const [card] = await db
@@ -38,7 +38,7 @@ beforeAll(async () => {
       userId,
       accountId: cardAccount!.id,
       name: `Card ${stamp}`,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       creditLimitMinor: 500_000,
       defaultClosingDay: 25,
       defaultDueDay: 2,
@@ -65,7 +65,7 @@ beforeAll(async () => {
       type: "expense",
       date: "2026-09-10",
       amountMinor: -30_000,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       description: "Regression probe purchase",
     })
     .returning({ id: transactions.id });

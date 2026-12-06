@@ -97,13 +97,6 @@ function listWhere(userId: string, input: Omit<ListTransactionsInput, "page" | "
   }
   if (input.uncategorized) conditions.push(isNull(transactions.categoryId));
   else if (input.categoryId) conditions.push(eq(transactions.categoryId, input.categoryId));
-  if (input.tagId) {
-    // Spelled out: inside a relational findMany drizzle renders every column
-    // reference with the root table's alias, which broke a typed subquery.
-    conditions.push(
-      sql`exists (select 1 from transaction_tags tt where tt.transaction_id = ${transactions.id} and tt.tag_id = ${input.tagId})`,
-    );
-  }
   if (input.status) conditions.push(eq(transactions.status, input.status));
   if (input.type) conditions.push(eq(transactions.type, input.type));
   if (input.from) conditions.push(gte(transactions.date, input.from));
@@ -130,7 +123,6 @@ export async function listTransactions(
         account: { columns: { id: true, name: true, type: true } },
         transferAccount: { columns: { id: true, name: true } },
         category: { columns: { id: true, name: true, icon: true, color: true } },
-        transactionTags: { with: { tag: true } },
       },
       orderBy: [desc(transactions.date), desc(transactions.createdAt)],
       limit: input.pageSize,
@@ -178,58 +170,10 @@ export async function getTransaction(userId: string, id: string) {
       transferAccount: true,
       category: true,
       bill: true,
-      importFile: true,
       recurringTransaction: true,
       suspectedDuplicateOf: true,
       splits: { with: { category: true } },
-      transactionTags: { with: { tag: true } },
       metadata: true,
     },
   });
-}
-
-export async function getRecentTransactions(userId: string, limit = 8) {
-  return db.query.transactions.findMany({
-    where: and(
-      baseWhere(userId),
-      inArray(transactions.status, ["imported", "reviewed", "posted"]),
-    ),
-    with: {
-      account: { columns: { id: true, name: true } },
-      category: { columns: { id: true, name: true, icon: true, color: true } },
-    },
-    orderBy: [desc(transactions.date), desc(transactions.createdAt)],
-    limit,
-  });
-}
-
-/**
- * Merchant memory: the category + account last used for a merchant, so
- * quick-add can prefill them. Case-insensitive exact match on the merchant
- * label, most recent transaction wins. Returns null when unseen.
- *
- * exact-label match only. Fuzzy ("PAYTM*SWIGGY" ~ "Swiggy") is a
- * normalization problem for the import layer; add when messy labels reach here.
- */
-export async function recallMerchant(
-  userId: string,
-  merchant: string,
-): Promise<{ categoryId: string | null; accountId: string } | null> {
-  const name = merchant.trim();
-  if (!name) return null;
-  const [row] = await db
-    .select({
-      categoryId: transactions.categoryId,
-      accountId: transactions.accountId,
-    })
-    .from(transactions)
-    .where(
-      and(
-        baseWhere(userId),
-        sql`lower(${transactions.merchant}) = lower(${name})`,
-      ),
-    )
-    .orderBy(desc(transactions.date), desc(transactions.createdAt))
-    .limit(1);
-  return row ?? null;
 }

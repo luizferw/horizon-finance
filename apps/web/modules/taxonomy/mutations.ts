@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { categories, db, tags } from "@kosh/db";
+import { categories, db } from "@kosh/db";
 import { requireUser } from "@/lib/session";
 import { logAudit } from "@/modules/shared/audit";
 
@@ -41,32 +41,4 @@ export async function createCategory(input: {
   const category = await createCategoryCore(user.id, input);
   revalidatePath("/transactions");
   return category;
-}
-
-/** Session-free create; `undefined` when the tag name already exists. */
-export async function createTagCore(
-  userId: string,
-  input: { name: string; color?: string },
-) {
-  const name = nameSchema.parse(input.name);
-  const [tag] = await db
-    .insert(tags)
-    .values({ userId, name, color: input.color })
-    .onConflictDoNothing()
-    .returning();
-  await logAudit({
-    userId,
-    action: "tag.created",
-    entityType: "tag",
-    entityId: tag?.id,
-    data: { name },
-  });
-  return tag;
-}
-
-export async function createTag(input: { name: string; color?: string }) {
-  const user = await requireUser();
-  const tag = await createTagCore(user.id, input);
-  revalidatePath("/transactions");
-  return tag;
 }

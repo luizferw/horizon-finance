@@ -18,7 +18,7 @@ export function formatMoney(
   });
 }
 
-/** "₹1,23,456" with an explicit sign — the standard amount rendering. */
+/** "+R$ 1.234,56" with an explicit sign — the standard amount rendering. */
 export function formatAmount(
   amountMinor: number,
   currencyCode: string,
@@ -48,7 +48,7 @@ export function formatAbsAmount(
  * so it is configurable rather than frozen to one country. It must be a
  * `NEXT_PUBLIC_` variable because client components format money and dates too.
  */
-const DEFAULT_LOCALE = process.env.NEXT_PUBLIC_KOSH_LOCALE || "en-IN";
+const DEFAULT_LOCALE = process.env.NEXT_PUBLIC_KOSH_LOCALE || "pt-BR";
 
 // Intl.DateTimeFormat construction is comparatively expensive, so instances
 // are memoized per locale instead of being built on every call (as a

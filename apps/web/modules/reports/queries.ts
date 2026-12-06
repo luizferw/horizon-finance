@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db, transactions } from "@kosh/db";
 import {
   addMonthsClamped,
-  financialYearRange,
+  calendarYearRange,
   monthlyFlows,
   monthRange,
   netWorthSeries,
@@ -123,7 +123,7 @@ export async function getRecentCashflow(
   return points;
 }
 
-export interface FinancialYearSummary {
+export interface YearSummary {
   label: string;
   start: string;
   end: string;
@@ -134,12 +134,9 @@ export interface FinancialYearSummary {
   savingsRatePct: number;
 }
 
-/** Income/expense/savings for the current financial year (region-aware). */
-export async function getFinancialYearSummary(
-  userId: string,
-  startMonth: number,
-): Promise<FinancialYearSummary> {
-  const { start, end, label } = financialYearRange(todayIso(), startMonth);
+/** Income/expense/savings for the current calendar year, to date. */
+export async function getYearSummary(userId: string): Promise<YearSummary> {
+  const { start, end, label } = calendarYearRange(todayIso());
   const { currencyCode } = await getUserSettings(userId);
   const rows = await db.query.transactions.findMany({
     where: and(

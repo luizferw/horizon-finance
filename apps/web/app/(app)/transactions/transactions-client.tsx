@@ -80,7 +80,6 @@ interface TxPage {
 
 interface TxDetail extends TxRow {
   rawDescription: string | null;
-  importFile: { id: string; fileName: string } | null;
   recurringTransaction: { id: string; name: string } | null;
   metadata: Array<{ id: string; key: string; value: string }>;
 }

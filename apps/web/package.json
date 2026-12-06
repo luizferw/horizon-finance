@@ -11,7 +11,6 @@
     "test": "node scripts/with-root-env.mjs node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
-    "@google/genai": "^2.8.0",
     "@hermes-finance/forecast": "workspace:*",
     "@hermes-finance/open-finance": "workspace:*",
     "@hermes-finance/planning": "workspace:*",
@@ -38,9 +37,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hook-form": "^7.78.0",
-    "react-markdown": "^10.1.0",
     "recharts": "3.8.0",
-    "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",

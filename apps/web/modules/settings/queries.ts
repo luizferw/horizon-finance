@@ -7,15 +7,13 @@ export interface UserSettingsData {
   currencyCode: string;
   locale: string;
   dateFormat: string;
-  financialYearStartMonth: number;
 }
 
 const DEFAULTS: UserSettingsData = {
-  country: "IN",
-  currencyCode: "INR",
-  locale: "en-IN",
+  country: "BR",
+  currencyCode: "BRL",
+  locale: "pt-BR",
   dateFormat: "dd MMM yyyy",
-  financialYearStartMonth: 4,
 };
 
 export async function getUserSettings(userId: string): Promise<UserSettingsData> {
@@ -28,6 +26,14 @@ export async function getUserSettings(userId: string): Promise<UserSettingsData>
     currencyCode: row.currencyCode,
     locale: row.locale,
     dateFormat: row.dateFormat,
-    financialYearStartMonth: row.financialYearStartMonth,
   };
+}
+
+/** Whether the user has saved settings; until then the defaults above apply. */
+export async function hasSavedSettings(userId: string): Promise<boolean> {
+  const row = await db.query.userSettings.findFirst({
+    where: eq(userSettings.userId, userId),
+    columns: { userId: true },
+  });
+  return !!row;
 }

@@ -59,7 +59,7 @@ function revalidateFinance() {
 // balanceSnapshots and financialReserves carry their own userId; every other
 // table here is a child reached by climbing its FK chain up to the row that
 // does (creditCards.userId, purchasePlans.userId), exactly as `ownership.ts`
-// does for accounts/categories/tags/bills/budgets.
+// does for accounts/categories/bills/budgets.
 
 async function loadOwnedReserve(userId: string, reserveId: string) {
   const row = await db.query.financialReserves.findFirst({

@@ -2,36 +2,17 @@
 
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import {
-  db,
-  transactionSplits,
-  transactionTags,
-  transactions,
-} from "@kosh/db";
-import { computeImportHash, majorToMinor } from "@kosh/domain";
+import { db, transactionSplits, transactions } from "@kosh/db";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
-import { rejectNonOpenFinanceTransaction } from "@/modules/shared/open-finance-only";
 import { logAudit } from "@/modules/shared/audit";
-import {
-  assertCategoriesOwned,
-  assertTagsOwned,
-} from "@/modules/shared/ownership";
+import { assertCategoriesOwned } from "@/modules/shared/ownership";
 import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import {
   bulkIdsSchema,
-  createTransactionSchema,
   updateTransactionSchema,
-  type CreateTransactionInput,
   type UpdateTransactionInput,
 } from "./validators";
-import { recallMerchant } from "./queries";
-
-/** Last category + account used for a merchant, for quick-add prefill. */
-export async function recallMerchantMemory(merchant: string) {
-  const user = await requireUser();
-  return recallMerchant(user.id, merchant);
-}
 
 function revalidateLedger() {
   revalidatePath("/overview");
@@ -60,107 +41,6 @@ function affectedAccounts(
   return [...ids];
 }
 
-/**
- * Core create logic, tenancy-scoped by an explicit `userId`. No session lookup
- * and no path revalidation, so it is callable from any authenticated context —
- * the ordinary server action below, the agent, and the MCP server all share
- * this one implementation (single source of financial truth).
- */
-export async function createTransactionCore(
-  userId: string,
-  input: CreateTransactionInput,
-) {
-  // PRD R10: only the Open Finance sync writes ledger rows.
-  rejectNonOpenFinanceTransaction("Creating a transaction by hand");
-  const data = createTransactionSchema.parse(input);
-
-  const account = await db.query.accounts.findFirst({
-    where: (a, { and: andOp, eq: eqOp }) =>
-      andOp(eqOp(a.id, data.accountId), eqOp(a.userId, userId)),
-  });
-  if (!account) throw new ApiError(404, "not_found", "Account not found.");
-
-  const transferAccountId =
-    data.type === "transfer" ? data.transferAccountId ?? null : null;
-  if (transferAccountId) {
-    const destination = await db.query.accounts.findFirst({
-      where: (a, { and: andOp, eq: eqOp }) =>
-        andOp(eqOp(a.id, transferAccountId), eqOp(a.userId, userId)),
-    });
-    if (!destination) {
-      throw new ApiError(404, "not_found", "Account not found.");
-    }
-    if (destination.currencyCode !== account.currencyCode) {
-      throw new ApiError(
-        422,
-        "currency_mismatch",
-        "Transfers between accounts in different currencies are not supported.",
-      );
-    }
-  }
-  await assertCategoriesOwned(userId, [data.categoryId]);
-  await assertTagsOwned(userId, data.tagIds ?? []);
-
-  const magnitude = majorToMinor(data.amount, account.currencyCode);
-  const amountMinor = data.type === "income" ? magnitude : -magnitude;
-
-  const tx = await db.transaction(async (trx) => {
-    const [created] = await trx
-      .insert(transactions)
-      .values({
-        userId,
-        accountId: data.accountId,
-        transferAccountId,
-        type: data.type,
-        status: data.status ?? "posted",
-        date: data.date,
-        amountMinor,
-        currencyCode: account.currencyCode,
-        description: data.description,
-        merchant: data.merchant ?? null,
-        categoryId: data.categoryId ?? null,
-        notes: data.notes ?? null,
-        importHash: computeImportHash({
-          accountId: data.accountId,
-          date: data.date,
-          amountMinor,
-          description: data.description,
-        }),
-      })
-      .returning();
-
-    await trx.insert(transactionSplits).values({
-      transactionId: created!.id,
-      categoryId: data.categoryId ?? null,
-      amountMinor,
-      sortOrder: 0,
-    });
-    if (data.tagIds?.length) {
-      await trx.insert(transactionTags).values(
-        data.tagIds.map((tagId) => ({ transactionId: created!.id, tagId })),
-      );
-    }
-    await recomputeAccountBalances(affectedAccounts([created!]), trx);
-    return created!;
-  });
-
-  await logAudit({
-    userId,
-    action: "transaction.created",
-    entityType: "transaction",
-    entityId: tx.id,
-    data: { description: data.description, amountMinor, type: data.type },
-  });
-  return tx;
-}
-
-export async function createTransaction(input: CreateTransactionInput) {
-  const user = await requireUser();
-  const tx = await createTransactionCore(user.id, input);
-  revalidateLedger();
-  return tx;
-}
-
 export async function updateTransactionCore(
   userId: string,
   id: string,
@@ -172,7 +52,6 @@ export async function updateTransactionCore(
   if (!existing) throw new ApiError(404, "not_found", "Transaction not found.");
 
   if (data.categoryId !== undefined) await assertCategoriesOwned(userId, [data.categoryId]);
-  if (data.tagIds !== undefined) await assertTagsOwned(userId, data.tagIds);
 
   await db.transaction(async (trx) => {
     await trx
@@ -198,15 +77,6 @@ export async function updateTransactionCore(
           .update(transactionSplits)
           .set({ categoryId: data.categoryId })
           .where(eq(transactionSplits.id, splits[0]!.id));
-      }
-    }
-
-    if (data.tagIds !== undefined) {
-      await trx.delete(transactionTags).where(eq(transactionTags.transactionId, id));
-      if (data.tagIds.length > 0) {
-        await trx.insert(transactionTags).values(
-          data.tagIds.map((tagId) => ({ transactionId: id, tagId })),
-        );
       }
     }
   });

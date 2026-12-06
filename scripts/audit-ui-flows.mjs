@@ -47,7 +47,7 @@ async function main() {
     const rowSel = "ul.divide-y > li";
     await page.locator(rowSel).first().waitFor({ timeout: 8000 }).catch(() => {});
     const rowsBefore = await page.locator(rowSel).count();
-    await searchBox.fill("swiggy");
+    await searchBox.fill("ifood");
     await page.waitForTimeout(1500);
     const rowsAfter = await page.locator(rowSel).count();
     ok("transactions search filters the list", rowsBefore > 0 && rowsAfter > 0 && rowsAfter < rowsBefore, `before=${rowsBefore} after=${rowsAfter}`);
@@ -68,14 +68,14 @@ async function main() {
   await page.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").waitFor({ timeout: 5000 });
-  await page.keyboard.type("swiggy");
+  await page.keyboard.type("ifood");
   // wait for the debounced live results (rows carry an amount; the static
   // "See all" row does not) — avoids racing the instantly-rendered see-all item
   await page.waitForFunction(() => {
     const items = [...document.querySelectorAll('[data-slot="command-item"]')];
-    return items.some((el) => /swiggy/i.test(el.textContent || "") && /₹/.test(el.textContent || ""));
+    return items.some((el) => /ifood/i.test(el.textContent || "") && /R\$/.test(el.textContent || ""));
   }, { timeout: 8000 }).catch(() => {});
-  const txItems = await page.locator('[data-slot="command-item"]', { hasText: /₹/ }).count();
+  const txItems = await page.locator('[data-slot="command-item"]', { hasText: /R\$/ }).count();
   ok("Ctrl+K live-searches transactions", txItems > 0, `result rows: ${txItems}`);
   // Enter jumps straight to the top match and opens its detail sheet.
   await page.keyboard.press("Enter");

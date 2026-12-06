@@ -72,14 +72,11 @@ describe("evaluateActions / previewRule", () => {
   it("builds a combined diff", () => {
     const diff = evaluateActions([
       { type: "set_category", value: "cat-food" },
-      { type: "add_tag", value: "tag-1" },
-      { type: "add_tag", value: "tag-2" },
       { type: "rename_merchant", value: "Swiggy" },
       { type: "mark_reviewed", value: null },
     ]);
     expect(diff).toEqual({
       setCategoryId: "cat-food",
-      addTagIds: ["tag-1", "tag-2"],
       renameMerchant: "Swiggy",
     });
   });

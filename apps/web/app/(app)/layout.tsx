@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { isOnboarded } from "@/modules/onboarding/queries";
 import { DesktopSidebar } from "@/components/app-shell/desktop-sidebar";
 import { TabBar } from "@/components/app-shell/tab-bar";
 import { CommandMenuProvider } from "@/components/command-menu/command-menu";
@@ -17,8 +15,7 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await requireUser();
-  if (!(await isOnboarded(user.id))) redirect("/onboarding");
+  await requireUser();
 
   return (
     <CommandMenuProvider>

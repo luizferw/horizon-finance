@@ -15,7 +15,6 @@ import {
   automationRules,
   automationRuns,
   db,
-  transactionTags,
   transactions,
 } from "@kosh/db";
 import {
@@ -200,8 +199,7 @@ export interface RulePreviewResult {
 /**
  * The column updates a diff would make on one row, leaving out anything the
  * row already has. Shared by the dry run and the real run, so "would change"
- * and "applied" are judged by the same rule. Tags are handled separately
- * because they live in their own table.
+ * and "applied" are judged by the same rule.
  */
 function columnChanges(
   tx: typeof transactions.$inferSelect,
@@ -220,44 +218,21 @@ function columnChanges(
   return update;
 }
 
-/** Of `ids`, those that already carry every tag in `tagIds`. */
-async function idsWithAllTags(ids: string[], tagIds: string[]): Promise<Set<string>> {
-  const result = new Set<string>();
-  for (let i = 0; i < ids.length; i += SCAN_BATCH) {
-    const chunk = ids.slice(i, i + SCAN_BATCH);
-    const rows = await db
-      .select({ transactionId: transactionTags.transactionId, tagId: transactionTags.tagId })
-      .from(transactionTags)
-      .where(and(inArray(transactionTags.transactionId, chunk), inArray(transactionTags.tagId, tagIds)));
-    const have = new Map<string, Set<string>>();
-    for (const row of rows) {
-      const set = have.get(row.transactionId) ?? new Set<string>();
-      set.add(row.tagId);
-      have.set(row.transactionId, set);
-    }
-    for (const [id, set] of have) if (tagIds.every((t) => set.has(t))) result.add(id);
-  }
-  return result;
-}
-
 /** Dry-run a rule definition against the whole ledger. */
 export async function previewRuleDefinition(
   userId: string,
   definition: RuleDefinition,
 ): Promise<RulePreviewResult> {
   const diff = evaluateActions(definition.actions);
-  const tagIds = [...new Set(diff.addTagIds ?? [])];
   const sample: RulePreviewResult["sample"] = [];
   let matchedCount = 0;
-  // Matched rows whose columns are already right; with add_tag they are only
-  // in the target state if they also carry every tag, checked after the scan.
-  const columnsAlreadyRight: string[] = [];
+  let alreadyInTargetCount = 0;
 
   for await (const tx of candidateTransactions(userId, ruleFilter(definition))) {
     if (!matchesRule(toRuleTransaction(tx), definition)) continue;
     matchedCount += 1;
     const columnsChange = Object.keys(columnChanges(tx, diff)).length > 0;
-    if (!columnsChange) columnsAlreadyRight.push(tx.id);
+    if (!columnsChange) alreadyInTargetCount += 1;
     if (sample.length < 8) {
       sample.push({
         id: tx.id,
@@ -273,45 +248,26 @@ export async function previewRuleDefinition(
     }
   }
 
-  const unchanged =
-    tagIds.length === 0
-      ? new Set(columnsAlreadyRight)
-      : await idsWithAllTags(columnsAlreadyRight, tagIds);
-  for (const row of sample) row.wouldChange = !unchanged.has(row.id);
-
   return {
     matchedCount,
-    alreadyInTargetCount: unchanged.size,
+    alreadyInTargetCount,
     scannedCount: await actionableCount(userId),
     sample,
   };
 }
 
 /**
- * Apply one diff to one transaction. Returns true only if something actually
- * changed: a column that differed, or a tag the row did not have yet. A match
- * already in the target state is not counted as applied.
+ * Apply one diff to one transaction. Returns true only if a column actually
+ * changed; a match already in the target state is not counted as applied.
  */
 async function applyDiff(
   tx: typeof transactions.$inferSelect,
   diff: RuleDiff,
 ): Promise<boolean> {
   const update = columnChanges(tx, diff);
-
-  let changed = false;
-  if (Object.keys(update).length > 0) {
-    await db.update(transactions).set(update).where(eq(transactions.id, tx.id));
-    changed = true;
-  }
-  if (diff.addTagIds?.length) {
-    const inserted = await db
-      .insert(transactionTags)
-      .values(diff.addTagIds.map((tagId) => ({ transactionId: tx.id, tagId })))
-      .onConflictDoNothing()
-      .returning({ tagId: transactionTags.tagId });
-    if (inserted.length > 0) changed = true;
-  }
-  return changed;
+  if (Object.keys(update).length === 0) return false;
+  await db.update(transactions).set(update).where(eq(transactions.id, tx.id));
+  return true;
 }
 
 /**

@@ -28,8 +28,6 @@ export const MORE_NAV: NavItem[] = [
   { title: "Reserves", href: "/plan/reserves" },
   { title: "Reports", href: "/reports" },
   { title: "Automations", href: "/automations" },
-  { title: "Ask", href: "/ask" },
-  { title: "Import", href: "/transactions/import" },
 ];
 
 export const SETTINGS_NAV: NavItem = { title: "Settings", href: "/settings" };
@@ -42,7 +40,7 @@ function matches(pathname: string, href: string) {
 
 /**
  * The nav entry a path belongs to. Longest prefix wins, so `/plan/recurring`
- * lights Recurring rather than Plan, and `/transactions/import` lights Import.
+ * lights Recurring rather than Plan.
  */
 export function activeHref(pathname: string): string | undefined {
   let best: string | undefined;

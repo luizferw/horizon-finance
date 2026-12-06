@@ -26,7 +26,7 @@ function attach(page) {
 const ROUTES = [
   "/overview", "/transactions", "/accounts", "/plan",
   "/plan/budgets", "/plan/bills", "/plan/goals", "/plan/recurring",
-  "/automations", "/reports", "/settings", "/settings/health", "/transactions/import",
+  "/automations", "/reports", "/settings", "/settings/health",
 ];
 
 // Dialogs reachable via ?new=1 or a visible trigger button.

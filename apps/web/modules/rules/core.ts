@@ -12,7 +12,6 @@ import {
   assertBillsOwned,
   assertBudgetsOwned,
   assertCategoriesOwned,
-  assertTagsOwned,
 } from "@/modules/shared/ownership";
 import {
   createRuleSchema,
@@ -23,8 +22,8 @@ import {
 import { executeStoredRule } from "./engine";
 
 /**
- * Session-free rule operations keyed on an explicit userId, so the Gemini agent
- * and external MCP clients share the same deterministic implementation as the
+ * Session-free rule operations keyed on an explicit userId, so external MCP
+ * clients share the same deterministic implementation as the
  * server actions. Identity is never taken from the model — callers pass the
  * authenticated userId.
  */
@@ -36,7 +35,6 @@ async function assertRuleActionsOwned(
   const byType = (type: string) =>
     actions.filter((a) => a.type === type).map((a) => a.value ?? null);
   await assertCategoriesOwned(userId, byType("set_category"));
-  await assertTagsOwned(userId, byType("add_tag"));
   await assertBillsOwned(userId, byType("link_bill"));
   await assertBudgetsOwned(userId, byType("assign_budget"));
 }

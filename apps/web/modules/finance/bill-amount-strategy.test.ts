@@ -24,7 +24,7 @@ beforeAll(async () => {
 
   await db
     .insert(accounts)
-    .values({ userId, name: `Asset ${stamp}`, type: "asset", currencyCode: "INR", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 });
+    .values({ userId, name: `Asset ${stamp}`, type: "asset", currencyCode: "BRL", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 });
 
   const nextDueDate = todayIso();
 
@@ -34,7 +34,7 @@ beforeAll(async () => {
       userId,
       name: "Rent",
       expectedAmountMinor: 100_000,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       recurrence: "monthly",
       amountStrategy: "fixed",
       nextDueDate,
@@ -48,7 +48,7 @@ beforeAll(async () => {
       userId,
       name: "Energy",
       expectedAmountMinor: 25_000, // stale manual guess
-      currencyCode: "INR",
+      currencyCode: "BRL",
       recurrence: "monthly",
       amountStrategy: "variable",
       nextDueDate,
@@ -63,7 +63,7 @@ beforeAll(async () => {
     type: "expense",
     date: "2026-08-12",
     amountMinor: -24_730,
-    currencyCode: "INR",
+    currencyCode: "BRL",
     description: "Energy bill",
     billId: variableWithHistoryId,
   });
@@ -74,7 +74,7 @@ beforeAll(async () => {
       userId,
       name: "Water",
       expectedAmountMinor: 8_000,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       recurrence: "monthly",
       amountStrategy: "variable",
       nextDueDate,
@@ -90,7 +90,7 @@ beforeAll(async () => {
       userId,
       name: "Condo",
       expectedAmountMinor: 50_000,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       recurrence: "monthly",
       amountStrategy: "variable",
       nextDueDate,
@@ -101,9 +101,9 @@ beforeAll(async () => {
   const rows = await db
     .insert(transactions)
     .values([
-      { userId, accountId, type: "expense", status: "posted", date: "2026-07-10", amountMinor: -90_000, currencyCode: "INR", description: "Condo July", billId: variableSplitId },
-      { userId, accountId, type: "expense", status: "posted", date: "2026-08-09", amountMinor: -30_000, currencyCode: "INR", description: "Condo Aug 1/2", billId: variableSplitId },
-      { userId, accountId, type: "expense", status: "posted", date: "2026-08-10", amountMinor: -12_500, currencyCode: "INR", description: "Condo Aug 2/2", billId: variableSplitId },
+      { userId, accountId, type: "expense", status: "posted", date: "2026-07-10", amountMinor: -90_000, currencyCode: "BRL", description: "Condo July", billId: variableSplitId },
+      { userId, accountId, type: "expense", status: "posted", date: "2026-08-09", amountMinor: -30_000, currencyCode: "BRL", description: "Condo Aug 1/2", billId: variableSplitId },
+      { userId, accountId, type: "expense", status: "posted", date: "2026-08-10", amountMinor: -12_500, currencyCode: "BRL", description: "Condo Aug 2/2", billId: variableSplitId },
     ])
     .returning({ id: transactions.id });
   await db.insert(billPayments).values([

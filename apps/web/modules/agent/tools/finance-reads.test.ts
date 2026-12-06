@@ -30,7 +30,7 @@ import { financeReadsTools, METHODOLOGY } from "./finance-reads";
  */
 const stamp = randomUUID();
 const userId = `finance_reads_${stamp}`;
-const ctx: ToolContext = { userId, scopes: ["finance:read"], currency: "INR" };
+const ctx: ToolContext = { userId, scopes: ["finance:read"], currency: "BRL" };
 const today = todayIso();
 
 function plusDays(days: number): string {
@@ -65,7 +65,7 @@ beforeAll(async () => {
       userId,
       name: `Bank ${stamp}`,
       type: "asset",
-      currencyCode: "INR",
+      currencyCode: "BRL",
       openingBalanceMinor: 500_000,
       currentBalanceMinor: 500_000,
     })
@@ -82,7 +82,7 @@ beforeAll(async () => {
       userId,
       name: `Card ${stamp}`,
       type: "credit_card",
-      currencyCode: "INR",
+      currencyCode: "BRL",
       openingBalanceMinor: 0,
       currentBalanceMinor: -30_000,
     })
@@ -93,7 +93,7 @@ beforeAll(async () => {
       userId,
       accountId: cardAccount!.id,
       name: `Card ${stamp}`,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       creditLimitMinor: 200_000,
       defaultClosingDay: 25,
       defaultDueDay: 5,
@@ -104,7 +104,7 @@ beforeAll(async () => {
 
   const [oldAccount] = await db
     .insert(accounts)
-    .values({ userId, name: `Old card ${stamp}`, type: "credit_card", currencyCode: "INR" })
+    .values({ userId, name: `Old card ${stamp}`, type: "credit_card", currencyCode: "BRL" })
     .returning({ id: accounts.id });
   const [archived] = await db
     .insert(creditCards)
@@ -112,7 +112,7 @@ beforeAll(async () => {
       userId,
       accountId: oldAccount!.id,
       name: `Old card ${stamp}`,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       creditLimitMinor: 50_000,
       defaultClosingDay: 10,
       defaultDueDay: 20,
@@ -130,7 +130,7 @@ beforeAll(async () => {
       type: "expense",
       date: today,
       amountMinor: -30_000,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       description: "Headphones",
       categoryId: category!.id,
     })
@@ -161,9 +161,9 @@ beforeAll(async () => {
   );
 
   await db.insert(financialReserves).values([
-    { userId, name: "Emergency", kind: "hard", amountMinor: 100_000, currencyCode: "INR" },
-    { userId, name: "Trip", kind: "soft", amountMinor: 450_000, currencyCode: "INR" },
-    { userId, name: "Old floor", kind: "hard", amountMinor: 999_999, currencyCode: "INR", isActive: false },
+    { userId, name: "Emergency", kind: "hard", amountMinor: 100_000, currencyCode: "BRL" },
+    { userId, name: "Trip", kind: "soft", amountMinor: 450_000, currencyCode: "BRL" },
+    { userId, name: "Old floor", kind: "hard", amountMinor: 999_999, currencyCode: "BRL", isActive: false },
   ]);
 
   await db.insert(savingsGoals).values({
@@ -171,7 +171,7 @@ beforeAll(async () => {
     name: "Laptop fund",
     targetAmountMinor: 120_000,
     currentAmountMinor: 10_000,
-    currencyCode: "INR",
+    currencyCode: "BRL",
     targetDate: plusDays(180),
     accountId: bankId,
   });
@@ -180,7 +180,7 @@ beforeAll(async () => {
     userId,
     name: "Internet",
     expectedAmountMinor: 5_000,
-    currencyCode: "INR",
+    currencyCode: "BRL",
     recurrence: "monthly",
     nextDueDate: plusDays(10),
     accountId: bankId,
@@ -188,7 +188,7 @@ beforeAll(async () => {
 
   const [purchasePlan] = await db
     .insert(purchasePlans)
-    .values({ userId, name: "Home office", currencyCode: "INR", budgetMinor: 100_000 })
+    .values({ userId, name: "Home office", currencyCode: "BRL", budgetMinor: 100_000 })
     .returning({ id: purchasePlans.id });
   planId = purchasePlan!.id;
   await db.insert(purchaseItems).values([

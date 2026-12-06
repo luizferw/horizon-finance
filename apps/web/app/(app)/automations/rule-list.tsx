@@ -38,13 +38,11 @@ export function RuleList({
   rules,
   accounts,
   categories,
-  tags,
   currencyCode,
 }: {
   rules: RuleRow[];
   accounts: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string }>;
-  tags: Array<{ id: string; name: string }>;
   currencyCode: string;
 }) {
   const router = useRouter();
@@ -122,7 +120,6 @@ export function RuleList({
               rule={rule}
               accounts={accounts}
               categories={categories}
-              tags={tags}
               currencyCode={currencyCode}
             />
             <DropdownMenu>

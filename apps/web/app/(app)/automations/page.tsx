@@ -5,7 +5,7 @@ import { MagicWand01Icon } from "@hugeicons/core-free-icons";
 import { requireUser } from "@/lib/session";
 import { getUserSettings } from "@/modules/settings/queries";
 import { listAccounts } from "@/modules/accounts/queries";
-import { listCategories, listTags } from "@/modules/taxonomy/queries";
+import { listCategories } from "@/modules/taxonomy/queries";
 import {
   getRuleSuggestions,
   listRuleRuns,
@@ -47,7 +47,6 @@ export default async function AutomationsPage({
     suggestions,
     accounts,
     categories,
-    tags,
   ] = await Promise.all([
     getUserSettings(user.id),
     listRules(user.id),
@@ -55,7 +54,6 @@ export default async function AutomationsPage({
     getRuleSuggestions(user.id),
     listAccounts(user.id),
     listCategories(user.id),
-    listTags(user.id),
   ]);
   const contains = typeof params.contains === "string" ? params.contains : undefined;
   const category =
@@ -71,7 +69,6 @@ export default async function AutomationsPage({
         <NewRuleDialog
           accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-          tags={tags.map((t) => ({ id: t.id, name: t.name }))}
           currencyCode={settings.currencyCode}
           defaultOpen={params.new === "1"}
           defaultContains={contains}
@@ -129,7 +126,7 @@ export default async function AutomationsPage({
                 </EmptyMedia>
                 <EmptyTitle>No automation rules</EmptyTitle>
                 <EmptyDescription>
-                  Create rules for repeated merchants, categories, and tags.
+                  Create rules for repeated merchants and categories.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -161,7 +158,6 @@ export default async function AutomationsPage({
               }))}
               accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
               categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-              tags={tags.map((t) => ({ id: t.id, name: t.name }))}
               currencyCode={settings.currencyCode}
             />
           )}
@@ -189,7 +185,7 @@ export default async function AutomationsPage({
                         {run.rule?.name ?? "Deleted rule"}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {run.trigger} - {run.startedAt.toLocaleString("en-IN")}
+                        {run.trigger} - {run.startedAt.toLocaleString("pt-BR")}
                       </p>
                     </div>
                     <p className="font-amount text-xs text-muted-foreground">

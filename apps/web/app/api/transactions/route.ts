@@ -1,10 +1,6 @@
-import { withUser, ok, parseBody, parseQuery } from "@/modules/shared/api";
+import { withUser, ok, parseQuery } from "@/modules/shared/api";
 import { listTransactions, sumTransactions } from "@/modules/transactions/queries";
-import { createTransaction } from "@/modules/transactions/mutations";
-import {
-  createTransactionSchema,
-  listTransactionsSchema,
-} from "@/modules/transactions/validators";
+import { listTransactionsSchema } from "@/modules/transactions/validators";
 
 export const GET = withUser(async (req, { user }) => {
   const input = parseQuery(req, listTransactionsSchema);
@@ -19,10 +15,4 @@ export const GET = withUser(async (req, { user }) => {
     return ok({ ...list, sums });
   }
   return ok(await listTransactions(user.id, input));
-});
-
-export const POST = withUser(async (req) => {
-  const input = await parseBody(req, createTransactionSchema);
-  const tx = await createTransaction(input);
-  return ok(tx, { status: 201 });
 });

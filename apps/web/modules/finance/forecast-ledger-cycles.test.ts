@@ -33,8 +33,8 @@ beforeAll(async () => {
   const [, card] = await db
     .insert(accounts)
     .values([
-      { userId, name: `Asset ${stamp}`, type: "asset", currencyCode: "INR", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 },
-      { userId, name: `Card ${stamp}`, type: "credit_card", currencyCode: "INR", openingBalanceMinor: 0, currentBalanceMinor: -PURCHASE_MINOR },
+      { userId, name: `Asset ${stamp}`, type: "asset", currencyCode: "BRL", openingBalanceMinor: 100_000, currentBalanceMinor: 100_000 },
+      { userId, name: `Card ${stamp}`, type: "credit_card", currencyCode: "BRL", openingBalanceMinor: 0, currentBalanceMinor: -PURCHASE_MINOR },
     ])
     .returning({ id: accounts.id });
   cardAccountId = card!.id;
@@ -45,7 +45,7 @@ beforeAll(async () => {
       userId,
       accountId: cardAccountId,
       name: `Card ${stamp}`,
-      currencyCode: "INR",
+      currencyCode: "BRL",
       creditLimitMinor: 500_000,
       defaultClosingDay: CLOSING_DAY,
       defaultDueDay: DUE_DAY,
@@ -60,7 +60,7 @@ beforeAll(async () => {
     type: "expense",
     date: purchaseDate,
     amountMinor: -PURCHASE_MINOR,
-    currencyCode: "INR",
+    currencyCode: "BRL",
     description: "Regression probe purchase",
   });
 

@@ -1,5 +1,6 @@
 /**
- * Duplicate detection for imported transactions.
+ * Duplicate detection for incoming bank rows (the Open Finance sync uses it
+ * to spot a provider row that repeats a legacy one already in the ledger).
  *
  * Two layers:
  * 1. Exact: stable hash of (account, date, amount, normalized description)
@@ -102,29 +103,4 @@ export function findDuplicate(
   }
 
   return null;
-}
-
-/** Detect duplicates *within* a batch of incoming rows (same file). */
-export function findIntraBatchDuplicates(
-  accountId: string,
-  rows: IncomingRowLike[],
-): Set<number> {
-  const seen = new Map<string, number>();
-  const duplicates = new Set<number>();
-  rows.forEach((row, index) => {
-    const key = row.externalId
-      ? `ext:${row.externalId}`
-      : computeImportHash({
-          accountId,
-          date: row.date,
-          amountMinor: row.amountMinor,
-          description: row.description,
-        });
-    if (seen.has(key)) {
-      duplicates.add(index);
-    } else {
-      seen.set(key, index);
-    }
-  });
-  return duplicates;
 }

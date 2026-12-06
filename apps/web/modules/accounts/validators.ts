@@ -16,10 +16,9 @@ export const createAccountSchema = z.object({
     .string()
     .length(3)
     .transform((s) => s.toUpperCase())
-    .default("INR"),
+    .default("BRL"),
   institution: z.string().max(120).optional(),
   accountNumberMask: z.string().max(20).optional(),
-  upiId: z.string().max(120).optional(),
   /** Major units in the form; converted to minor units in the mutation. */
   openingBalance: z.coerce.number().default(0),
   openingBalanceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -31,7 +30,7 @@ export const createAccountSchema = z.object({
 // Spelled out rather than `createAccountSchema.partial()`: zod keeps a field's
 // default under `.partial()`, so an update that omitted `includeInNetWorth`
 // silently switched it back on, and one without `currencyCode` converted the
-// limit as INR.
+// limit in the BRL default instead of the account's currency.
 export const updateAccountSchema = z.object({
   name: z.string().min(1, "Name is required").max(120).optional(),
   type: accountTypeSchema.optional(),
@@ -42,7 +41,6 @@ export const updateAccountSchema = z.object({
     .optional(),
   institution: z.string().max(120).optional(),
   accountNumberMask: z.string().max(20).optional(),
-  upiId: z.string().max(120).optional(),
   openingBalance: z.coerce.number().optional(),
   openingBalanceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   limit: z.coerce.number().optional(),
