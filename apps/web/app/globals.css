@@ -83,6 +83,14 @@
 .dark {
   color-scheme: dark;
 
+  /*
+   * Safe-area insets. A browser fills them from env(); the Android WebView
+   * reports 0 there, so the APK shell sets these two on <html> itself with
+   * the real status-bar and gesture-area heights. Use these, never env().
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   --bg: #000000;
   --raised: #232325;
   --soft: #2c2c2e;
@@ -302,7 +310,7 @@
 
 /* Room under the floating tab bar, including the gesture area. */
 @utility pb-tabbar {
-  padding-bottom: calc(env(safe-area-inset-bottom) + 112px);
+  padding-bottom: calc(max(var(--safe-bottom), 16px) + 94px);
 }
 
 @utility scrollbar-none {

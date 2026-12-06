@@ -125,7 +125,7 @@ export function AffordSheet({
           event.preventDefault();
           priceRef.current?.focus();
         }}
-        className={cn("overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+24px)]", desktop ? "w-[440px] sm:max-w-[440px] pt-6" : "pt-2")}
+        className={cn("overflow-y-auto px-5 pb-[calc(var(--safe-bottom)+24px)]", desktop ? "w-[440px] sm:max-w-[440px] pt-6" : "pt-2")}
       >
         {!result ? (
           <form onSubmit={check} className="flex flex-col gap-[22px]">

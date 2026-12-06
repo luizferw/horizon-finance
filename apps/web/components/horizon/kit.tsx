@@ -56,7 +56,7 @@ export function ScreenHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("px-5 pt-3 pb-4 lg:px-0 lg:pt-0 lg:pb-5", className)}>
+    <header className={cn("px-5 pt-5 pb-4 lg:px-0 lg:pt-0 lg:pb-5", className)}>
       {back && (
         <Link
           href={back.href}
@@ -71,11 +71,11 @@ export function ScreenHeader({
           {back.label}
         </Link>
       )}
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          {eyebrow && <p className="text-[13px] font-medium text-ink-3">{eyebrow}</p>}
-          <h1 className="text-title text-ink [overflow-wrap:anywhere]">{title}</h1>
-        </div>
+      {eyebrow && <p className="mb-0.5 text-[13px] font-medium text-ink-3">{eyebrow}</p>}
+      {/* Actions centre on the title's line, not its baseline: a 48px pill
+          bottom-aligned with a 38px title sat visibly higher than the word. */}
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <h1 className="min-w-0 text-title text-ink [overflow-wrap:anywhere]">{title}</h1>
         {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
       </div>
       {description && (

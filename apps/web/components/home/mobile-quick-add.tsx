@@ -41,7 +41,7 @@ export function MobileQuickAdd({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+    <div className="space-y-3 px-4 pb-[calc(var(--safe-bottom)+1rem)]">
       <input
         ref={inputRef}
         value={query}

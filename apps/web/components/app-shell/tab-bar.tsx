@@ -18,11 +18,11 @@ export function TabBar() {
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 lg:hidden">
       <div
         aria-hidden
-        className="absolute inset-x-0 bottom-0 h-[calc(env(safe-area-inset-bottom)+100px)] bg-gradient-to-t from-black from-60% to-transparent"
+        className="absolute inset-x-0 bottom-0 h-[calc(var(--safe-bottom)+100px)] bg-gradient-to-t from-black from-60% to-transparent"
       />
       <nav
         aria-label="Main"
-        className="pointer-events-auto relative mx-5 mb-[calc(env(safe-area-inset-bottom)+18px)] flex h-[62px] items-center gap-1 rounded-full bg-tabbar p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.5)]"
+        className="pointer-events-auto relative mx-5 mb-[max(var(--safe-bottom),16px)] flex h-[62px] items-center gap-1 rounded-full bg-tabbar p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.5)]"
       >
         {PRIMARY_NAV.map((item) => {
           const active = current === item.href;

@@ -10,7 +10,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   if (session) redirect("/overview");
 
   return (
-    <main className="flex min-h-svh flex-col bg-black px-6 pt-[calc(env(safe-area-inset-top)+72px)] pb-[calc(env(safe-area-inset-bottom)+32px)] sm:items-center sm:justify-center sm:pt-12">
+    <main className="flex min-h-svh flex-col bg-black px-6 pt-[calc(var(--safe-top)+72px)] pb-[calc(var(--safe-bottom)+32px)] sm:items-center sm:justify-center sm:pt-12">
       <div className="flex w-full max-w-[400px] flex-1 flex-col sm:flex-none">{children}</div>
     </main>
   );

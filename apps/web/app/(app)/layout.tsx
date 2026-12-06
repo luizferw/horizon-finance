@@ -24,7 +24,7 @@ export default async function AppLayout({
     <CommandMenuProvider>
       <div className="flex min-h-svh w-full bg-black">
         <DesktopSidebar />
-        <div className="flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-tabbar lg:pt-10 lg:pr-10 lg:pb-12 lg:pl-4">
+        <div className="flex min-w-0 flex-1 flex-col pt-[var(--safe-top)] pb-tabbar lg:pt-10 lg:pr-10 lg:pb-12 lg:pl-4">
           <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col">
             <OfflineNotice />
             {children}

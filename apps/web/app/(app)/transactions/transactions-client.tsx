@@ -418,7 +418,7 @@ export function TransactionsClient({
 
       {!desktop && (
         <Sheet open={!!activeId} onOpenChange={(open) => !open && setActiveId(null)}>
-          <SheetContent side="bottom" showCloseButton={false} className="overflow-y-auto px-5 pt-2 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+          <SheetContent side="bottom" showCloseButton={false} className="overflow-y-auto px-5 pt-2 pb-[calc(var(--safe-bottom)+24px)]">
             {activeId && (
               <TransactionDetail
                 id={activeId}
