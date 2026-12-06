@@ -338,6 +338,16 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /*
+   * A grid with no columns of its own gets one `auto` track, which grows to
+   * its content's min-content width: one long bank description or account
+   * name ("PAGAMENTO DE BOLETO OUTROS BANCOS …") pushed whole dialogs and
+   * forms off a 360px screen, truncate or not. Start every grid on one
+   * shrinkable column; any grid-cols-* utility still overrides this.
+   */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     @apply font-sans;
     background: #000000;
