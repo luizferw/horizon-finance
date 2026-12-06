@@ -4,15 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Hermes Finance is a fork of [Kosh](https://github.com/kzekiue/kosh) (self-hosted personal finance)
-extended with a deterministic forecast/planning engine. `origin` is the fork,
-`upstream` is Kosh — see `docs/UPSTREAM.md`.
+Horizon Finance is a self-hosted personal-finance app with a deterministic forecast/planning
+engine. It started as a fork of [Kosh](https://github.com/kzekiue/kosh) (AGPL-3.0, kept), but
+**upstream is no longer tracked** and the code is no longer kept additive: inherited tables and code
+are changed or removed like any other (see `docs/UPSTREAM.md`). Everything is named Horizon —
+packages `@horizon/*`, env vars `HORIZON_*` — except the PostgreSQL internals.
 
-**The fork stays additive.** Kosh's infrastructure (auth, Next.js, Drizzle schema, jobs, backup,
-MCP) is preserved as-is; Hermes work goes into `packages/forecast`, `packages/planning`,
-`packages/open-finance`, and new
-tables. No existing Kosh table has been altered, which is what keeps upstream merges predictable.
-Weigh that before editing anything under `packages/db/src/schema/` that Kosh already owned.
+**The database is still named `kosh` on purpose.** The database, its user (`POSTGRES_DB`/`POSTGRES_USER`),
+the `postgres-data` volume and the `DATABASE_URL` defaults keep the old name: renaming them means
+migrating the production instance, which nothing gains from. Migration SQL history is never edited.
 
 `docs/PRD.md` is the spec. Its numbered principles (R1–R10) and sections are load-bearing, and
 commits cite them (`feat: ... (PRD §29, §9.10)`). Read the relevant section before implementing a
@@ -38,7 +38,7 @@ pnpm test:operations     # backup-retention checks, no database
 
 Two surprises in that list. `turbo.json` gives `typecheck` a `dependsOn: ["^build"]`, so
 `pnpm typecheck` builds dependency packages first — it is not a cheap isolated check. And
-`@kosh/db`'s `test` script is a stub (`echo 'no tests in @kosh/db' && exit 0`), so `pnpm test`
+`@horizon/db`'s `test` script is a stub (`echo 'no tests in @horizon/db' && exit 0`), so `pnpm test`
 reports success for that package without running anything.
 
 ### Running one test
@@ -46,7 +46,7 @@ reports success for that package without running anything.
 ```bash
 pnpm --filter web test modules/rules/pushdown-db.test.ts
 pnpm --filter web test modules/rules/pushdown-db.test.ts -t "keyset"
-pnpm --filter @kosh/domain test src/rules
+pnpm --filter @horizon/domain test src/rules
 ```
 
 `apps/web` has the only `vitest.config.ts`; the pure packages use vitest defaults.
@@ -56,7 +56,7 @@ pnpm --filter @kosh/domain test src/rules
 off. Bypassing it fails with `DATABASE_URL is not set`, which reads like a missing config rather
 than a wrong invocation.
 
-Most `apps/web` tests need a live database and the seeded `demo@kosh.local` user — they resolve it
+Most `apps/web` tests need a live database and the seeded `demo@horizon.local` user — they resolve it
 by email and throw `seed demo user missing` otherwise. Only `modules/agent/agent-unit.test.ts` and
 `modules/system/env.test.ts` are pure. Everything under `packages/*` is pure.
 
@@ -71,15 +71,11 @@ pnpm db:verify           # schema guardrails
 pnpm db:studio
 ```
 
-`pnpm --filter @kosh/db seed:prd-scenario` loads the PRD's worked scenario, which the finance tests
+`pnpm --filter @horizon/db seed:prd-scenario` loads the PRD's worked scenario, which the finance tests
 assert against. It has no root-level alias — the `--filter` form is the only way to invoke it.
 
 All of these read `DATABASE_URL` from the root `.env`, which names the **in-container** host. Run
 from the host they fail with `ENOTFOUND db` — see "Local deploy" for the override.
-
-`pnpm db:dedupe-imports` soft-deletes duplicate transactions and recalculates balances. It refuses
-to run without `KOSH_ALLOW_DEDUPLICATION=true` *and* proof of a backup (`KOSH_BACKUP_CREATED=true`
-or `KOSH_BACKUP_FILE`). Those gates are the review, so don't set them to get past an error.
 
 ### CI
 
@@ -87,13 +83,14 @@ or `KOSH_BACKUP_FILE`). Those gates are the review, so don't set them to get pas
 `test`, `test:operations`, `build`, a fresh-and-upgrade migration rehearsal (`scripts/ci-migrations.sh`),
 and a production-container check (`scripts/ci-container.sh`).
 
-The HTTP smoke scripts (`scripts/verify-security.mjs`, `verify-flows.mjs`, `verify-onboarding.mjs`)
-create real users and data against a running server; they are deliberately outside `pnpm test`.
+The HTTP smoke script `scripts/verify-security.mjs` creates real users and data against a running
+server; it is deliberately outside `pnpm test`.
 
 ### Production
 
 Production is a **Coolify** instance on a Hetzner VPS, deploying this repo's `docker-compose.yml`
-(build pack `dockercompose`, app `hermes-finance`, branch `main`).
+(build pack `dockercompose`, branch `main`; the Coolify application itself may still carry the old
+`hermes-finance` name).
 
 - **A push to `origin/main` is a production deploy.** A GitHub webhook triggers Coolify on every
   push, so push only when explicitly asked, and treat `main` as what is live.
@@ -109,16 +106,18 @@ Production is a **Coolify** instance on a Hetzner VPS, deploying this repo's `do
   domain) and injects `restart: unless-stopped` into services that leave it unset — which is why
   `migrate` declares `restart: "no"`.
 - Production env vars live in Coolify, not in the repo `.env`. There, `TZ=America/Sao_Paulo`,
-  `PLUGGY_ENABLED=true`, `KOSH_MCP_ENABLED=true` and `KOSH_MCP_ALLOW_ANONYMOUS=false` (the MCP
+  `PLUGGY_ENABLED=true`, `HORIZON_MCP_ENABLED=true` and `HORIZON_MCP_ALLOW_ANONYMOUS=false` (the MCP
   endpoint requires a bearer token in production).
+- The app reads only `HORIZON_*` names (no fallback to the old `KOSH_*`); a `KOSH_*` variable left in
+  Coolify is ignored, so a renamed variable missing there silently takes its default.
 - To inspect it, use the Coolify API (`/api/v1/applications`, `/applications/<uuid>/envs`,
-  `/deployments/applications/<uuid>`) with the token from the `segredos` MCP (`COOLIFY_TOKEN`).
+  `/deployments/applications/<uuid>`) with the Coolify API token (`COOLIFY_TOKEN`).
   Env values include secrets: list keys, never print values.
 
 ### Local deploy
 
 Locally, **Docker Compose owns the running app** — the `web` service, built from the Dockerfile's
-`runner` target, on `127.0.0.1:3000` (`KOSH_BIND_ADDRESS` × `PORT`). Deploying a change is a rebuild:
+`runner` target, on `127.0.0.1:3000` (`HORIZON_BIND_ADDRESS` × `PORT`). Deploying a change is a rebuild:
 
 ```bash
 docker compose up -d --build web
@@ -148,32 +147,31 @@ DATABASE_URL="postgres://kosh:$POSTGRES_PASSWORD@127.0.0.1:${POSTGRES_HOST_PORT:
 ```
 
 `pg_dump` and `psql` are not necessarily installed on the host, while the `db` container has both.
-`pnpm db:backup` and `db:dedupe-imports` shell out to them and fail with "not found" if they are
-missing; `docker compose exec -T db pg_dump -U kosh --format=custom kosh > backups/<name>.dump` is
+`pnpm db:backup` shells out to them and fails with "not found" if they are missing; `docker compose exec -T db pg_dump -U kosh --format=custom kosh > backups/<name>.dump` is
 the way around that.
 
 **The local `kosh` database holds real data, not the demo seed.** Running `pnpm db:seed` there adds
-a second user, and `KOSH_MCP_ALLOW_ANONYMOUS` stops resolving (it needs exactly one user). Run the
-database tests against a throwaway `kosh_vitest` database in the same container instead: create it
-(`docker compose exec -T db psql -U kosh -d kosh -c "create database kosh_vitest;"`), then with
-`DATABASE_URL` pointing at `127.0.0.1/kosh_vitest` run `db:migrate`, `db:seed`,
-`--filter @kosh/db seed:prd-scenario`, and the tests.
+a second user, and `HORIZON_MCP_ALLOW_ANONYMOUS` stops resolving (it needs exactly one user). Run the
+database tests against a throwaway `horizon_vitest` database in the same container instead: create it
+(`docker compose exec -T db psql -U kosh -d kosh -c "create database horizon_vitest;"`), then with
+`DATABASE_URL` pointing at `127.0.0.1/horizon_vitest` run `db:migrate`, `db:seed`,
+`--filter @horizon/db seed:prd-scenario`, and the tests.
 
 ## Architecture
 
 ### Package boundaries
 
 ```
-apps/web ──► @kosh/db · @kosh/domain · @hermes-finance/forecast · @hermes-finance/planning
-                     ·  @hermes-finance/open-finance  ▲
+apps/web ──► @horizon/db · @horizon/domain · @horizon/forecast · @horizon/planning
+                     ·  @horizon/open-finance  ▲
                              planning ────────────────┘
 ```
 
-- `@kosh/db` — the **only** package that touches IO: Drizzle schema, client, migrations, seeds, crypto.
-- `@kosh/domain` — pure: ledger, budgets, confidence, CSV/OFX parsing, rule matching, money helpers.
-- `@hermes-finance/forecast` — pure: daily projection, recurrences, statements, installments.
-- `@hermes-finance/planning` — safe-to-spend and payment-option comparison; depends on `forecast` only.
-- `@hermes-finance/open-finance` — Pluggy: pure normalization (money, dates, signs, account matching)
+- `@horizon/db` — the **only** package that touches IO: Drizzle schema, client, migrations, seeds, crypto.
+- `@horizon/domain` — pure: ledger, budgets, bill schedules, dedupe, rule matching, money helpers.
+- `@horizon/forecast` — pure: daily projection, recurrences, statements, installments.
+- `@horizon/planning` — safe-to-spend and payment-option comparison; depends on `forecast` only.
+- `@horizon/open-finance` — Pluggy: pure normalization (money, dates, signs, account matching)
   plus the only file in the workspace that talks to a third-party API. Read-only by construction.
   See `docs/OPEN-FINANCE.md`.
 
@@ -181,7 +179,7 @@ The pure packages know nothing of React, Next.js, Postgres, or MCP. They take no
 integer-minor-unit facts and return deterministic results.
 
 **This split has no mechanical enforcement** — no ESLint boundaries rule, no tsconfig path
-restriction. Importing `@kosh/db` into `domain` or `forecast` compiles fine and silently destroys
+restriction. Importing `@horizon/db` into `domain` or `forecast` compiles fine and silently destroys
 the property the architecture exists for. Web/MCP/agent are adapters: they must not compute
 financial results themselves, only pass them through.
 
@@ -229,19 +227,17 @@ dead. **The MCP surface must match the screens:** anything a page shows or lets 
 tool returning the same figures (call the very query the page calls), and its description must say how
 each number is computed; `get_methodology` holds the cross-cutting explanation. `MCP_TOOLS = TOOLS` —
 **the external MCP endpoint exposes both**, and what actually stops a
-write is the caller's scopes, checked in three places: tool filtering (`agent.ts`), execution
-(`execute.ts`), and token validation (`app/api/mcp/route.ts`). A token minted with only
-`finance:read` is read-only; one minted with `transactions:write` writes for real. The `409
-read_only` below gates `/api/agent/prepare` and `/confirm`, **not** this endpoint.
+write is the caller's scopes, checked per call in `app/api/mcp/route.ts` against the token's scopes.
+A token minted with only `finance:read` is read-only; one minted with `transactions:write` writes for
+real. MCP is the only AI surface: there is no in-app chat and no proposal/confirm flow.
 
-`KOSH_MCP_ALLOW_ANONYMOUS=true` serves `/api/mcp` with no bearer at all, resolving to the single
+Tokens are minted with the `horizon_mcp_` prefix and stored as the SHA-256 of the whole token.
+`verifyMcpToken` also accepts the pre-rename `kosh_mcp_` prefix, because production MCP clients
+still hold such a token; do not drop that without re-issuing them.
+
+`HORIZON_MCP_ALLOW_ANONYMOUS=true` serves `/api/mcp` with no bearer at all, resolving to the single
 account on the instance and granting every scope. It is for a personal deployment whose port is not
 published beyond the machine; check what the reverse proxy listens on before trusting that.
-
-The proposal/confirm flow (HMAC-signed `ActionProposal` + idempotency key) is fully built but
-deliberately switched off: `/api/agent/prepare` and `/api/agent/confirm` always return `409
-read_only`. Don't "fix" that without an explicit decision — writes stay off until durable approvals
-exist.
 
 Per PRD R6, the model may query, interpret, explain, and suggest. It never sums a balance, produces
 a forecast, determines installments, or computes safe-to-spend. Tools pass input to the engine and
@@ -256,18 +252,16 @@ recommendation, say so — inventing one is worse than reporting `NO_FEASIBLE_OP
   (commit `3d1493f`). The UI never does arithmetic; it formats what the engine decided.
 - **Never filter, sort, or join on an `encryptedText` column.** AES-GCM uses a random IV per write,
   so ciphertext is non-deterministic and a `WHERE` on it silently returns nothing. Affects
-  `transactions.narration`/`notes`/`upiReference`/`counterpartyUpiId`/`utrNumber`, several
-  `accounts` columns, and `bills.notes`. See `packages/db/src/schema/helpers.ts`.
+  `transactions.narration`/`notes`, several `accounts` columns, and `bills.notes`. See `packages/db/src/schema/helpers.ts`.
 - **The rule engine's SQL pushdown must never be narrower than the real predicate.**
   `apps/web/modules/rules/engine.ts` translates conditions into a `where` to bound the scan, but
   `matchesRule` still judges every row in memory. A condition with no SQL form (`raw_text_contains`,
   because narration is encrypted) is dropped from an `AND` and forces a full scan in an `OR`.
   `modules/rules/pushdown-db.test.ts` pins this; keep it passing when adding a condition type.
 - **Only the Open Finance sync creates transactions (PRD R10).** `modules/open-finance/sync.ts` is
-  the one writer of `transactions`. Manual entry and file import are refused by
-  `rejectNonOpenFinanceTransaction` (`modules/shared/open-finance-only.ts`) in their `xCore`, so the
-  screens, REST routes and MCP all get the same `409 open_finance_only`; their UI and MCP tools are
-  gone. Manual card purchase registration was removed outright — tests that need such a legacy row
+  the one writer of `transactions`: there is no create path anywhere else (manual entry, quick add
+  and CSV/OFX import were removed, along with their routes and MCP tools); existing rows stay
+  editable. Manual card purchase registration was removed outright — tests that need such a legacy row
   use `apps/web/test-support/manual-card-purchase.ts`. Recurring rules no longer draft rows. Anything expected — bills,
   recurring rules, purchase plans — is a projection; "Mark paid" on a bill links one or more
   existing rows via `bill_payments` and never inserts one. A new feature that seems to need a

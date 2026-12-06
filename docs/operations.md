@@ -1,6 +1,6 @@
 # Horizon Finance Operations
 
-Horizon Finance inherits these operations from Kosh, the project it is forked from; commands, env vars (`KOSH_*`) and database names keep the Kosh spelling.
+Env vars are `HORIZON_*`. The PostgreSQL database and its user are still named `kosh` on purpose (see docs/UPSTREAM.md).
 
 Horizon is finance software. Do not migrate or update production without a restorable database backup and the encryption key.
 
@@ -11,8 +11,8 @@ Horizon is finance software. Do not migrate or update production without a resto
 ```bash
 export POSTGRES_PASSWORD="$(openssl rand -base64 24 | tr '/+' '_-')"
 export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
-export KOSH_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-export APP_URL="https://kosh.example.com"
+export HORIZON_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+export APP_URL="https://horizon.example.com"
 export DATABASE_URL="postgres://kosh:${POSTGRES_PASSWORD}@db:5432/kosh"
 ```
 
@@ -24,7 +24,7 @@ docker compose ps
 curl -fsS -I "$APP_URL/api/system/health"
 ```
 
-3. Back up `BETTER_AUTH_SECRET` and `KOSH_ENCRYPTION_KEY` in a password manager or offline secret store. If `KOSH_ENCRYPTION_KEY` is lost, encrypted account masks, narrations, and notes are unrecoverable.
+3. Back up `BETTER_AUTH_SECRET` and `HORIZON_ENCRYPTION_KEY` in a password manager or offline secret store. If `HORIZON_ENCRYPTION_KEY` is lost, encrypted account masks, narrations, and notes are unrecoverable.
 
 ## Backup
 
@@ -43,17 +43,18 @@ docker compose run --rm --no-deps migrate pnpm db:backup
 ```
 
 The script validates a temporary archive, then atomically publishes it as
-`backups/kosh-<timestamp>-<id>.dump` with owner-only permissions. Existing
+`backups/horizon-<timestamp>-<id>.dump` with owner-only permissions. Existing
 backups are never overwritten. Copy it off-host and encrypt the destination.
 
-After a successful `pnpm db:migrate:safe`, Kosh keeps the newest 10 database
-dumps and prunes older `kosh-*.dump` files. Set
-`KOSH_BACKUP_RETENTION_COUNT` to another positive integer to change this, or
+After a successful `pnpm db:migrate:safe`, Horizon keeps the newest 10 database
+dumps and prunes older ones (`horizon-*.dump`, and `kosh-*.dump` from before the
+rename, ordered together by timestamp). Set
+`HORIZON_BACKUP_RETENTION_COUNT` to another positive integer to change this, or
 run `pnpm db:backup:prune` manually. Pruning runs only after migration and
 schema verification succeed, and the backup made for that migration is always
 protected from deletion.
 
-Kosh does not currently write user attachments to the Docker storage volume;
+Horizon does not currently write user attachments to the Docker storage volume;
 the PostgreSQL archive is the user-data backup. Revisit this procedure if a
 future release adds persistent file uploads.
 
@@ -62,12 +63,12 @@ future release adds persistent file uploads.
 Create an empty target database, then restore:
 
 ```bash
-export DATABASE_URL="postgres://target-user:target-pass@target-host:5432/kosh_restore"
-export BACKUP_FILE="backups/kosh-20260705T120000Z.dump"
+export DATABASE_URL="postgres://target-user:target-pass@target-host:5432/horizon_restore"
+export BACKUP_FILE="backups/horizon-20260705T120000Z.dump"
 pnpm db:restore:fresh
 ```
 
-The restore script refuses non-empty databases unless `KOSH_RESTORE_ALLOW_NON_EMPTY=true` is explicitly set. After restore, start Kosh with the original `BETTER_AUTH_SECRET` and original `KOSH_ENCRYPTION_KEY`.
+The restore script refuses non-empty databases unless `HORIZON_RESTORE_ALLOW_NON_EMPTY=true` is explicitly set. After restore, start Horizon with the original `BETTER_AUTH_SECRET` and original `HORIZON_ENCRYPTION_KEY`.
 
 ## Update
 
@@ -101,7 +102,7 @@ production guardrail constraints and indexes.
 ## Repair Storage Ownership After Upgrading
 
 Fresh volumes are owned by runtime UID/GID `1001:1001`. If an older
-`kosh-storage` volume is root-owned, stop the web service and repair only that
+`horizon-storage` volume is root-owned, stop the web service and repair only that
 mounted directory:
 
 ```bash
@@ -144,7 +145,7 @@ pnpm db:backup
 
 ```bash
 export DATABASE_URL="postgres://..."
-export BACKUP_FILE="backups/kosh-before-migration.dump"
+export BACKUP_FILE="backups/horizon-before-migration.dump"
 pnpm db:restore:fresh
 ```
 
@@ -152,26 +153,26 @@ pnpm db:restore:fresh
 
 ## Encryption Key Backup
 
-`KOSH_ENCRYPTION_KEY` is a base64 32-byte AES-256-GCM key. Store it separately from database backups. Key rotation is currently manual: add a new key variable, write a one-time decrypt-with-old/encrypt-with-new backfill, verify restore, then deploy. Until that exists, treat key loss as permanent loss of encrypted fields.
+`HORIZON_ENCRYPTION_KEY` is a base64 32-byte AES-256-GCM key. Store it separately from database backups. Key rotation is currently manual: add a new key variable, write a one-time decrypt-with-old/encrypt-with-new backfill, verify restore, then deploy. Until that exists, treat key loss as permanent loss of encrypted fields.
 
 ## Always-On Local Service (systemd --user)
 
 For a single-machine install that should survive reboots without Docker for the
-app itself, run the standalone build under a user unit. `~/.config/systemd/user/hermes-finance.service`:
+app itself, run the standalone build under a user unit. `~/.config/systemd/user/horizon-finance.service`:
 
 ```ini
 [Unit]
-Description=Hermes Finance
+Description=Horizon Finance
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-WorkingDirectory=/path/to/hermes-finance/apps/web
-ExecStartPre=/usr/bin/docker compose --project-directory /path/to/hermes-finance up -d db
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do /usr/bin/docker compose --project-directory /path/to/hermes-finance exec -T db pg_isready -U kosh -d kosh >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
-ExecStart=/usr/bin/node /path/to/hermes-finance/apps/web/scripts/serve-standalone.mjs
+WorkingDirectory=/path/to/horizon-finance/apps/web
+ExecStartPre=/usr/bin/docker compose --project-directory /path/to/horizon-finance up -d db
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do /usr/bin/docker compose --project-directory /path/to/horizon-finance exec -T db pg_isready -U kosh -d kosh >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
+ExecStart=/usr/bin/node /path/to/horizon-finance/apps/web/scripts/serve-standalone.mjs
 Restart=always
 RestartSec=5
 
@@ -181,7 +182,7 @@ WantedBy=default.target
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now hermes-finance.service
+systemctl --user enable --now horizon-finance.service
 loginctl enable-linger "$USER"   # start at boot without an interactive login
 ```
 
@@ -195,7 +196,7 @@ Notes:
   first `ExecStartPre` wakes the daemon; the second waits for `pg_isready`
   instead of racing it.
 - Run `pnpm build` after changing code — the service serves a build, not sources.
-- Logs: `journalctl --user -u hermes-finance -f`.
+- Logs: `journalctl --user -u horizon-finance -f`.
 
 ## Health Checks
 
@@ -216,4 +217,4 @@ Authenticated operators can open `/settings/health` or call `GET /api/system/hea
 - `pnpm db:migrate:safe` completed.
 - `docker compose up -d --build` tested from scratch.
 - `curl -fsS -I "$APP_URL/api/system/health"` returns 200.
-- `BETTER_AUTH_SECRET` and `KOSH_ENCRYPTION_KEY` are backed up.
+- `BETTER_AUTH_SECRET` and `HORIZON_ENCRYPTION_KEY` are backed up.

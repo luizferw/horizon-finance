@@ -12,8 +12,8 @@ Next.js (web)          MCP / Horizon
 │ packages/open-finance          │  normalização Pluggy (puro) + cliente REST
 │ packages/planning              │  safe-to-spend, simulação, comparador
 │ packages/forecast              │  projeção diária, recorrências, faturas, parcelas
-│ packages/domain (Kosh)         │  ledger, dedupe, regras, categorias
-│ packages/db (Kosh + extensões) │  PostgreSQL / Drizzle / audit
+│ packages/domain                │  ledger, dedupe, regras, categorias
+│ packages/db                    │  PostgreSQL / Drizzle / audit
 └────────────────────────────────┘
 ```
 
@@ -29,7 +29,7 @@ Next.js (web)          MCP / Horizon
 
 ## API pública dos pacotes puros
 
-### `@hermes-finance/forecast`
+### `@horizon/forecast`
 
 | Função | Garantia |
 | --- | --- |
@@ -40,7 +40,7 @@ Next.js (web)          MCP / Horizon
 | `nominalCycleFor()` / `nominalCycleDueDates()` | Em qual fatura uma compra cai, a partir dos dias de fechamento e vencimento. |
 | `resolveProjectedEvents()` | Liga um fato à sua projeção, tirando-a do conjunto ativo. |
 
-### `@hermes-finance/open-finance`
+### `@horizon/open-finance`
 
 | Função | Garantia |
 | --- | --- |
@@ -51,7 +51,7 @@ Next.js (web)          MCP / Horizon
 | `matchAccountCandidate()` | Nunca escolhe entre duas contas igualmente plausíveis (§14). |
 | `createPluggyClient()` | Único ponto com IO. Só leitura: não existe método que escreva na Pluggy. |
 
-### `@hermes-finance/planning`
+### `@horizon/planning`
 
 | Função | Garantia |
 | --- | --- |
@@ -89,7 +89,7 @@ A UI nunca faz aritmética monetária: ela só formata números que o engine já
 
 Gerenciam as listas de planejamento (PRD §19, §43). Valores entram em unidades maiores, na moeda do plano (default: a moeda do usuário); ids vêm de `get_purchase_plans`/`get_purchase_plan`; a conta de um item é informada pelo nome e precisa casar com uma conta do usuário (sem fallback). Cada tool chama o `xCore` de `modules/finance/mutations.ts`, o mesmo da UI, que faz a checagem de ownership (404) e grava o audit log. Em `/api/mcp` uma write tool roda `prepare` e `execute` em sequência, sem cartão de confirmação: as duas exclusões (`risk: sensitive`) dependem da aprovação do próprio cliente MCP.
 
-`get_projected_commitments` é distinta da `get_upcoming_commitments` que já existia no Kosh, que lista apenas bills cadastradas.
+`get_projected_commitments` é distinta da `get_upcoming_commitments` que já existia, que lista apenas bills cadastradas.
 
 ## Qualidade
 

@@ -13,19 +13,18 @@ impact, and a minimal proof of concept with all sensitive values redacted.
 
 ## Scope and deployment assumptions
 
-Kosh is self-hosted. Operators control the server, PostgreSQL database, backups,
+Horizon Finance is self-hosted. Operators control the server, PostgreSQL database, backups,
 reverse proxy, and secrets. Direct database access is a trusted administrative
 boundary and can bypass application-level ownership checks.
 
 Before exposing an instance, use a unique `BETTER_AUTH_SECRET`, an HTTPS
-`APP_URL`, a distinct `KOSH_ENCRYPTION_KEY`, and a strong PostgreSQL password.
+`APP_URL`, a distinct `HORIZON_ENCRYPTION_KEY`, and a strong PostgreSQL password.
 Back up the encryption key separately from database archives. Losing it makes
 encrypted values unrecoverable.
 
-AI and MCP are opt-in. When enabled, Ask Kosh may send the question, relevant
-conversation context, and selected tool results to Google Gemini. External MCP
-access is read-only but still expands the deployment's attack surface.
+MCP is opt-in. External MCP access is scoped per token (a token without a write
+scope is read-only) but still expands the deployment's attack surface.
 
-Kosh does not claim a compliance certification, end-to-end encryption, or a
+Horizon Finance does not claim a compliance certification, end-to-end encryption, or a
 security guarantee. Only the latest published release is expected to receive
 security fixes.

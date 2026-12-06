@@ -66,7 +66,7 @@ Por budget e por mês:
 
 $$restante = max(0, planejado - gasto - comprometido)$$
 
-- **gasto**: despesas já lançadas nas categorias, em qualquer conta, medidas como o progresso de budget do Kosh mede;
+- **gasto**: despesas já lançadas nas categorias, em qualquer conta, medidas como o progresso de budget mede;
 - **comprometido**: o que a projeção já carrega nessas categorias e ainda vai acontecer no mês — bills, recorrências, eventos persistidos com categoria e as parcelas projetadas de compras já feitas. Descontar isso impede que uma conta ou parcela numa categoria orçada conte como ela mesma e de novo como budget (R3). `committedBySource` decompõe o valor por origem (bill, recorrência, evento persistido, compra no cartão), com nome, ocorrências e valor; as linhas somam exatamente o comprometido.
 
 **O teto é o budget.** O histórico de gasto não aumenta a reserva, mesmo quando é maior que o planejado (decisão de 19/10/2026). Ele só decide a divisão entre cartão e à vista, isto é, quando o dinheiro sai.

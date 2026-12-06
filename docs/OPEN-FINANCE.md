@@ -232,4 +232,4 @@ ledger, e histórico não deixa de ser verdade porque o cano que o trouxe saiu.
 | `open_finance_account_links` | Conta do provedor ↔ conta do Horizon, a decisão de vínculo e a marca d'água do sync. |
 | `open_finance_sync_runs` | Um run, no formato do `ImportBatch` da §9.20. |
 
-Nenhuma tabela do Kosh foi alterada (`docs/UPSTREAM.md`).
+As três tabelas são do Horizon; nenhuma reformula uma tabela herdada.

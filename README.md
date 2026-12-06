@@ -1,6 +1,6 @@
 # Horizon Finance
 
-Horizon Finance é um fork do Kosh estendido com um motor determinístico de posição financeira, forecast e planejamento de decisões. A infraestrutura do Kosh continua sendo a base; veja [a arquitetura](docs/ARCHITECTURE.md), [o domínio](docs/DOMAIN.md) e [a política de upstream](docs/UPSTREAM.md).
+Horizon Finance é um app de finanças pessoais self-hosted com um motor determinístico de posição financeira, forecast e planejamento de decisões. Começou como fork do Kosh (AGPL-3.0), que não é mais acompanhado; veja [a arquitetura](docs/ARCHITECTURE.md), [o domínio](docs/DOMAIN.md) e [a procedência](docs/UPSTREAM.md).
 
 Horizon Finance is a self-hosted personal-finance app for people who want to manage their
 own accounts, transactions, budgets, bills, recurring commitments, goals and
@@ -14,7 +14,7 @@ decisions independently.
 
 ## Features
 
-Inherited from Kosh:
+Ledger and planning basics (inherited from Kosh):
 
 - Accounts, transactions, transfers and categories.
 - Budgets, bills, recurring rules, savings goals, and reports.
@@ -87,7 +87,7 @@ pnpm dev
 Open <http://localhost:3000>. The seed recreates this development-only account:
 
 ```text
-demo@kosh.local / demo1234
+demo@horizon.local / demo1234
 ```
 
 Do not run `pnpm db:seed` against a database containing data you care about:
@@ -98,14 +98,14 @@ that user from the command line (the password is read from stdin), then sign in
 and turn on two-factor authentication in Settings → Security:
 
 ```bash
-KOSH_USER_EMAIL=you@example.com KOSH_USER_NAME="You" pnpm user:create
+HORIZON_USER_EMAIL=you@example.com HORIZON_USER_NAME="You" pnpm user:create
 ```
 
 In the Compose stack, run it in the one-shot `migrate` service, which carries the
 workspace tooling (the `web` image is a bare standalone server):
 
 ```bash
-docker compose run --rm -e KOSH_USER_EMAIL=you@example.com migrate pnpm user:create
+docker compose run --rm -e HORIZON_USER_EMAIL=you@example.com migrate pnpm user:create
 ```
 
 ## Docker Compose
@@ -116,15 +116,16 @@ database hostname is `db`, unlike local development's `localhost` default.
 ```bash
 export POSTGRES_PASSWORD="$(openssl rand -base64 24 | tr '/+' '_-')"
 export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
-export KOSH_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+export HORIZON_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 export APP_URL="http://localhost:3000"
+# The database and its user are still named kosh (see docs/UPSTREAM.md).
 export DATABASE_URL="postgres://kosh:${POSTGRES_PASSWORD}@db:5432/kosh"
 docker compose up --build
 ```
 
 Compose binds the web port to `127.0.0.1` by default. Put a TLS-terminating
 reverse proxy in front of a non-loopback deployment and set a public HTTPS
-`APP_URL`. Set `KOSH_BIND_ADDRESS=0.0.0.0` only when you deliberately need a
+`APP_URL`. Set `HORIZON_BIND_ADDRESS=0.0.0.0` only when you deliberately need a
 direct network binding.
 
 ## Configuration
@@ -138,10 +139,10 @@ ones are:
 | `BETTER_AUTH_SECRET` | Yes | Session-signing secret; use `openssl rand -base64 32`. |
 | `APP_URL` | Yes | Canonical application URL for auth and links. |
 | `POSTGRES_PASSWORD` | Compose | Password for the bundled PostgreSQL service. |
-| `KOSH_ENCRYPTION_KEY` | Production | Base64 32-byte key for selected sensitive columns. |
-| `KOSH_DISABLE_JOBS` | No | Disables in-process background jobs. |
-| `KOSH_ALLOW_SIGN_UP` | No | Opens HTTP sign-up for development and smoke tests; refused in production. |
-| `KOSH_MCP_ENABLED` | No | Enables the optional external, read-only MCP endpoint. |
+| `HORIZON_ENCRYPTION_KEY` | Production | Base64 32-byte key for selected sensitive columns. |
+| `HORIZON_DISABLE_JOBS` | No | Disables in-process background jobs. |
+| `HORIZON_ALLOW_SIGN_UP` | No | Opens HTTP sign-up for development and smoke tests; refused in production. |
+| `HORIZON_MCP_ENABLED` | No | Enables the optional external, read-only MCP endpoint. |
 
 Production startup rejects default database credentials, a weak/default auth
 secret, non-HTTPS non-loopback `APP_URL`, a missing encryption key, and open
@@ -194,7 +195,7 @@ checks; protect database credentials and backups accordingly.
 
 ### Application-level encryption
 
-Set `KOSH_ENCRYPTION_KEY` to a base64-encoded 32-byte key:
+Set `HORIZON_ENCRYPTION_KEY` to a base64-encoded 32-byte key:
 
 ```bash
 openssl rand -base64 32
@@ -225,7 +226,7 @@ Horizon does not claim compliance certification or a security guarantee. See
 
 Horizon runs pg-boss jobs in the web process by default for recurring rules,
 budget carry-forward, bill checks, and health pulses. Set
-`KOSH_DISABLE_JOBS=true` for constrained environments.
+`HORIZON_DISABLE_JOBS=true` for constrained environments.
 
 Before an update, take and test a PostgreSQL backup; `pnpm db:migrate:safe`
 does this automatically. The current Docker storage volume exists for
