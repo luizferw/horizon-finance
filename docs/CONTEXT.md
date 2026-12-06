@@ -13,7 +13,7 @@ Casca Android do Horizon Finance (`~/projects/hermes-finance`, no ar em https://
 ## O que a casca faz
 
 - **Trava** (`src/shell/shell.tsx`): pede digital (biometria forte) ou o bloqueio de tela do Samsung ao abrir e ao voltar depois de 5 min em segundo plano (`RELOCK_AFTER_MS`). Sem nenhum bloqueio de tela configurado no aparelho, não abre.
-- **FLAG_SECURE** (`src/app/_layout.tsx`): sem print, sem gravação de tela e sem prévia nos Recentes.
+- **Print liberado** (06/12/2026, pedido do Luiz): sem FLAG_SECURE; a prévia nos Recentes também mostra a tela.
 - **Um domínio só** (`src/shell/policy.ts`): o site fica atrás do Cloudflare Access (só o e-mail do Luiz, código por e-mail, sessão de 30 dias), então a página de login do Access (`polished-snow-8c85.cloudflareaccess.com`) também abre dentro do app. Navegação fora desses dois vai para o navegador do sistema (só http, https, mailto, tel); o resto é recusado. Teste em `__tests__/policy.test.ts`.
 - WebView sem acesso a arquivo, sem conteúdo misto, sem cookie de terceiros e sem depuração remota. `allowBackup` desligado (o cookie da sessão não vai para backup do Google).
 - Voltar do Android navega para trás no web; tela offline com "Try again".

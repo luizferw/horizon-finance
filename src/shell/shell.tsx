@@ -20,8 +20,8 @@ const Web = WebView as unknown as React.ComponentType<WebViewProps & { ref?: Rea
  * The session is the web login's cookie (90 days, password + 2FA on the
  * server); the WebView keeps it on disk like a browser would. What the shell
  * adds is what a browser tab cannot: the fingerprint/screen-lock gate on open
- * and after five minutes away, no screenshots or recents preview (FLAG_SECURE,
- * set in the root layout), and a WebView that refuses to leave the one host.
+ * and after five minutes away, and a WebView that refuses to leave the one
+ * host. Screenshots are allowed (the owner asked for them on 06/12/2026).
  */
 export function Shell() {
   const web = useRef<WebView>(null);
