@@ -22,7 +22,7 @@ for (const p of [resolve(here, "../../../.env"), resolve(process.cwd(), ".env")]
 /** Tables/columns that use `encryptedText` (keep in sync with the schema). */
 const TARGETS: Record<string, string[]> = {
   accounts: ["account_number_mask", "upi_id", "notes"],
-  transactions: ["notes", "narration", "counterparty_upi_id", "upi_reference", "utr_number"],
+  transactions: ["notes", "narration"],
   bills: ["notes"],
 };
 

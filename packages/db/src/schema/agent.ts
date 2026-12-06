@@ -11,40 +11,6 @@ import { timestamps } from "./helpers";
 import { users } from "./auth";
 
 /**
- * Every agent/MCP tool invocation that mutates data lands here. Doubles as the
- * idempotency store (unique `idempotency_key`) and the user-facing "AI
- * activity" surface. Read tools are not recorded; writes always are.
- */
-export const agentActions = pgTable(
-  "agent_actions",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    /** Stable per-action key; a retry with the same key is a no-op. */
-    idempotencyKey: text("idempotency_key").notNull(),
-    toolName: text("tool_name").notNull(),
-    /** completed | rejected | cancelled | validation_failed | … */
-    status: text("status").notNull(),
-    /** Where the request came from: "session" (in-app agent) or "mcp". */
-    source: text("source").notNull().default("session"),
-    /** Compact, non-sensitive summary of what was done (no full payloads). */
-    summary: jsonb("summary").$type<Record<string, unknown>>(),
-    /** Primary affected record, for the activity drill-down. */
-    entityId: text("entity_id"),
-    error: text("error"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (t) => [
-    uniqueIndex("agent_actions_idem_unique").on(t.idempotencyKey),
-    index("agent_actions_user_idx").on(t.userId, t.createdAt),
-  ],
-);
-
-/**
  * Scoped tokens that let an external MCP client act for one user. Only the
  * SHA-256 hash is stored; the plaintext is shown once at creation. Disabled by
  * default — a user must explicitly mint a token.

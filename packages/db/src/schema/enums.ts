@@ -39,22 +39,6 @@ export const transactionStatusEnum = pgEnum("transaction_status", [
   "rejected",
 ]);
 
-export const importFileStatusEnum = pgEnum("import_file_status", [
-  "uploaded",
-  "mapped",
-  "previewed",
-  "committed",
-  "failed",
-]);
-
-export const importRowStatusEnum = pgEnum("import_row_status", [
-  "pending",
-  "approved",
-  "rejected",
-  "duplicate",
-  "error",
-]);
-
 export const recurrenceIntervalEnum = pgEnum("recurrence_interval", [
   "weekly",
   "monthly",
@@ -82,7 +66,6 @@ export const ruleConditionFieldEnum = pgEnum("rule_condition_field", [
 
 export const ruleActionTypeEnum = pgEnum("rule_action_type", [
   "set_category",
-  "add_tag",
   "rename_merchant",
   "mark_reviewed",
   "assign_budget",

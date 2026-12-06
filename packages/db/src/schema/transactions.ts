@@ -6,7 +6,6 @@ import {
   index,
   integer,
   pgTable,
-  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -18,8 +17,7 @@ import { transactionStatusEnum, transactionTypeEnum } from "./enums";
 import { encryptedText, timestamps } from "./helpers";
 import { users } from "./auth";
 import { accounts } from "./accounts";
-import { categories, tags } from "./taxonomy";
-import { importFiles } from "./imports";
+import { categories } from "./taxonomy";
 import { bills, recurringTransactions } from "./planning";
 
 /**
@@ -48,7 +46,7 @@ export const transactions = pgTable(
     status: transactionStatusEnum("status").notNull().default("posted"),
     /** Booking date shown to the user. */
     date: date("date", { mode: "string" }).notNull(),
-    /** Bank value date, when it differs (common on Indian statements). */
+    /** Bank value date, when it differs from the booking date. */
     valueDate: date("value_date", { mode: "string" }),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currencyCode: text("currency_code").notNull(),
@@ -70,22 +68,13 @@ export const transactions = pgTable(
     // --- provenance -------------------------------------------------------
     /** External/bank-side identifier, used for exact duplicate detection. */
     externalId: text("external_id"),
-    /** UPI transaction reference (india-first). Encrypted at rest. */
-    upiReference: encryptedText("upi_reference"),
-    /** Counterparty UPI ID, e.g. merchant@okhdfcbank. Encrypted at rest. */
-    counterpartyUpiId: encryptedText("counterparty_upi_id"),
-    /** NEFT/RTGS/IMPS UTR number. Encrypted at rest. */
-    utrNumber: encryptedText("utr_number"),
-    /** Stable hash of (account, date, amount, raw description) for dedupe. */
+    /** Stable hash of (account, date, amount, description); the sync's dedupe key. */
     importHash: text("import_hash"),
-    importFileId: uuid("import_file_id").references(() => importFiles.id, {
-      onDelete: "set null",
-    }),
     recurringTransactionId: uuid("recurring_transaction_id").references(
       () => recurringTransactions.id,
       { onDelete: "set null" },
     ),
-    /** Set when import flagged this as a likely duplicate of an existing tx. */
+    /** The row this one was retired as a duplicate of (sync, recurring reconcile). */
     suspectedDuplicateOfId: uuid("suspected_duplicate_of_id").references(
       (): AnyPgColumn => transactions.id,
       { onDelete: "set null" },
@@ -116,14 +105,8 @@ export const transactions = pgTable(
     index("transactions_user_status_idx").on(t.userId, t.status),
     index("transactions_category_idx").on(t.categoryId),
     index("transactions_bill_idx").on(t.billId),
-    index("transactions_import_file_idx").on(t.importFileId),
     index("transactions_import_hash_idx").on(t.importHash),
     index("transactions_external_id_idx").on(t.externalId),
-    uniqueIndex("transactions_import_hash_unique")
-      .on(t.accountId, t.importHash)
-      .where(
-        sql`${t.importHash} IS NOT NULL AND ${t.importFileId} IS NOT NULL AND ${t.deletedAt} IS NULL`,
-      ),
     uniqueIndex("transactions_external_id_unique")
       .on(t.accountId, t.externalId)
       .where(sql`${t.externalId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
@@ -151,19 +134,6 @@ export const transactionSplits = pgTable(
     ...timestamps,
   },
   (t) => [index("transaction_splits_transaction_idx").on(t.transactionId)],
-);
-
-export const transactionTags = pgTable(
-  "transaction_tags",
-  {
-    transactionId: uuid("transaction_id")
-      .notNull()
-      .references(() => transactions.id, { onDelete: "cascade" }),
-    tagId: uuid("tag_id")
-      .notNull()
-      .references(() => tags.id, { onDelete: "cascade" }),
-  },
-  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] })],
 );
 
 /** Open key/value metadata for fields we don't model yet (broker refs, etc.). */

@@ -11,14 +11,10 @@ import {
   budgetPeriods,
   budgets,
   categories,
-  importFiles,
-  importRows,
   recurringTransactions,
   savingsGoals,
-  tags,
   transactionMetadata,
   transactionSplits,
-  transactionTags,
   transactions,
   balanceSnapshots,
   creditCards,
@@ -62,10 +58,6 @@ export const categoriesRelations = relations(categories, ({ many }) => ({
   budgetCategories: many(budgetCategories),
 }));
 
-export const tagsRelations = relations(tags, ({ many }) => ({
-  transactionTags: many(transactionTags),
-}));
-
 export const transactionsRelations = relations(
   transactions,
   ({ one, many }) => ({
@@ -85,10 +77,6 @@ export const transactionsRelations = relations(
       fields: [transactions.billId],
       references: [bills.id],
     }),
-    importFile: one(importFiles, {
-      fields: [transactions.importFileId],
-      references: [importFiles.id],
-    }),
     recurringTransaction: one(recurringTransactions, {
       fields: [transactions.recurringTransactionId],
       references: [recurringTransactions.id],
@@ -99,7 +87,6 @@ export const transactionsRelations = relations(
       relationName: "duplicates",
     }),
     splits: many(transactionSplits),
-    transactionTags: many(transactionTags),
     metadata: many(transactionMetadata),
   }),
 );
@@ -118,20 +105,6 @@ export const transactionSplitsRelations = relations(
   }),
 );
 
-export const transactionTagsRelations = relations(
-  transactionTags,
-  ({ one }) => ({
-    transaction: one(transactions, {
-      fields: [transactionTags.transactionId],
-      references: [transactions.id],
-    }),
-    tag: one(tags, {
-      fields: [transactionTags.tagId],
-      references: [tags.id],
-    }),
-  }),
-);
-
 export const transactionMetadataRelations = relations(
   transactionMetadata,
   ({ one }) => ({
@@ -141,31 +114,6 @@ export const transactionMetadataRelations = relations(
     }),
   }),
 );
-
-export const importFilesRelations = relations(importFiles, ({ one, many }) => ({
-  account: one(accounts, {
-    fields: [importFiles.accountId],
-    references: [accounts.id],
-  }),
-  rows: many(importRows),
-}));
-
-export const importRowsRelations = relations(importRows, ({ one }) => ({
-  importFile: one(importFiles, {
-    fields: [importRows.importFileId],
-    references: [importFiles.id],
-  }),
-  duplicateOfTransaction: one(transactions, {
-    fields: [importRows.duplicateOfTransactionId],
-    references: [transactions.id],
-    relationName: "rowDuplicateOf",
-  }),
-  transaction: one(transactions, {
-    fields: [importRows.transactionId],
-    references: [transactions.id],
-    relationName: "rowCreated",
-  }),
-}));
 
 export const budgetsRelations = relations(budgets, ({ many }) => ({
   periods: many(budgetPeriods),

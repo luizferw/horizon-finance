@@ -27,11 +27,14 @@ export const accounts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     type: accountTypeEnum("type").notNull(),
-    currencyCode: text("currency_code").notNull().default("INR"),
+    currencyCode: text("currency_code").notNull().default("BRL"),
     institution: text("institution"),
     /** Last 4 digits or masked account number — never the full number. Encrypted at rest. */
     accountNumberMask: encryptedText("account_number_mask"),
-    /** UPI handle attached to this account (india-first). Encrypted at rest. */
+    /**
+     * Legacy Kosh UPI handle (India). Nothing reads or writes it any more; the
+     * column stays until the owner approves dropping it with the data it holds.
+     */
     upiId: encryptedText("upi_id"),
     openingBalanceMinor: bigint("opening_balance_minor", { mode: "number" })
       .notNull()

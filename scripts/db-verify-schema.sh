@@ -23,18 +23,6 @@ declare
 begin
   select count(*) into duplicate_count
   from (
-    select account_id, import_hash
-    from transactions
-    where import_hash is not null and import_file_id is not null and deleted_at is null
-    group by account_id, import_hash
-    having count(*) > 1
-  ) d;
-  if duplicate_count > 0 then
-    raise exception 'duplicate transaction import hashes: % group(s)', duplicate_count;
-  end if;
-
-  select count(*) into duplicate_count
-  from (
     select account_id, external_id
     from transactions
     where external_id is not null and deleted_at is null
@@ -59,7 +47,6 @@ begin
       ('transactions_transfer_account_check'),
       ('transactions_account_owner_fk'),
       ('recurring_account_owner_fk'),
-      ('ai_messages_conversation_owner_fk'),
       ('bills_due_day_check')
   ) as required(name)
   where not exists (
@@ -77,11 +64,8 @@ begin
   select array_agg(name order by name) into missing
   from (
     values
-      ('transactions_import_hash_unique'),
       ('transactions_external_id_unique'),
-      ('accounts_id_user_unique'),
-      ('ai_conversations_id_user_unique'),
-      ('import_rows_file_row_unique')
+      ('accounts_id_user_unique')
   ) as required(name)
   where to_regclass(required.name) is null;
   if missing is not null then

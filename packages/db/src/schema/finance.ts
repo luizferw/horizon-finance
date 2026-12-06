@@ -37,7 +37,6 @@ export const balanceSnapshots = pgTable("balance_snapshots", {
   amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
   observedAt: date("observed_at", { mode: "string" }).notNull(),
   source: text("source").notNull().default("manual"),
-  importFileId: uuid("import_file_id"),
   createdAt: date("created_at", { mode: "string" }).notNull().default(sql`CURRENT_DATE`),
 }, (t) => [
   uniqueIndex("balance_snapshots_account_observed_unique").on(t.accountId, t.observedAt),

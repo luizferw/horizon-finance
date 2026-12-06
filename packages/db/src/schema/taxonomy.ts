@@ -27,20 +27,3 @@ export const categories = pgTable(
     uniqueIndex("categories_user_name_unique").on(t.userId, t.name),
   ],
 );
-
-export const tags = pgTable(
-  "tags",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    color: text("color"),
-    ...timestamps,
-  },
-  (t) => [
-    index("tags_user_id_idx").on(t.userId),
-    uniqueIndex("tags_user_name_unique").on(t.userId, t.name),
-  ],
-);

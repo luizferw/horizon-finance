@@ -1,11 +1,8 @@
 import {
-  boolean,
-  date,
   index,
   integer,
   jsonb,
   pgTable,
-  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -63,52 +60,14 @@ export const userSettings = pgTable("user_settings", {
   userId: text("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  /** ISO 3166-1 alpha-2 region chosen at onboarding; drives locale/FY defaults. */
-  country: text("country").notNull().default("IN"),
+  /** ISO 3166-1 alpha-2 region. */
+  country: text("country").notNull().default("BR"),
   /** Display currency for dashboards and reports. */
-  currencyCode: text("currency_code").notNull().default("INR"),
-  locale: text("locale").notNull().default("en-IN"),
+  currencyCode: text("currency_code").notNull().default("BRL"),
+  locale: text("locale").notNull().default("pt-BR"),
   dateFormat: text("date_format").notNull().default("dd MMM yyyy"),
-  /** First month of the financial year (1-12). India = 4 (Apr–Mar). */
-  financialYearStartMonth: smallint("financial_year_start_month")
-    .notNull()
-    .default(4),
   ...timestamps,
 });
-
-/**
- * One row per user per day recording the computed financial-confidence score.
- * Powers the home page's confidence trend and the "stayed on top" habit streak
- * (consecutive `onTop` days). Written idempotently on each home render.
- */
-export const confidenceSnapshots = pgTable(
-  "confidence_snapshots",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    date: date("date", { mode: "string" }).notNull(),
-    /** 0–100 composite. */
-    score: smallint("score").notNull(),
-    /** Band slug: secure | steady | finding | stretched. */
-    band: text("band").notNull(),
-    /**
-     * No bill overdue on this day — the streak signal. Before PRD R10 it also
-     * required an empty review inbox; rows from then carry that stricter read.
-     */
-    onTop: boolean("on_top").notNull().default(false),
-    /** Per-factor breakdown at snapshot time, for later analysis. */
-    factors: jsonb("factors").$type<
-      Array<{ key: string; score: number; status: string }>
-    >(),
-    ...timestamps,
-  },
-  (t) => [
-    uniqueIndex("confidence_snapshots_user_date_unique").on(t.userId, t.date),
-    index("confidence_snapshots_user_idx").on(t.userId),
-  ],
-);
 
 /** Health record per background job; pg-boss owns scheduling state. */
 export const systemJobs = pgTable(

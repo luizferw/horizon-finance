@@ -1,11 +1,11 @@
 /**
- * Demo seed for development and screenshots.
+ * Demo seed for development, screenshots and the database tests.
  *
- * Creates a demo user (demo@kosh.local / demo1234) with ~4 months of
- * realistic india-flavored finances: accounts, transactions, splits, tags,
- * budgets, bills, recurring templates, savings goals, automation rules,
- * a CSV import from before Open Finance, audit logs, and daily
- * balance snapshots. Idempotent: re-running wipes and recreates demo data.
+ * Creates a demo user (demo@kosh.local / demo1234) with ~3 months of small,
+ * Brazilian finances in BRL: a checking account, savings, a credit card, cash
+ * and a car loan; Pix, boleto and card spending; budgets, bills, recurring
+ * rules, goals, automation rules, and daily balance snapshots. Idempotent:
+ * re-running wipes and recreates the demo user's data.
  */
 import { config as loadEnv } from "dotenv";
 import { fileURLToPath } from "node:url";
@@ -32,7 +32,7 @@ const DATABASE_URL =
 
 const DEMO_EMAIL = "demo@kosh.local";
 const DEMO_PASSWORD = "demo1234";
-const CURRENCY = "INR";
+const CURRENCY = "BRL";
 
 /** Deterministic PRNG so the demo data is stable between runs. */
 function mulberry32(seed: number) {
@@ -49,8 +49,8 @@ const rand = mulberry32(20260611);
 const pick = <T>(arr: T[]): T => arr[Math.floor(rand() * arr.length)]!;
 const between = (min: number, max: number) =>
   Math.round(min + rand() * (max - min));
-/** Random rupee amount, returned in paise. */
-const rupees = (min: number, max: number) => between(min, max) * 100;
+/** Random amount in reais, returned in centavos. */
+const reais = (min: number, max: number) => between(min * 100, max * 100);
 
 function iso(daysAgo: number): string {
   const d = new Date();
@@ -59,30 +59,22 @@ function iso(daysAgo: number): string {
 }
 
 const TODAY = iso(0);
-const HISTORY_DAYS = 135;
+const HISTORY_DAYS = 90;
 
 interface TxSeed {
   id: string;
   accountId: string;
   transferAccountId?: string | null;
   type: "income" | "expense" | "transfer" | "adjustment" | "opening_balance";
-  status: "pending" | "imported" | "reviewed" | "posted" | "rejected";
+  status: "pending" | "posted" | "rejected";
   date: string;
-  valueDate?: string | null;
   amountMinor: number;
   description: string;
   merchant?: string | null;
   rawDescription?: string | null;
   narration?: string | null;
   categoryId?: string | null;
-  billId?: string | null;
-  externalId?: string | null;
-  upiReference?: string | null;
-  counterpartyUpiId?: string | null;
-  utrNumber?: string | null;
   importHash?: string | null;
-  importFileId?: string | null;
-  recurringTransactionId?: string | null;
   suspectedDuplicateOfId?: string | null;
   notes?: string | null;
 }
@@ -91,7 +83,7 @@ async function main() {
   const pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
   const db = drizzle(pool, { schema });
 
-  console.log("Seeding Kosh demo data...");
+  console.log("Seeding demo data...");
 
   // --- user (wipe + recreate; everything else cascades) -------------------
   await db.delete(schema.users).where(eq(schema.users.email, DEMO_EMAIL));
@@ -112,8 +104,10 @@ async function main() {
   });
   await db.insert(schema.userSettings).values({
     userId,
+    country: "BR",
     currencyCode: CURRENCY,
-    locale: "en-IN",
+    locale: "pt-BR",
+    dateFormat: "dd/MM/yyyy",
   });
 
   // --- accounts ------------------------------------------------------------
@@ -126,78 +120,66 @@ async function main() {
   };
 
   const openingDate = iso(HISTORY_DAYS);
-  const hdfc = await mkAccount({
-    name: "HDFC Salary Account",
+  const checking = await mkAccount({
+    name: "Nubank Conta",
     type: "asset",
     currencyCode: CURRENCY,
-    institution: "HDFC Bank",
-    accountNumberMask: "••6741",
-    upiId: "demo@okhdfcbank",
-    openingBalanceMinor: 18_500_000, // ₹1,85,000
+    institution: "Nubank",
+    accountNumberMask: "••4821",
+    openingBalanceMinor: 850_000, // R$ 8.500
     openingBalanceDate: openingDate,
   });
-  const icici = await mkAccount({
-    name: "ICICI Savings",
+  const savings = await mkAccount({
+    name: "Itaú Poupança",
     type: "asset",
     currencyCode: CURRENCY,
-    institution: "ICICI Bank",
-    accountNumberMask: "••2210",
-    openingBalanceMinor: 52_000_000, // ₹5,20,000
-    openingBalanceDate: openingDate,
-  });
-  const sbi = await mkAccount({
-    name: "SBI Emergency Fund",
-    type: "asset",
-    currencyCode: CURRENCY,
-    institution: "State Bank of India",
-    accountNumberMask: "••0094",
-    openingBalanceMinor: 30_000_000, // ₹3,00,000
+    institution: "Itaú",
+    accountNumberMask: "••0937",
+    openingBalanceMinor: 2_400_000, // R$ 24.000
     openingBalanceDate: openingDate,
   });
   const card = await mkAccount({
-    name: "HDFC Millennia Card",
+    name: "Nubank Cartão",
     type: "credit_card",
     currencyCode: CURRENCY,
-    institution: "HDFC Bank",
-    accountNumberMask: "••4417",
+    institution: "Nubank",
+    accountNumberMask: "••7315",
     openingBalanceMinor: 0,
     openingBalanceDate: openingDate,
-    limitMinor: 20_000_000, // ₹2,00,000 limit
+    limitMinor: 1_200_000, // R$ 12.000 limit
   });
   const cash = await mkAccount({
-    name: "Cash Wallet",
+    name: "Carteira",
     type: "cash",
     currencyCode: CURRENCY,
-    openingBalanceMinor: 600_000, // ₹6,000
+    openingBalanceMinor: 30_000, // R$ 300
     openingBalanceDate: openingDate,
   });
   const carLoan = await mkAccount({
-    name: "Car Loan",
+    name: "Financiamento do carro",
     type: "liability",
     currencyCode: CURRENCY,
-    institution: "HDFC Bank",
-    openingBalanceMinor: -42_000_000, // ₹4,20,000 outstanding
+    institution: "Itaú",
+    openingBalanceMinor: -3_600_000, // R$ 36.000 outstanding
     openingBalanceDate: openingDate,
-    limitMinor: 65_000_000, // original principal ₹6,50,000
-    notes: "60-month auto loan, EMI ₹18,500 on the 7th",
+    limitMinor: 6_000_000, // original principal R$ 60.000
+    notes: "48 parcelas, boleto de R$ 1.450 no dia 7",
   });
 
   // --- categories ----------------------------------------------------------
   const categoryDefs: Array<[string, string, string]> = [
-    ["Salary", "briefcase", "var(--chart-1)"],
-    ["Rent", "home", "var(--chart-2)"],
-    ["Groceries", "cart", "var(--chart-3)"],
-    ["Eating Out", "utensils", "var(--chart-4)"],
-    ["Transport", "car", "var(--chart-5)"],
-    ["Utilities", "bolt", "var(--chart-1)"],
-    ["Subscriptions", "tv", "var(--chart-2)"],
-    ["Shopping", "bag", "var(--chart-3)"],
-    ["Health", "heart", "var(--chart-4)"],
-    ["Entertainment", "film", "var(--chart-5)"],
-    ["Travel", "plane", "var(--chart-1)"],
-    ["Investments", "trending-up", "var(--chart-2)"],
-    ["EMI", "credit-card", "var(--chart-3)"],
-    ["Household", "package", "var(--chart-4)"],
+    ["Salário", "briefcase", "var(--chart-1)"],
+    ["Aluguel", "home", "var(--chart-2)"],
+    ["Mercado", "cart", "var(--chart-3)"],
+    ["Restaurantes", "utensils", "var(--chart-4)"],
+    ["Transporte", "car", "var(--chart-5)"],
+    ["Contas da casa", "bolt", "var(--chart-1)"],
+    ["Assinaturas", "tv", "var(--chart-2)"],
+    ["Compras", "bag", "var(--chart-3)"],
+    ["Saúde", "heart", "var(--chart-4)"],
+    ["Lazer", "film", "var(--chart-5)"],
+    ["Investimentos", "trending-up", "var(--chart-2)"],
+    ["Financiamento", "credit-card", "var(--chart-3)"],
   ];
   const cat: Record<string, string> = {};
   for (const [name, icon, color] of categoryDefs) {
@@ -206,29 +188,13 @@ async function main() {
     cat[name] = id;
   }
 
-  // --- tags ------------------------------------------------------------------
-  const tagDefs = ["online", "reimbursable", "family", "trip-goa", "large"];
-  const tag: Record<string, string> = {};
-  for (const name of tagDefs) {
-    const id = randomUUID();
-    await db.insert(schema.tags).values({ id, userId, name });
-    tag[name] = id;
-  }
-
   // --- transaction generation ------------------------------------------------
   const txs: TxSeed[] = [];
-  const tagLinks: Array<{ transactionId: string; tagId: string }> = [];
-
-  const upiRaw = (merchant: string, handle: string) =>
-    `UPI-${merchant.toUpperCase()}-${handle}-${between(400000000, 999999999)}`;
+  const pix = (name: string) => `PIX ENVIADO ${name.toUpperCase()}`;
 
   const addTx = (t: Omit<TxSeed, "id">): TxSeed => {
     const full: TxSeed = { id: randomUUID(), ...t };
-    if (
-      full.rawDescription &&
-      !full.importHash &&
-      (full.status === "posted" || full.status === "imported" || full.status === "reviewed")
-    ) {
+    if (full.rawDescription && !full.importHash && full.status === "posted") {
       full.importHash = computeImportHash({
         accountId: full.accountId,
         date: full.date,
@@ -240,88 +206,76 @@ async function main() {
     return full;
   };
 
-  // Walk month by month from history start to today.
   let cardSpendThisCycle = 0;
   for (let daysAgo = HISTORY_DAYS; daysAgo >= 0; daysAgo--) {
     const date = iso(daysAgo);
     const day = Number(date.slice(8, 10));
-    const isFuture = false;
-    if (isFuture) continue;
 
-    // Salary on the 1st.
-    if (day === 1) {
+    if (day === 5) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "income",
         status: "posted",
         date,
-        amountMinor: 15_500_000, // ₹1,55,000
-        description: "Salary — Acme Technologies",
-        merchant: "Acme Technologies",
-        rawDescription: `NEFT-ACME TECHNOLOGIES PVT LTD-SALARY ${date.slice(0, 7)}`,
-        utrNumber: `N${between(100000000000, 999999999999)}`,
-        categoryId: cat.Salary,
+        amountMinor: 1_250_000, // R$ 12.500
+        description: "Salário — Acme Tecnologia",
+        merchant: "Acme Tecnologia",
+        rawDescription: `TED RECEBIDA ACME TECNOLOGIA LTDA SALARIO ${date.slice(0, 7)}`,
+        categoryId: cat["Salário"],
       });
     }
-    // Rent on the 2nd.
-    if (day === 2) {
+    if (day === 10) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -3_500_000,
-        description: "Rent — Skyline Residency",
-        merchant: "Skyline Residency",
-        rawDescription: upiRaw("RENTPAY", "landlord@oksbi"),
-        upiReference: String(between(100000000000, 999999999999)),
-        counterpartyUpiId: "landlord@oksbi",
-        categoryId: cat.Rent,
+        amountMinor: -320_000,
+        description: "Aluguel — Imobiliária Central",
+        merchant: "Imobiliária Central",
+        rawDescription: "PAGAMENTO BOLETO IMOBILIARIA CENTRAL",
+        categoryId: cat.Aluguel,
       });
     }
-    // SIP transfer to ICICI on the 5th.
-    if (day === 5) {
+    if (day === 6) {
       addTx({
-        accountId: hdfc,
-        transferAccountId: icici,
+        accountId: checking,
+        transferAccountId: savings,
         type: "transfer",
         status: "posted",
         date,
-        amountMinor: -2_000_000,
-        description: "SIP transfer to savings",
-        rawDescription: "ACH-INDEX FUND SIP-AUTOPAY",
-        categoryId: cat.Investments,
+        amountMinor: -150_000,
+        description: "Transferência para a poupança",
+        rawDescription: "TRANSFERENCIA ENTRE CONTAS ITAU POUPANCA",
+        categoryId: cat.Investimentos,
       });
     }
-    // Car loan EMI on the 7th (transfer into the liability account).
     if (day === 7) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         transferAccountId: carLoan,
         type: "transfer",
         status: "posted",
         date,
-        amountMinor: -1_850_000,
-        description: "Car loan EMI",
-        rawDescription: "ACH-HDFC AUTO LOAN EMI",
-        categoryId: cat.EMI,
+        amountMinor: -145_000,
+        description: "Parcela do financiamento",
+        rawDescription: "PAGAMENTO BOLETO ITAU FINANCIAMENTO VEICULO",
+        categoryId: cat.Financiamento,
       });
     }
-    // Subscriptions on the card.
     if (day === 3) {
-      const t = addTx({
+      addTx({
         accountId: card,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -64_900,
+        amountMinor: -5_590,
         description: "Netflix",
         merchant: "Netflix",
-        rawDescription: "NETFLIX.COM MUMBAI IN",
-        categoryId: cat.Subscriptions,
+        rawDescription: "NETFLIX.COM",
+        categoryId: cat.Assinaturas,
       });
-      cardSpendThisCycle += 64_900;
-      tagLinks.push({ transactionId: t.id, tagId: tag.online! });
+      cardSpendThisCycle += 5_590;
     }
     if (day === 4) {
       addTx({
@@ -329,113 +283,110 @@ async function main() {
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -11_900,
+        amountMinor: -2_190,
         description: "Spotify",
         merchant: "Spotify",
-        rawDescription: "SPOTIFY SI MUMBAI IN",
-        categoryId: cat.Subscriptions,
+        rawDescription: "SPOTIFY",
+        categoryId: cat.Assinaturas,
       });
-      cardSpendThisCycle += 11_900;
+      cardSpendThisCycle += 2_190;
     }
-    if (day === 6) {
+    if (day === 15) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -119_900,
-        description: "Jio Fiber",
-        merchant: "Jio",
-        rawDescription: upiRaw("JIOFIBER", "jio@jio"),
-        categoryId: cat.Utilities,
+        amountMinor: -12_990,
+        description: "Vivo Fibra",
+        merchant: "Vivo",
+        rawDescription: "DEBITO AUTOMATICO VIVO FIBRA",
+        categoryId: cat["Contas da casa"],
       });
     }
-    // Electricity on the 10th — except the current month (left unpaid so the
+    // Electricity on the 12th, except in the last few days (left unpaid so the
     // bill shows as overdue in the demo).
-    if (day === 10 && daysAgo > 5) {
+    if (day === 12 && daysAgo > 5) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(1900, 2800),
-        description: "BESCOM electricity",
-        merchant: "BESCOM",
-        rawDescription: upiRaw("BESCOM", "bescom@axis"),
-        categoryId: cat.Utilities,
+        amountMinor: -reais(160, 260),
+        description: "Enel energia",
+        merchant: "Enel",
+        rawDescription: "PAGAMENTO BOLETO ENEL DISTRIBUICAO",
+        categoryId: cat["Contas da casa"],
       });
     }
-    // Credit card bill payment on the 18th.
-    if (day === 18 && cardSpendThisCycle > 0) {
+    // Card statement paid on the 20th.
+    if (day === 20 && cardSpendThisCycle > 0) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         transferAccountId: card,
         type: "transfer",
         status: "posted",
         date,
         amountMinor: -cardSpendThisCycle,
-        description: "Credit card bill payment",
-        rawDescription: "IB BILLPAY HDFC CARD ••4417",
+        description: "Pagamento da fatura",
+        rawDescription: "PAGAMENTO FATURA NUBANK",
         categoryId: null,
       });
       cardSpendThisCycle = 0;
     }
 
-    // Day-level random spending.
-    if (rand() < 0.28) {
-      const grocer = pick(["BigBasket", "Zepto", "Blinkit", "DMart"]);
-      const onCard = rand() < 0.3;
-      const amount = -rupees(350, 2400);
+    if (rand() < 0.25) {
+      const grocer = pick(["Pão de Açúcar", "Carrefour", "Assaí", "Hortifruti"]);
+      const onCard = rand() < 0.4;
+      const amount = -reais(40, 380);
       if (onCard) cardSpendThisCycle += -amount;
       addTx({
-        accountId: onCard ? card : hdfc,
+        accountId: onCard ? card : checking,
         type: "expense",
         status: "posted",
         date,
         amountMinor: amount,
         description: grocer,
         merchant: grocer,
-        rawDescription: onCard
-          ? `${grocer.toUpperCase()} BANGALORE IN`
-          : upiRaw(grocer, `${grocer.toLowerCase()}@ybl`),
-        upiReference: onCard ? null : String(between(100000000000, 999999999999)),
-        categoryId: cat.Groceries,
+        rawDescription: onCard ? grocer.toUpperCase() : pix(grocer),
+        categoryId: cat.Mercado,
       });
     }
-    if (rand() < 0.3) {
-      const resto = pick(["Swiggy", "Zomato", "Swiggy", "Third Wave Coffee", "McDonald's"]);
+    if (rand() < 0.25) {
+      const place = pick(["iFood", "iFood", "Padaria Real", "Outback"]);
+      const amount = -reais(25, 160);
+      cardSpendThisCycle += -amount;
       addTx({
-        accountId: hdfc,
+        accountId: card,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(180, 850),
-        description: resto,
-        merchant: resto,
-        rawDescription: upiRaw(resto.replace(/[^A-Za-z]/g, ""), `${resto.split(" ")[0]!.toLowerCase()}@icici`),
-        upiReference: String(between(100000000000, 999999999999)),
-        categoryId: cat["Eating Out"],
+        amountMinor: amount,
+        description: place,
+        merchant: place,
+        rawDescription: place.toUpperCase(),
+        categoryId: cat.Restaurantes,
       });
     }
-    if (rand() < 0.32) {
-      const ride = pick(["Uber", "Ola", "Rapido", "Namma Metro"]);
+    if (rand() < 0.25) {
+      const ride = pick(["Uber", "99", "Metrô"]);
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(60, 420),
+        amountMinor: -reais(8, 45),
         description: ride,
         merchant: ride,
-        rawDescription: upiRaw(ride.replace(" ", ""), `${ride.split(" ")[0]!.toLowerCase()}@paytm`),
-        categoryId: cat.Transport,
+        rawDescription: pix(ride),
+        categoryId: cat.Transporte,
       });
     }
-    if (rand() < 0.09) {
-      const shop = pick(["Amazon", "Flipkart", "Myntra", "Decathlon"]);
-      const amount = -rupees(500, 7500);
+    if (rand() < 0.07) {
+      const shop = pick(["Amazon", "Mercado Livre", "Magalu"]);
+      const amount = -reais(60, 900);
       cardSpendThisCycle += -amount;
-      const t = addTx({
+      addTx({
         accountId: card,
         type: "expense",
         status: "posted",
@@ -443,75 +394,57 @@ async function main() {
         amountMinor: amount,
         description: shop,
         merchant: shop,
-        rawDescription: `${shop.toUpperCase()} IN`,
-        categoryId: cat.Shopping,
+        rawDescription: shop.toUpperCase(),
+        categoryId: cat.Compras,
       });
-      tagLinks.push({ transactionId: t.id, tagId: tag.online! });
-      if (amount < -500_000) tagLinks.push({ transactionId: t.id, tagId: tag.large! });
     }
     if (rand() < 0.05) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(250, 1400),
-        description: pick(["Apollo Pharmacy", "Practo", "1mg"]),
-        merchant: "Apollo Pharmacy",
-        rawDescription: upiRaw("APOLLO", "apollo@hdfc"),
-        categoryId: cat.Health,
+        amountMinor: -reais(20, 180),
+        description: "Drogasil",
+        merchant: "Drogasil",
+        rawDescription: pix("Drogasil"),
+        categoryId: cat["Saúde"],
       });
     }
-    if (rand() < 0.06) {
-      const fun = pick(["BookMyShow", "PVR Cinemas", "Steam"]);
-      addTx({
-        accountId: hdfc,
-        type: "expense",
-        status: "posted",
-        date,
-        amountMinor: -rupees(300, 1600),
-        description: fun,
-        merchant: fun,
-        rawDescription: upiRaw(fun.replace(/[^A-Za-z]/g, ""), "bms@hdfc"),
-        categoryId: cat.Entertainment,
-      });
-    }
-    if (rand() < 0.1) {
+    if (rand() < 0.08) {
       addTx({
         accountId: cash,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(30, 250),
-        description: pick(["Chai stall", "Auto fare", "Street food", "Fruit vendor"]),
-        categoryId: pick([cat.Transport!, cat["Eating Out"]!, cat.Groceries!]),
+        amountMinor: -reais(5, 40),
+        description: pick(["Feira", "Cafezinho", "Estacionamento"]),
+        categoryId: pick([cat.Mercado!, cat.Restaurantes!, cat.Transporte!]),
       });
     }
-    // Petrol twice a month.
-    if (day === 9 || day === 24) {
+    if (day === 25) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         type: "expense",
         status: "posted",
         date,
-        amountMinor: -rupees(1700, 2300),
-        description: "Indian Oil petrol pump",
-        merchant: "Indian Oil",
-        rawDescription: upiRaw("IOCL", "iocl@sbi"),
-        categoryId: cat.Transport,
+        amountMinor: -reais(220, 300),
+        description: "Posto Shell",
+        merchant: "Shell",
+        rawDescription: pix("Posto Shell"),
+        categoryId: cat.Transporte,
       });
     }
-    // Cash withdrawal monthly.
-    if (day === 12) {
+    if (day === 14) {
       addTx({
-        accountId: hdfc,
+        accountId: checking,
         transferAccountId: cash,
         type: "transfer",
         status: "posted",
         date,
-        amountMinor: -500_000,
-        description: "ATM cash withdrawal",
-        rawDescription: "ATM-CASH WDL HDFC BANK",
+        amountMinor: -20_000,
+        description: "Saque",
+        rawDescription: "SAQUE BANCO24HORAS",
       });
     }
   }
@@ -522,180 +455,93 @@ async function main() {
     type: "expense",
     status: "posted",
     date: iso(16),
-    amountMinor: -468_500,
-    description: "DMart monthly haul",
-    merchant: "DMart",
-    rawDescription: "DMART AVENUE SUPERMARTS BANGALORE IN",
-    categoryId: cat.Groceries,
-    notes: "Split between groceries and household items",
+    amountMinor: -48_500,
+    description: "Compra do mês — Atacadão",
+    merchant: "Atacadão",
+    rawDescription: "ATACADAO SA",
+    categoryId: cat.Mercado,
+    notes: "Mercado e itens de limpeza",
   });
-  cardSpendThisCycle += 468_500;
 
-  // --- a CSV batch imported before PRD R10, now ordinary posted history -------
-  const importFileId = randomUUID();
-  const importSeeds: Array<{
-    daysAgo: number;
-    amount: number;
-    description: string;
-    raw: string;
-    category?: string | null;
-    upi?: boolean;
-  }> = [
-    { daysAgo: 6, amount: -42_000, description: "Swiggy", raw: "UPI-SWIGGY-swiggy@icici-882210", category: null, upi: true },
-    { daysAgo: 6, amount: -156_000, description: "Zepto", raw: "UPI-ZEPTO MARKETPLACE-zepto@ybl-771203", category: null, upi: true },
-    { daysAgo: 5, amount: -23_800, description: "Uber", raw: "UPI-UBER INDIA-uber@paytm-902231", category: null, upi: true },
-    { daysAgo: 5, amount: -889_900, description: "Amazon", raw: "AMAZON PAY INDIA 4417XX", category: null },
-    { daysAgo: 4, amount: -64_000, description: "Blue Tokai Coffee", raw: "UPI-BLUE TOKAI-bluetokai@hdfc-118822", category: null, upi: true },
-    { daysAgo: 4, amount: -210_000, description: "BigBasket", raw: "UPI-BIGBASKET-bigbasket@ybl-651124", category: null, upi: true },
-    { daysAgo: 3, amount: -35_500, description: "Zomato", raw: "UPI-ZOMATO LTD-zomato@icici-220918", category: null, upi: true },
-    { daysAgo: 3, amount: 12_500_0, description: "Freelance payout", raw: "IMPS-UPWORK ESCROW-payout", category: null },
-    { daysAgo: 2, amount: -18_400, description: "Rapido", raw: "UPI-RAPIDO BIKE-rapido@paytm-509912", category: null, upi: true },
-    { daysAgo: 2, amount: -132_000, description: "Apollo Pharmacy", raw: "UPI-APOLLO PHARMACY-apollo@hdfc-378265", category: null, upi: true },
-    { daysAgo: 1, amount: -56_700, description: "Swiggy Instamart", raw: "UPI-SWIGGY INSTAMART-swiggy@icici-128837", category: null, upi: true },
-    { daysAgo: 1, amount: -249_000, description: "Croma", raw: "CROMA RETAIL BANGALORE IN", category: null },
-  ];
+  // A card authorization that has not settled yet: out of the balance (PRD R3).
+  addTx({
+    accountId: card,
+    type: "expense",
+    status: "pending",
+    date: iso(0),
+    amountMinor: -8_990,
+    description: "iFood",
+    merchant: "iFood",
+    rawDescription: "IFOOD",
+    categoryId: cat.Restaurantes,
+  });
 
-  const importedTxs: TxSeed[] = [];
-  for (const seed of importSeeds) {
-    const t = addTx({
-      accountId: hdfc,
-      type: seed.amount > 0 ? "income" : "expense",
-      status: "posted",
-      date: iso(seed.daysAgo),
-      amountMinor: seed.amount,
-      description: seed.description,
-      merchant: null,
-      rawDescription: seed.raw,
-      narration: seed.raw,
-      upiReference: seed.upi ? String(between(100000000000, 999999999999)) : null,
-      categoryId: seed.category ?? null,
-      importFileId,
-    });
-    importedTxs.push(t);
-  }
-
-  // Two rows the import duplicated, excluded from the ledger and pointing at
-  // the original — how a duplicate looks now that nothing waits for review.
-  const dupSource1 = txs.find(
-    (t) => t.status === "posted" && t.description === "Netflix",
-  )!;
-  const dup1 = addTx({
+  // A row excluded from the ledger as a duplicate of an earlier one — how the
+  // sync retires a repeated bank row.
+  const dupSource = txs.find((t) => t.status === "posted" && t.description === "Netflix")!;
+  addTx({
     accountId: card,
     type: "expense",
     status: "rejected",
-    date: dupSource1.date,
-    amountMinor: dupSource1.amountMinor,
+    date: dupSource.date,
+    amountMinor: dupSource.amountMinor,
     description: "Netflix",
-    rawDescription: "NETFLIX.COM MUMBAI IN",
+    rawDescription: "NETFLIX.COM",
     categoryId: null,
-    importFileId,
-    suspectedDuplicateOfId: dupSource1.id,
+    suspectedDuplicateOfId: dupSource.id,
   });
-  const dupSource2 = txs.find(
-    (t) => t.status === "posted" && t.description === "Jio Fiber",
-  )!;
-  const dup2 = addTx({
-    accountId: hdfc,
-    type: "expense",
-    status: "rejected",
-    date: dupSource2.date,
-    amountMinor: dupSource2.amountMinor,
-    description: "Jio Fiber",
-    rawDescription: "UPI-JIOFIBER-jio@jio-AUTOPAY",
-    categoryId: null,
-    importFileId,
-    suspectedDuplicateOfId: dupSource2.id,
-  });
-  importedTxs.push(dup1, dup2);
 
-  // --- recurring templates ---------------------------------------------------
-  const nextMonthFirst = (() => {
-    const d = new Date();
-    return toIsoDate(new Date(d.getFullYear(), d.getMonth() + 1, 1));
-  })();
+  // --- recurring rules ---------------------------------------------------------
+  const nextOn = (day: string) => {
+    const thisMonth = `${TODAY.slice(0, 7)}-${day}`;
+    return thisMonth > TODAY ? thisMonth : addMonthsClamped(thisMonth, 1);
+  };
   const recurringDefs: Array<typeof schema.recurringTransactions.$inferInsert> = [
     {
       id: randomUUID(),
       userId,
-      name: "Monthly salary",
+      name: "Salário",
       type: "income",
-      accountId: hdfc,
-      categoryId: cat.Salary,
-      amountMinor: 15_500_000,
+      accountId: checking,
+      categoryId: cat["Salário"],
+      amountMinor: 1_250_000,
       currencyCode: CURRENCY,
-      description: "Salary — Acme Technologies",
+      description: "Salário — Acme Tecnologia",
       interval: "monthly",
-      nextRunDate: nextMonthFirst,
-      lastRunDate: iso(new Date().getDate() - 1),
+      nextRunDate: nextOn("05"),
       isActive: true,
     },
     {
       id: randomUUID(),
       userId,
-      name: "Rent",
-      type: "expense",
-      accountId: hdfc,
-      categoryId: cat.Rent,
-      amountMinor: -3_500_000,
-      currencyCode: CURRENCY,
-      description: "Rent — Skyline Residency",
-      interval: "monthly",
-      nextRunDate: addMonthsClamped(`${TODAY.slice(0, 7)}-02`, 1),
-      lastRunDate: `${TODAY.slice(0, 7)}-02`,
-      isActive: true,
-    },
-    {
-      id: randomUUID(),
-      userId,
-      name: "Index fund SIP",
+      name: "Poupança mensal",
       type: "transfer",
-      accountId: hdfc,
-      transferAccountId: icici,
-      categoryId: cat.Investments,
-      amountMinor: -2_000_000,
-      currencyCode: CURRENCY,
-      description: "SIP transfer to savings",
-      interval: "monthly",
-      nextRunDate: addMonthsClamped(`${TODAY.slice(0, 7)}-05`, 1),
-      lastRunDate: `${TODAY.slice(0, 7)}-05`,
-      isActive: true,
-    },
-    {
-      id: randomUUID(),
-      userId,
-      name: "Gym membership (paused)",
-      type: "expense",
-      accountId: hdfc,
-      categoryId: cat.Health,
+      accountId: checking,
+      transferAccountId: savings,
+      categoryId: cat.Investimentos,
       amountMinor: -150_000,
       currencyCode: CURRENCY,
-      description: "Cult.fit membership",
+      description: "Transferência para a poupança",
       interval: "monthly",
-      nextRunDate: nextMonthFirst,
+      nextRunDate: nextOn("06"),
+      isActive: true,
+    },
+    {
+      id: randomUUID(),
+      userId,
+      name: "Academia (pausada)",
+      type: "expense",
+      accountId: checking,
+      categoryId: cat["Saúde"],
+      amountMinor: -11_990,
+      currencyCode: CURRENCY,
+      description: "Smart Fit",
+      interval: "monthly",
+      nextRunDate: nextOn("01"),
       isActive: false,
     },
   ];
   await db.insert(schema.recurringTransactions).values(recurringDefs);
-
-  // --- import file (before transactions: FK target) ---------------------------
-  await db.insert(schema.importFiles).values({
-    id: importFileId,
-    userId,
-    accountId: hdfc,
-    fileName: "hdfc-statement-june.csv",
-    status: "committed",
-    rowCount: importedTxs.length,
-    columns: ["Date", "Narration", "Chq./Ref.No.", "Withdrawal Amt.", "Deposit Amt."],
-    mapping: {
-      date: "Date",
-      description: "Narration",
-      externalId: "Chq./Ref.No.",
-      debit: "Withdrawal Amt.",
-      credit: "Deposit Amt.",
-    },
-    dateFormat: "dd/MM/yyyy",
-    committedAt: new Date(),
-  });
 
   // --- insert transactions ----------------------------------------------------
   for (let i = 0; i < txs.length; i += 100) {
@@ -708,7 +554,7 @@ async function main() {
     );
   }
 
-  // Splits: one per transaction; the DMart haul gets a real multi-split.
+  // Splits: one per transaction; the Atacadão run gets a real multi-split.
   const splitRows: Array<typeof schema.transactionSplits.$inferInsert> = [];
   for (const t of txs) {
     if (t.id === splitTx.id) continue;
@@ -720,78 +566,23 @@ async function main() {
     });
   }
   splitRows.push(
-    {
-      transactionId: splitTx.id,
-      categoryId: cat.Groceries,
-      amountMinor: -298_500,
-      description: "Groceries",
-      sortOrder: 0,
-    },
-    {
-      transactionId: splitTx.id,
-      categoryId: cat.Household,
-      amountMinor: -170_000,
-      description: "Cleaning supplies & kitchenware",
-      sortOrder: 1,
-    },
+    { transactionId: splitTx.id, categoryId: cat.Mercado, amountMinor: -36_000, description: "Mercado", sortOrder: 0 },
+    { transactionId: splitTx.id, categoryId: cat["Contas da casa"], amountMinor: -12_500, description: "Limpeza", sortOrder: 1 },
   );
   for (let i = 0; i < splitRows.length; i += 200) {
     await db.insert(schema.transactionSplits).values(splitRows.slice(i, i + 200));
   }
 
-  if (tagLinks.length > 0) {
-    await db.insert(schema.transactionTags).values(tagLinks);
-  }
-
-  // Metadata example rows (import provenance extras).
   await db.insert(schema.transactionMetadata).values([
-    { transactionId: splitTx.id, key: "receipt_no", value: "DM-118822" },
-    { transactionId: importedTxs[0]!.id, key: "import_batch", value: "hdfc-2026-06" },
+    { transactionId: splitTx.id, key: "receipt_no", value: "AT-118822" },
   ]);
-
-  // --- import rows --------------------------------------------------------------
-  const toIndian = (isoDate: string) =>
-    `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}`;
-  await db.insert(schema.importRows).values(
-    importedTxs.map((t, idx) => ({
-      importFileId,
-      rowIndex: idx,
-      raw: {
-        Date: toIndian(t.date),
-        Narration: t.rawDescription ?? t.description,
-        "Chq./Ref.No.": t.upiReference ?? "",
-        "Withdrawal Amt.": t.amountMinor < 0 ? (Math.abs(t.amountMinor) / 100).toFixed(2) : "",
-        "Deposit Amt.": t.amountMinor > 0 ? (t.amountMinor / 100).toFixed(2) : "",
-      },
-      status: t.suspectedDuplicateOfId ? ("duplicate" as const) : ("approved" as const),
-      parsedDate: t.date,
-      parsedAmountMinor: t.amountMinor,
-      parsedDescription: t.rawDescription ?? t.description,
-      duplicateOfTransactionId: t.suspectedDuplicateOfId ?? null,
-      transactionId: t.id,
-    })),
-  );
-
-  await db.insert(schema.importMappings).values({
-    userId,
-    name: "HDFC bank statement",
-    mapping: {
-      date: "Date",
-      description: "Narration",
-      externalId: "Chq./Ref.No.",
-      debit: "Withdrawal Amt.",
-      credit: "Deposit Amt.",
-    },
-    dateFormat: "dd/MM/yyyy",
-  });
 
   // --- budgets ------------------------------------------------------------------
   const budgetDefs: Array<{ name: string; categories: string[]; planned: number }> = [
-    { name: "Groceries", categories: [cat.Groceries!, cat.Household!], planned: 1_400_000 },
-    { name: "Eating Out", categories: [cat["Eating Out"]!], planned: 700_000 },
-    { name: "Transport", categories: [cat.Transport!], planned: 600_000 },
-    { name: "Shopping", categories: [cat.Shopping!], planned: 1_000_000 },
-    { name: "Entertainment", categories: [cat.Entertainment!, cat.Subscriptions!], planned: 400_000 },
+    { name: "Mercado", categories: [cat.Mercado!], planned: 180_000 },
+    { name: "Restaurantes", categories: [cat.Restaurantes!], planned: 80_000 },
+    { name: "Transporte", categories: [cat.Transporte!], planned: 60_000 },
+    { name: "Lazer e assinaturas", categories: [cat.Lazer!, cat.Assinaturas!], planned: 30_000 },
   ];
   for (const def of budgetDefs) {
     const budgetId = randomUUID();
@@ -800,13 +591,9 @@ async function main() {
       def.categories.map((categoryId) => ({ budgetId, categoryId })),
     );
     const periods: Array<typeof schema.budgetPeriods.$inferInsert> = [];
-    for (let m = 4; m >= 0; m--) {
+    for (let m = 3; m >= 0; m--) {
       const start = addMonthsClamped(`${TODAY.slice(0, 7)}-01`, -m);
-      const endDate = new Date(
-        Number(start.slice(0, 4)),
-        Number(start.slice(5, 7)),
-        0,
-      );
+      const endDate = new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0);
       periods.push({
         budgetId,
         periodStart: start,
@@ -824,75 +611,51 @@ async function main() {
     {
       id: randomUUID(),
       userId,
-      name: "Rent — Skyline Residency",
-      expectedAmountMinor: 3_500_000,
-      currencyCode: CURRENCY,
-      recurrence: "monthly",
-      dueDay: 2,
-      nextDueDate: addMonthsClamped(`${monthStr}-02`, 1),
-      accountId: hdfc,
-      categoryId: cat.Rent,
-      lastPaidDate: `${monthStr}-02`,
-    },
-    {
-      id: randomUUID(),
-      userId,
-      name: "BESCOM electricity",
-      expectedAmountMinor: 230_000,
+      name: "Aluguel",
+      expectedAmountMinor: 320_000,
       currencyCode: CURRENCY,
       recurrence: "monthly",
       dueDay: 10,
-      nextDueDate: `${monthStr}-10`, // yesterday → overdue in the demo
-      accountId: hdfc,
-      categoryId: cat.Utilities,
-      lastPaidDate: addMonthsClamped(`${monthStr}-10`, -1),
+      nextDueDate: nextOn("10"),
+      accountId: checking,
+      categoryId: cat.Aluguel,
     },
     {
       id: randomUUID(),
       userId,
-      name: "Jio Fiber",
-      expectedAmountMinor: 119_900,
+      name: "Enel energia",
+      expectedAmountMinor: 21_000,
       currencyCode: CURRENCY,
       recurrence: "monthly",
-      dueDay: 6,
-      nextDueDate: addMonthsClamped(`${monthStr}-06`, 1),
-      accountId: hdfc,
-      categoryId: cat.Utilities,
-      lastPaidDate: `${monthStr}-06`,
+      amountStrategy: "variable",
+      dueDay: 12,
+      nextDueDate: `${monthStr}-12`,
+      accountId: checking,
+      categoryId: cat["Contas da casa"],
+      lastPaidDate: addMonthsClamped(`${monthStr}-12`, -1),
     },
     {
       id: randomUUID(),
       userId,
-      name: "Netflix",
-      expectedAmountMinor: 64_900,
+      name: "Vivo Fibra",
+      expectedAmountMinor: 12_990,
       currencyCode: CURRENCY,
       recurrence: "monthly",
-      dueDay: 3,
-      nextDueDate: addMonthsClamped(`${monthStr}-03`, 1),
-      accountId: card,
-      categoryId: cat.Subscriptions,
-      lastPaidDate: `${monthStr}-03`,
+      dueDay: 15,
+      nextDueDate: nextOn("15"),
+      accountId: checking,
+      categoryId: cat["Contas da casa"],
     },
     {
       id: randomUUID(),
       userId,
-      name: "Car insurance",
-      expectedAmountMinor: 1_800_000,
+      name: "IPVA",
+      expectedAmountMinor: 180_000,
       currencyCode: CURRENCY,
       recurrence: "yearly",
       nextDueDate: addMonthsClamped(TODAY, 2),
-      categoryId: cat.EMI,
-    },
-    {
-      id: randomUUID(),
-      userId,
-      name: "Credit card bill",
-      expectedAmountMinor: 2_500_000,
-      currencyCode: CURRENCY,
-      recurrence: "monthly",
-      dueDay: 18,
-      nextDueDate: `${monthStr}-18`,
-      accountId: hdfc,
+      accountId: checking,
+      categoryId: cat.Transporte,
     },
   ];
   await db.insert(schema.bills).values(billDefs);
@@ -901,30 +664,21 @@ async function main() {
   await db.insert(schema.savingsGoals).values([
     {
       userId,
-      name: "Emergency fund",
-      targetAmountMinor: 50_000_000,
-      currentAmountMinor: 30_000_000,
+      name: "Reserva de emergência",
+      targetAmountMinor: 4_000_000,
+      currentAmountMinor: 2_400_000,
       currencyCode: CURRENCY,
-      accountId: sbi,
+      accountId: savings,
       color: "var(--chart-1)",
     },
     {
       userId,
-      name: "Goa trip",
-      targetAmountMinor: 6_000_000,
-      currentAmountMinor: 2_250_000,
+      name: "Viagem para Floripa",
+      targetAmountMinor: 600_000,
+      currentAmountMinor: 220_000,
       currencyCode: CURRENCY,
       targetDate: addMonthsClamped(TODAY, 5),
       color: "var(--chart-4)",
-    },
-    {
-      userId,
-      name: "New MacBook",
-      targetAmountMinor: 18_000_000,
-      currentAmountMinor: 4_500_000,
-      currencyCode: CURRENCY,
-      targetDate: addMonthsClamped(TODAY, 10),
-      color: "var(--chart-2)",
     },
   ]);
 
@@ -938,14 +692,7 @@ async function main() {
     priority: number,
   ) => {
     const ruleId = randomUUID();
-    await db.insert(schema.automationRules).values({
-      id: ruleId,
-      userId,
-      name,
-      description,
-      matchAll,
-      priority,
-    });
+    await db.insert(schema.automationRules).values({ id: ruleId, userId, name, description, matchAll, priority });
     await db.insert(schema.automationRuleConditions).values(
       conditions.map((c) => ({ ruleId, field: c.field, value: c.value })),
     );
@@ -955,101 +702,64 @@ async function main() {
     return ruleId;
   };
 
-  const ruleSwiggy = await mkRule(
-    "Food delivery → Eating Out",
-    "Swiggy and Zomato orders are food.",
-    false,
-    [
-      { field: "description_contains", value: "swiggy" },
-      { field: "description_contains", value: "zomato" },
-    ],
-    [{ type: "set_category", value: cat["Eating Out"]! }],
+  const ruleFood = await mkRule(
+    "Delivery → Restaurantes",
+    "Pedidos do iFood são restaurante.",
+    true,
+    [{ field: "description_contains", value: "ifood" }],
+    [{ type: "set_category", value: cat.Restaurantes! }],
     10,
   );
   await mkRule(
-    "Rides → Transport",
-    "Uber, Ola and Rapido rides.",
+    "Corridas → Transporte",
+    "Uber e 99.",
     false,
     [
       { field: "description_contains", value: "uber" },
-      { field: "description_contains", value: "ola" },
-      { field: "description_contains", value: "rapido" },
+      { field: "description_contains", value: "99" },
     ],
-    [{ type: "set_category", value: cat.Transport! }],
+    [{ type: "set_category", value: cat.Transporte! }],
     20,
   );
   await mkRule(
-    "Amazon → Shopping + online tag",
-    "Amazon spends are shopping; tag them online.",
-    true,
-    [{ field: "description_contains", value: "amazon" }],
-    [
-      { type: "set_category", value: cat.Shopping! },
-      { type: "add_tag", value: tag.online! },
-    ],
-    30,
-  );
-  await mkRule(
-    "Salary autopilot",
-    "Salary credits are categorized automatically.",
+    "Salário",
+    "TED da Acme é salário.",
     true,
     [
-      { field: "raw_text_contains", value: "acme technologies" },
+      { field: "raw_text_contains", value: "acme tecnologia" },
       { field: "transaction_type_is", value: "income" },
     ],
-    [
-      { type: "set_category", value: cat.Salary! },
-    ],
+    [{ type: "set_category", value: cat["Salário"]! }, { type: "rename_merchant", value: "Acme Tecnologia" }],
     5,
-  );
-  await mkRule(
-    "Flag large spends",
-    "Anything above ₹10,000 gets the large tag for review.",
-    true,
-    [{ field: "amount_greater_than", value: "1000000" }],
-    [{ type: "add_tag", value: tag.large! }],
-    90,
   );
 
   await db.insert(schema.automationRuns).values([
     {
-      ruleId: ruleSwiggy,
-      userId,
-      trigger: "import",
-      matchedCount: 9,
-      appliedCount: 9,
-      startedAt: new Date(Date.now() - 86_400_000 * 6),
-      finishedAt: new Date(Date.now() - 86_400_000 * 6 + 1200),
-    },
-    {
-      ruleId: ruleSwiggy,
+      ruleId: ruleFood,
       userId,
       trigger: "manual",
-      matchedCount: 41,
-      appliedCount: 38,
-      startedAt: new Date(Date.now() - 86_400_000 * 20),
-      finishedAt: new Date(Date.now() - 86_400_000 * 20 + 2300),
+      matchedCount: 23,
+      appliedCount: 21,
+      startedAt: new Date(Date.now() - 86_400_000 * 10),
+      finishedAt: new Date(Date.now() - 86_400_000 * 10 + 1800),
     },
   ]);
 
   // --- daily balance snapshots -----------------------------------------------------
   const accountList = [
-    { id: hdfc, opening: 18_500_000 },
-    { id: icici, opening: 52_000_000 },
-    { id: sbi, opening: 30_000_000 },
+    { id: checking, opening: 850_000 },
+    { id: savings, opening: 2_400_000 },
     { id: card, opening: 0 },
-    { id: cash, opening: 600_000 },
-    { id: carLoan, opening: -42_000_000 },
+    { id: cash, opening: 30_000 },
+    { id: carLoan, opening: -3_600_000 },
   ];
+  const ledger = txs.filter((t) => t.status === "posted");
   const snapshotRows: Array<typeof schema.accountBalances.$inferInsert> = [];
   for (const account of accountList) {
-    // Pre-aggregate per-day deltas for this account.
     const deltaByDate = new Map<string, number>();
-    for (const t of txs) {
+    for (const t of ledger) {
       const delta = balanceDelta(t as LedgerEntry, account.id);
-      if (delta !== 0) {
-        deltaByDate.set(t.date, (deltaByDate.get(t.date) ?? 0) + delta);
-      }
+      if (delta !== 0) deltaByDate.set(t.date, (deltaByDate.get(t.date) ?? 0) + delta);
     }
     let balance = account.opening;
     for (let daysAgo = HISTORY_DAYS; daysAgo >= 0; daysAgo--) {
@@ -1057,15 +767,9 @@ async function main() {
       balance += deltaByDate.get(date) ?? 0;
       // Weekly snapshots + the last 30 days daily keeps charts smooth and rows low.
       if (daysAgo % 7 === 0 || daysAgo <= 30) {
-        snapshotRows.push({
-          accountId: account.id,
-          date,
-          balanceMinor: balance,
-          currencyCode: CURRENCY,
-        });
+        snapshotRows.push({ accountId: account.id, date, balanceMinor: balance, currencyCode: CURRENCY });
       }
     }
-    // Keep accounts.currentBalanceMinor in sync with the ledger.
     await db
       .update(schema.accounts)
       .set({ currentBalanceMinor: balance })
@@ -1079,30 +783,17 @@ async function main() {
   await db.insert(schema.auditLogs).values([
     {
       userId,
-      action: "import.committed",
-      entityType: "import_file",
-      entityId: importFileId,
-      data: { fileName: "hdfc-statement-june.csv", rows: importedTxs.length },
-    },
-    {
-      userId,
       action: "rule.executed",
       entityType: "automation_rule",
-      entityId: ruleSwiggy,
-      data: { matched: 9, applied: 9, trigger: "import" },
+      entityId: ruleFood,
+      data: { matched: 23, applied: 21, trigger: "manual" },
     },
     {
       userId,
       action: "account.created",
       entityType: "account",
-      entityId: hdfc,
-      data: { name: "HDFC Salary Account" },
-    },
-    {
-      userId,
-      action: "budget.created",
-      entityType: "budget",
-      data: { name: "Groceries" },
+      entityId: checking,
+      data: { name: "Nubank Conta" },
     },
   ]);
 
@@ -1113,14 +804,6 @@ async function main() {
   await db
     .insert(schema.systemJobs)
     .values([
-      {
-        name: "recurring-transactions",
-        description: "Generates draft transactions from recurring templates",
-        schedule: "0 6 * * *",
-        lastRunAt: new Date(Date.now() - 3_600_000 * 5),
-        lastStatus: "ok",
-        lastDurationMs: 420,
-      },
       {
         name: "bill-status-check",
         description: "Matches transactions to bills and flags overdue bills",
@@ -1150,14 +833,10 @@ async function main() {
       },
     });
 
-  const counts = {
-    transactions: txs.length,
-    excluded: txs.filter((t) => t.status === "rejected").length,
-  };
   console.log(
-    `Seeded: ${counts.transactions} transactions (${counts.excluded} excluded), 6 accounts, ` +
+    `Seeded: ${txs.length} transactions, ${accountList.length} accounts, ` +
       `${categoryDefs.length} categories, ${budgetDefs.length} budgets, ${billDefs.length} bills, ` +
-      `4 recurring templates, 3 goals, 5 rules.`,
+      `${recurringDefs.length} recurring rules, 2 goals, 3 rules.`,
   );
   console.log(`Demo login: ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
 
