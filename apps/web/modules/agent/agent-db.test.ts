@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq, like } from "drizzle-orm";
 import {
   db,
@@ -7,6 +7,7 @@ import {
   accounts,
   savingsGoals,
   automationRules,
+  mcpAccessTokens,
   purchaseItems,
   purchasePlans,
 } from "@horizon/db";
@@ -195,18 +196,38 @@ describe("rule tools", () => {
 describe("mcp scoped tokens", () => {
   it("creates, verifies scopes, then revokes", async () => {
     const { token } = await createMcpToken(userId, "VITEST token", ["finance:read"]);
-    expect(token.startsWith("kosh_mcp_")).toBe(true);
+    expect(token.startsWith("horizon_mcp_")).toBe(true);
     const resolved = await verifyMcpToken(token);
     expect(resolved?.userId).toBe(userId);
     expect(resolved?.scopes).toEqual(["finance:read"]);
 
     // a forged/unknown token resolves to null
+    expect(await verifyMcpToken("horizon_mcp_forged")).toBeNull();
     expect(await verifyMcpToken("kosh_mcp_forged")).toBeNull();
 
     const list = await import("./mcp-tokens").then((m) => m.listMcpTokens(userId));
     const created = list.find((t) => t.name === "VITEST token");
     await revokeMcpToken(userId, created!.id);
     expect(await verifyMcpToken(token)).toBeNull();
+  });
+
+  it("keeps accepting a token minted with the pre-rename kosh_mcp_ prefix", async () => {
+    // Stored exactly as createMcpToken stored it then: SHA-256 of the full token.
+    const legacy = `kosh_mcp_${randomUUID()}`;
+    const [row] = await db
+      .insert(mcpAccessTokens)
+      .values({
+        userId,
+        name: "VITEST legacy token",
+        tokenHash: createHash("sha256").update(legacy).digest("hex"),
+        scopes: ["finance:read"],
+      })
+      .returning({ id: mcpAccessTokens.id });
+    expect(await verifyMcpToken(legacy)).toEqual({ userId, scopes: ["finance:read"] });
+    // A foreign prefix is still refused before any lookup.
+    expect(await verifyMcpToken(legacy.replace("kosh_mcp_", "other_mcp_"))).toBeNull();
+    await revokeMcpToken(userId, row!.id);
+    expect(await verifyMcpToken(legacy)).toBeNull();
   });
 
   it("grants configured write scopes", async () => {

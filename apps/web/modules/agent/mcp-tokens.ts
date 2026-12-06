@@ -5,7 +5,13 @@ import { db, mcpAccessTokens } from "@horizon/db";
 import { logAudit } from "@/modules/shared/audit";
 import { MCP_SCOPES, type Scope } from "./types";
 
-const PREFIX = "kosh_mcp_";
+const PREFIX = "horizon_mcp_";
+/**
+ * Tokens minted before the rename to Horizon. The stored hash covers the whole
+ * token, prefix included, so they verify unchanged; only the prefix gate below
+ * has to let them through. Production MCP clients hold one.
+ */
+const LEGACY_PREFIX = "kosh_mcp_";
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -77,7 +83,7 @@ export async function revokeMcpToken(userId: string, id: string): Promise<void> 
 export async function verifyMcpToken(
   token: string,
 ): Promise<{ userId: string; scopes: Scope[] } | null> {
-  if (!token.startsWith(PREFIX)) return null;
+  if (!token.startsWith(PREFIX) && !token.startsWith(LEGACY_PREFIX)) return null;
   const [row] = await db
     .select()
     .from(mcpAccessTokens)
