@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { budgetPeriods, budgets, db, transactions } from "@horizon/db";
 import { budgetProgress, monthRange, spentInPeriod, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
@@ -18,7 +18,14 @@ export interface BudgetWithProgress {
   categories: Array<{ id: string; name: string; color: string | null }>;
   periodStart: string;
   periodEnd: string;
+  /**
+   * A planned amount applies this month: the month's own period or, when it
+   * has none yet, the latest earlier one carried forward — the same rule the
+   * forecast's budget consumption uses.
+   */
   hasPeriod: boolean;
+  /** The month (YYYY-MM) the planned amount was set for, when carried forward; null when set for this month. */
+  carriedFrom: string | null;
 }
 
 /** Budgets with progress for the month containing `monthIso` (default: now). */
@@ -35,10 +42,10 @@ export async function listBudgetsWithProgress(
       with: {
         budgetCategories: { with: { category: true } },
         periods: {
-          where: and(
-            gte(budgetPeriods.periodStart, start),
-            lte(budgetPeriods.periodStart, end),
-          ),
+          // This month's period or, failing that, the latest before it.
+          where: lte(budgetPeriods.periodStart, end),
+          orderBy: [desc(budgetPeriods.periodStart)],
+          limit: 1,
         },
       },
       orderBy: [asc(budgets.name)],
@@ -70,16 +77,10 @@ export async function listBudgetsWithProgress(
 
   return budgetRows.map((budget) => {
     const period = budget.periods[0];
+    const currencyCode = period?.currencyCode ?? defaultCurrency;
     const categoryIds = new Set(budget.budgetCategories.map((bc) => bc.categoryId));
-    const spent = period
-      ? spentInPeriod(
-          spendRows,
-          categoryIds,
-          start,
-          end,
-          period.currencyCode,
-        )
-      : 0;
+    // Spending counts whether or not an amount was planned.
+    const spent = spentInPeriod(spendRows, categoryIds, start, end, currencyCode);
     const planned = period?.plannedAmountMinor ?? 0;
     const progress = budgetProgress(planned, spent);
     return {
@@ -88,7 +89,7 @@ export async function listBudgetsWithProgress(
       color: budget.color,
       ...progress,
       plannedMinor: planned,
-      currencyCode: period?.currencyCode ?? defaultCurrency,
+      currencyCode,
       categories: budget.budgetCategories.map((bc) => ({
         id: bc.category.id,
         name: bc.category.name,
@@ -97,6 +98,7 @@ export async function listBudgetsWithProgress(
       periodStart: start,
       periodEnd: end,
       hasPeriod: !!period,
+      carriedFrom: period && period.periodStart < start ? period.periodStart.slice(0, 7) : null,
     };
   });
 }

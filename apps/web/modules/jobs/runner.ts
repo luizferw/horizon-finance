@@ -13,10 +13,17 @@ interface JobDefinition {
   name: string;
   description: string;
   schedule: string;
+  /** Time zone the cron is read in; UTC unless the job depends on the local date. */
+  timeZone?: string;
   run: () => Promise<unknown>;
 }
 
-const JOBS: JobDefinition[] = [
+/** The zone `todayIso()` answers in: the process's (TZ=America/Sao_Paulo in production). */
+export function appTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+export const JOBS: JobDefinition[] = [
   {
     name: "recurring-transactions",
     description: "Rolls recurring templates to their next date and reconciles them with Open Finance rows",
@@ -26,8 +33,13 @@ const JOBS: JobDefinition[] = [
   {
     name: "budget-periods",
     description: "Copies active budget amounts into the current month",
-    schedule: "15 0 1 * *",
-    run: ensureCurrentBudgetPeriods,
+    // Daily, in the app's zone: the month is picked from the local date, and
+    // it is idempotent, so a day the app was down on the 1st heals the next.
+    schedule: "15 0 * * *",
+    get timeZone() {
+      return appTimeZone();
+    },
+    run: () => ensureCurrentBudgetPeriods(),
   },
   {
     name: "bill-status-check",
@@ -94,7 +106,7 @@ async function startJobsOnce(): Promise<PgBoss | null> {
       retentionSeconds: 60 * 60 * 24 * 14,
       deleteAfterSeconds: 60 * 60 * 24 * 7,
     });
-    await boss.schedule(job.name, job.schedule, {}, { tz: "UTC" });
+    await boss.schedule(job.name, job.schedule, {}, { tz: job.timeZone ?? "UTC" });
     await boss.work(job.name, { localConcurrency: 1 }, async (jobs) => {
       for (let index = 0; index < jobs.length; index += 1) {
         await runTracked(job);
