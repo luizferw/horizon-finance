@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { addDays, monthRange, todayIso } from "@horizon/domain";
-import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
 import { requireUser } from "@/lib/session";
 import { formatDayHeading, formatMoney, formatMonthName, formatMonthYear } from "@/lib/format";
 import { buildUserForecastDetailed } from "@/modules/finance/queries";
@@ -8,7 +7,7 @@ import { listBills } from "@/modules/bills/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { BigNumber, ChipLink, ChipRow, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { DueList } from "@/components/plan/due-list";
-import { dueThisMonth, eventLabel, type DueRow } from "../plan-data";
+import { dueThisMonth, type DueRow } from "../plan-data";
 
 export const metadata: Metadata = { title: "Commitments" };
 
@@ -56,22 +55,14 @@ export default async function CommitmentsPage({
     today,
     currencyCode: currency,
     until: horizonEnd,
+    includeIncoming: true,
   });
   // Late bills belong to the month in front of you.
   const inMonth = (row: DueRow) => (row.overdue ? thisMonth : row.dueDate.slice(0, 7)) === month;
   const rows = all.filter(inMonth);
-  const committedMinor = rows.reduce((total, row) => total + row.amountMinor, 0);
-
-  const { start, end } = monthRange(`${month}-01`);
-  const incoming = detailed.forecast.events.filter(
-    (event) =>
-      event.amountMinor > 0 &&
-      event.expectedAt >= start &&
-      event.expectedAt <= end &&
-      event.sourceType !== "transfer" &&
-      event.sourceType !== BUDGET_ESTIMATE_SOURCE,
-  );
-  const incomingMinor = incoming.reduce((total, event) => total + event.amountMinor, 0);
+  const committedMinor = rows.filter((row) => !row.incoming).reduce((total, row) => total + row.amountMinor, 0);
+  const receivableMinor = rows.filter((row) => row.incoming).reduce((total, row) => total + row.amountMinor, 0);
+  const toPay = rows.filter((row) => !row.incoming).length;
 
   // Grouped by day like Activity; late rows head the list under their own label.
   const groups = new Map<string, DueRow[]>();
@@ -100,16 +91,22 @@ export default async function CommitmentsPage({
             </PanelLabel>
             <BigNumber>{money(committedMinor)}</BigNumber>
             <p className="text-base text-ink-2">
-              {rows.length} {rows.length === 1 ? "commitment" : "commitments"}
-              {incomingMinor > 0 ? ` · ${money(incomingMinor)} expected in` : ""}
+              {toPay} {toPay === 1 ? "commitment" : "commitments"} to pay
             </p>
-            {incoming.length > 0 && (
-              <p className="text-[13px] font-medium text-ink-3">
-                In:{" "}
-                {incoming
-                  .map((event) => eventLabel(detailed.labels.get(event.logicalKey), event.sourceType))
-                  .join(", ")}
-              </p>
+            {receivableMinor > 0 && (
+              <dl className="mt-1 flex flex-col gap-1.5 border-t border-border pt-3 text-[15px]">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-2">To receive</dt>
+                  <dd className="font-amount font-semibold tabular-nums">+{money(receivableMinor)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-2">Net</dt>
+                  <dd className="font-amount font-semibold tabular-nums">
+                    {receivableMinor >= committedMinor ? "+" : ""}
+                    {money(receivableMinor - committedMinor)}
+                  </dd>
+                </div>
+              </dl>
             )}
           </Panel>
         </div>
@@ -117,7 +114,7 @@ export default async function CommitmentsPage({
         <div className="min-w-0 lg:order-1">
           {rows.length === 0 ? (
             <EmptyState title="Nothing committed">
-              No bill, statement or recurring payment is expected in {formatMonthName(`${month}-01`)}.
+              No bill or statement is expected in {formatMonthName(`${month}-01`)}.
             </EmptyState>
           ) : (
             <div className="flex flex-col gap-[22px] rounded-[24px] bg-card p-[18px] lg:gap-4 lg:p-3">

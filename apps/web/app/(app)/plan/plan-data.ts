@@ -69,8 +69,10 @@ export interface DueRow {
   title: string;
   kind: "bill" | "statement" | "recurring" | "other";
   dueDate: string;
-  /** Positive: what leaves the account. */
+  /** Positive: what leaves the account (or, when `incoming`, what arrives). */
   amountMinor: number;
+  /** Money to receive (a bill to receive), not to pay. */
+  incoming: boolean;
   currencyCode: string;
   overdue: boolean;
   /** Where the row is managed. */
@@ -104,6 +106,7 @@ export function dueThisMonth({
   today,
   currencyCode,
   until,
+  includeIncoming = false,
 }: {
   bills: BillView[];
   forecast: UserForecast["forecast"];
@@ -112,16 +115,21 @@ export function dueThisMonth({
   currencyCode: string;
   /** Last day included; the end of this month unless given. */
   until?: string;
+  /** Also list bills to receive, marked `incoming` (Commitments only). */
+  includeIncoming?: boolean;
 }): DueRow[] {
   const monthEnd = until ?? monthRange(today).end;
   const late: DueRow[] = orderBills(bills)
-    .filter((view) => view.state === "overdue" && view.bill.direction !== "receivable")
+    .filter(
+      (view) => view.state === "overdue" && (includeIncoming || view.bill.direction !== "receivable"),
+    )
     .map(({ bill }) => ({
       key: `late:${bill.id}:${bill.nextDueDate}`,
       title: bill.name,
       kind: "bill",
       dueDate: bill.nextDueDate,
       amountMinor: bill.expectedAmountMinor,
+      incoming: bill.direction === "receivable",
       currencyCode: bill.currencyCode,
       overdue: true,
       href: "/plan/bills",
@@ -134,7 +142,7 @@ export function dueThisMonth({
     .filter(
       (event) =>
         event.expectedAt <= monthEnd &&
-        event.amountMinor < 0 &&
+        (event.amountMinor < 0 || (includeIncoming && event.sourceType === "bill")) &&
         event.sourceType !== BUDGET_ESTIMATE_SOURCE &&
         event.sourceType !== "transfer",
     )
@@ -156,7 +164,8 @@ export function dueThisMonth({
         title: eventLabel(labels.get(event.logicalKey), event.sourceType),
         kind,
         dueDate: event.expectedAt,
-        amountMinor: -event.amountMinor,
+        amountMinor: Math.abs(event.amountMinor),
+        incoming: event.amountMinor > 0,
         currencyCode,
         overdue: false,
         href:

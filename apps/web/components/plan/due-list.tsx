@@ -23,7 +23,7 @@ const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
 };
 
 /**
- * What is still to pay this month, as `dueThisMonth` decided it — the same
+ * What is still to pay (and, on Commitments, to receive), as `dueThisMonth` decided it — the same
  * rows on Today, Plan and Forecast. Each goes to where it is managed.
  */
 export function DueList({
@@ -51,12 +51,17 @@ export function DueList({
                   {row.overdue
                     ? `${late} ${late === 1 ? "day" : "days"} late · ${formatDayMonth(row.dueDate)}`
                     : row.dueDate === today
-                      ? "Due today"
-                      : `Due ${formatWeekdayDay(row.dueDate)}`}
+                      ? row.incoming
+                        ? "Expected today"
+                        : "Due today"
+                      : `${row.incoming ? "Expected" : "Due"} ${formatWeekdayDay(row.dueDate)}`}
                 </ListItemDescription>
               </ListItemContent>
               <ListItemTrailing>
-                <ListItemValue>{money(row.amountMinor, row.currencyCode)}</ListItemValue>
+                <ListItemValue>
+                  {row.incoming ? "+" : ""}
+                  {money(row.amountMinor, row.currencyCode)}
+                </ListItemValue>
                 {KIND_LABEL[row.kind] && <ListItemNote>{KIND_LABEL[row.kind]}</ListItemNote>}
               </ListItemTrailing>
             </ListItemLink>
