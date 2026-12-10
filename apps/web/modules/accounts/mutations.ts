@@ -113,7 +113,8 @@ export async function updateAccount(accountId: string, input: UpdateAccountInput
   revalidatePath(`/accounts/${accountId}`);
   // Archiving or marking it savings moves the spendable position and the forecast.
   revalidatePath("/overview");
-  revalidatePath("/plan");
+  revalidatePath("/plan/forecast");
+  revalidatePath("/plan/commitments");
 }
 
 /** Archive instead of delete when the account has transactions. */

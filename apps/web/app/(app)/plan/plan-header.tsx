@@ -27,7 +27,8 @@ export function PlanHeader({ month, afford }: { month: string; afford: React.Rea
   }
 
   const group = SECTION_GROUPS.find((g) => g.sections.some((s) => s.href === pathname));
-  if (!group) return <ScreenHeader title="Plan" />;
+  // Only `/plan` and `/plan/recurring` miss a group, and both redirect before rendering.
+  if (!group) return null;
 
   return (
     <>

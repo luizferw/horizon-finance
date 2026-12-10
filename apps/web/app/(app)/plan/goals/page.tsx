@@ -10,8 +10,8 @@ import { listFinancialReserves } from "@/modules/finance/queries";
 import { EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { GoalList } from "./goal-list";
 import { NewGoalDialog } from "./new-goal-dialog";
-import { NewReserveDialog } from "../reserves/new-reserve-dialog";
-import { ReserveList } from "../reserves/reserve-list";
+import { NewReserveDialog } from "./new-reserve-dialog";
+import { ReserveList } from "./reserve-list";
 
 export const metadata: Metadata = { title: "Goals & reserves" };
 

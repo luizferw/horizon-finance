@@ -13,10 +13,9 @@ interface PageHeaderProps {
 }
 
 /**
- * The header of a secondary screen: the same large title as the four tabs,
- * actions on the right, an optional back link. Kept under its old name so the
- * screens that are only restyled (reports, automations, recurring, …) pick up
- * the new header without each being rewritten.
+ * The header of a secondary screen (Automations, the Settings pages): the
+ * same large title as the four tabs, actions on the right, an optional back
+ * link. A thin wrapper over `ScreenHeader`.
  */
 export function PageHeader({ title, eyebrow, description, back, children }: PageHeaderProps) {
   return (

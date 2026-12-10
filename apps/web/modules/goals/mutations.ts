@@ -18,7 +18,7 @@ import {
 
 /** A goal's monthly contribution moves the forecast and which accounts are spendable. */
 function revalidateGoals() {
-  for (const path of ["/plan/goals", "/plan", "/overview", "/plan/forecast", "/accounts"]) revalidatePath(path);
+  for (const path of ["/plan/goals", "/overview", "/plan/forecast", "/accounts"]) revalidatePath(path);
 }
 
 /**
