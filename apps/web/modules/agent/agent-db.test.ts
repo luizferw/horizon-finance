@@ -13,6 +13,7 @@ import {
 } from "@horizon/db";
 import { MCP_TOOLS, TOOL_BY_NAME } from "./registry";
 import { getSafeToSpend } from "@/modules/finance/queries";
+import { getCommitmentsByMonth } from "@/modules/commitments/queries";
 import { todayIso } from "@horizon/domain";
 import { createPurchaseItemCore, createPurchasePlanCore } from "@/modules/finance/mutations";
 import { listAccounts } from "@/modules/accounts/queries";
@@ -104,6 +105,39 @@ describe("MCP tool exposure", () => {
       forModel: { error?: string };
     };
     expect(plan.forModel.error).toBe("not_found");
+  });
+
+  it("get_commitments_by_month returns the Commitments screen's figures, budgets kept apart", async () => {
+    const tool = TOOL_BY_NAME.get("get_commitments_by_month") as ReadTool;
+    type Month = {
+      month: string;
+      committedMinor: number;
+      budgetsMinor: number;
+      receivableMinor: number;
+      toPay: number;
+      rows: Array<{ amountMinor: number; incoming: boolean }>;
+      budgets: Array<{ amountMinor: number }>;
+    };
+    const { months } = (await tool.execute(ctx, tool.input.parse({}))).forModel as { months: Month[] };
+    const screen = await getCommitmentsByMonth(userId, 6);
+
+    expect(months.map((m) => m.month)).toEqual(screen.months.map((m) => m.month));
+    expect(months).toHaveLength(6);
+    for (const [index, month] of months.entries()) {
+      const same = screen.months[index]!;
+      expect(month.committedMinor, month.month).toBe(same.committedMinor);
+      expect(month.budgetsMinor, month.month).toBe(same.budgetsMinor);
+      expect(month.receivableMinor, month.month).toBe(same.receivableMinor);
+      // The totals are the rows', and budget estimates never count as committed.
+      const toPay = month.rows.filter((row) => !row.incoming);
+      expect(month.committedMinor).toBe(toPay.reduce((total, row) => total + row.amountMinor, 0));
+      expect(month.toPay).toBe(toPay.length);
+      expect(month.budgetsMinor).toBe(month.budgets.reduce((total, budget) => total + budget.amountMinor, 0));
+    }
+
+    const stranger = (await tool.execute({ ...ctx, userId: "00000000-0000-0000-0000-000000000000" }, tool.input.parse({})))
+      .forModel as { months: Month[] };
+    expect(stranger.months.every((month) => month.rows.length === 0 && month.budgets.length === 0)).toBe(true);
   });
 
   it("reports the reserve and staleness the engine actually computed, not a re-derived guess", async () => {

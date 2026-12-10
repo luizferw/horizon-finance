@@ -68,20 +68,26 @@ Next.js (web)          MCP / Horizon
 
 ## Superfície entregue
 
-### Rotas (`apps/web/app/(app)/plan`)
+### Navegação
 
-| Rota | Conteúdo |
-| --- | --- |
-| `/plan` | Posição financeira, freshness, gráfico de forecast com seletor de horizonte, indicadores de confiança. |
-| `/plan/commitments` | Compromissos futuros agrupados por mês, com badge de confiança. |
-| `/plan/cards` · `/plan/cards/[id]` | Limite, comprometido, disponível, utilização; ciclos com total e reconciliação. |
-| `/plan/purchases` · `/plan/purchases/[id]` | Planos e itens; comparação de opções de pagamento com a explicação de cada veredito. |
+Quatro abas, uma pergunta cada; toda outra tela pertence a uma delas (`components/app-shell/nav.ts`). Cada bloco tem uma tela dona: as outras mostram no máximo um número com link para ela, nunca a lista de novo.
+
+| Aba | Pergunta | Telas (chips sob o título) |
+| --- | --- | --- |
+| Today (`/overview`) | Quanto posso gastar e o que ainda vence? | safe-to-spend, o que ainda vence no mês, gasto do mês, orçamentos a vigiar |
+| Activity (`/transactions`) | O que aconteceu? | lançamentos; Patterns (`/reports`) pelo botão do cabeçalho |
+| Commitments (`/plan/commitments`) | O que já está comprometido? | By month · Bills (`/plan/bills`) · Installments (`/plan/installments`) · Budgets (`/plan/budgets`) |
+| Future (`/plan/forecast`) | Para onde estou indo? | Forecast · Goals & reserves (`/plan/goals`) · Purchases (`/plan/purchases`); "Can I afford?" no cabeçalho |
+
+Fora das abas: Accounts (`/accounts`, com Cards em `/plan/cards` e `/plan/cards/[id]`), Automations e Settings. `/plan` redireciona para Commitments e `/plan/reserves` para Goals & reserves.
+
+Commitments › By month empilha os próximos 6 meses, cada um com seu card de totais (sticky dentro do próprio mês no desktop). O switch "Include budgets" é um estado só da página: o servidor manda os totais com e sem as estimativas de orçamento (`getCommitmentsByMonth`, em `modules/commitments/queries.ts`, a mesma leitura da tool `get_commitments_by_month`).
 
 A UI nunca faz aritmética monetária: ela só formata números que o engine já decidiu. O motor fala em unidades menores canônicas — correto para MCP e para trilha de auditoria, errado para tela — e a página de comparação traduz isso em frases.
 
 ### Tools MCP (read-only, scope `finance:read`)
 
-`get_position` · `get_projection` · `get_projected_commitments` · `get_credit_cards` · `get_card_statement` · `get_confidence_breakdown` · `get_purchase_plans` · `get_purchase_plan` · `simulate_purchase` · `compare_payment_options`
+`get_position` · `get_projection` · `get_projected_commitments` · `get_commitments_by_month` · `get_credit_cards` · `get_card_statement` · `get_confidence_breakdown` · `get_purchase_plans` · `get_purchase_plan` · `simulate_purchase` · `compare_payment_options`
 
 ### Tools MCP de escrita de planos (scope `plans:write`)
 

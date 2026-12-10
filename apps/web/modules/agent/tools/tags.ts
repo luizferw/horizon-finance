@@ -45,7 +45,7 @@ export const tagReadTools: ReadTool[] = [
   read({
     name: "get_tag_totals",
     title: "Totals by tag",
-    description: `The Reports screen's "By tag" panel: money in and out per tag over a period. ${TOTALS_METHOD} Sorted by expense, largest first. The screen's period chips map to: this month = first..last day of the current month, this year = Jan 1..Dec 31, all time = no from/to.`,
+    description: `The "By tag" card on Activity › Patterns: money in and out per tag over a period. ${TOTALS_METHOD} Sorted by expense, largest first. The screen's period chips map to: this month = first..last day of the current month, this year = Jan 1..Dec 31, all time = no from/to.`,
     requiredScope: "finance:read",
     input: z.object({
       from: isoDateSchema.optional().describe("first day, inclusive (yyyy-MM-dd)"),

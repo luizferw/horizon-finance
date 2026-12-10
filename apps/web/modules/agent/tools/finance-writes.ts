@@ -1290,7 +1290,7 @@ const reserveTools: WriteTool[] = [
     name: "create_financial_reserve",
     title: "Add reserve",
     description:
-      "Create a financial reserve (the Reserves screen's 'New reserve'): name, kind hard|soft (default hard, like the screen), amount (major units, ≥ 0), currencyCode (defaults to your default currency). " +
+      "Create a financial reserve (the Reserves card's 'Add reserve' on Future › Goals & reserves): name, kind hard|soft (default hard, like the screen), amount (major units, ≥ 0), currencyCode (defaults to your default currency). " +
       RESERVE_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -1335,7 +1335,7 @@ const reserveTools: WriteTool[] = [
     name: "update_financial_reserve",
     title: "Edit reserve",
     description:
-      "Change a reserve by id: name, kind (hard|soft), amount (major units, in the reserve's currency), isActive (false switches it off without deleting; true switches it back on) — the Reserves screen's edit and on/off toggle. Only the fields you pass change. " +
+      "Change a reserve by id: name, kind (hard|soft), amount (major units, in the reserve's currency), isActive (false switches it off without deleting; true switches it back on) — the Reserves card's edit and on/off switch. Only the fields you pass change. " +
       RESERVE_NOTE,
     risk: "write",
     requiredScope: "plans:write",

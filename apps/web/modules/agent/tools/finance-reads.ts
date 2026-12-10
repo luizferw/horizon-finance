@@ -23,6 +23,7 @@ import { getFutureView } from "@/modules/future/queries";
 import type { ReadTool } from "../types";
 import { DECISION_COST_NOTE, isoDateSchema, read } from "./shared";
 import { getInstallmentCommitment } from "@/modules/finance/installment-commitment";
+import { getCommitmentsByMonth } from "@/modules/commitments/queries";
 
 /* ── helpers (name lookups only; every figure is passed through untouched) ── */
 
@@ -30,7 +31,7 @@ async function accountNames(userId: string): Promise<Map<string, string>> {
   return new Map((await listAccounts(userId)).map((account) => [account.id, account.name]));
 }
 
-/** The labels the plan screen prints for each rejection code. */
+/** The labels the purchase screens print for each rejection code. */
 const REJECTION_LABEL: Record<string, string> = {
   HARD_RESERVE_VIOLATED: "Breaks the protected reserve",
   NEGATIVE_BALANCE: "Drives the balance below zero",
@@ -250,9 +251,10 @@ export const METHODOLOGY = {
     ],
   },
   goalsAndCommitments: {
-    tools: ["get_future_view", "get_goals"],
+    tools: ["get_future_view", "get_goals", "get_commitments_by_month"],
     rules: [
       "See get_future_view's description for goal pace, status and monthly-needed formulas, and how committed monthly is normalized.",
+      "Commitments month by month (the Commitments screen) is get_commitments_by_month: late bills plus the forecast's bills, card statements and recurring payments per calendar month, with budget estimates listed apart and never inside committedMinor.",
     ],
   },
   reports: {
@@ -317,7 +319,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_safe_to_spend",
     title: "Safe to spend",
     description:
-      "Room to spend today, exactly as the overview card shows it. For each route — cash ('À vista', settles today) and each active credit card (settles on the due date of the statement open today, since a card purchase today is paid then) — amountMinor = lowest projected daily closing balance on or after that route's settlementDate minus the hard reserve (floorMinor = sum of active hard reserves, 0 when none). Only the trough after the settlement counts, so a card can absorb what cash cannot. The headline safeToSpendMinor is the best route (bestOption); options are sorted best first. It can be negative: the forecast already lands that far below the floor before anything is bought. minimumBalanceMinor/Date is the horizon's overall trough. The forecast (default 30 days) includes what each budget still allows this month and next (scenario 'budget', LOW-confidence estimate, the budget is the ceiling); estimatedVariableMinor is that estimate's share of committedMinor (all projected outflows), and safeToSpendByScenario.none is the room if nothing beyond commitments were spent. staleAccountNames lists balances older than the freshness policy — say so when answering.",
+      "Room to spend today, exactly as Today's 'Safe to spend' card shows it. For each route — cash ('À vista', settles today) and each active credit card (settles on the due date of the statement open today, since a card purchase today is paid then) — amountMinor = lowest projected daily closing balance on or after that route's settlementDate minus the hard reserve (floorMinor = sum of active hard reserves, 0 when none). Only the trough after the settlement counts, so a card can absorb what cash cannot. The headline safeToSpendMinor is the best route (bestOption); options are sorted best first. It can be negative: the forecast already lands that far below the floor before anything is bought. minimumBalanceMinor/Date is the horizon's overall trough. The forecast (default 30 days) includes what each budget still allows this month and next (scenario 'budget', LOW-confidence estimate, the budget is the ceiling); estimatedVariableMinor is that estimate's share of committedMinor (all projected outflows), and safeToSpendByScenario.none is the room if nothing beyond commitments were spent. staleAccountNames lists balances older than the freshness policy — say so when answering.",
     requiredScope: "finance:read",
     input: z.object({
       horizonDays: z.number().int().min(1).max(365).default(30),
@@ -425,7 +427,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_credit_cards",
     title: "Credit cards",
     description:
-      "Active credit cards as the Cards screen shows them: limit, committed, available and utilization, plus closing/due days, the linked card ledger account and the payment (paid-from) account. committedMinor = max(0, −card ledger account balance), i.e. the full outstanding debt including future instalments already purchased; scheduledInstallmentsMinor = the card's instalment parcels on statements due today or later (projected parcels plus billed ones whose statement is not yet due) — part of committed when the issuer counts future parcels in the balance, so it never adds to it, and it changes nothing in the forecast by itself (projected parcels reach the forecast through their statements; see get_card_statement.upcoming); availableLimitMinor = limit − committed (can be negative); utilizationPercent = round(committed / limit × 100), 0 when the limit is 0. Archived cards: get_archived_credit_cards.",
+      "Active credit cards as the Cards screen (Accounts › Cards) shows them: limit, committed, available and utilization, plus closing/due days, the linked card ledger account and the payment (paid-from) account. committedMinor = max(0, −card ledger account balance), i.e. the full outstanding debt including future instalments already purchased; scheduledInstallmentsMinor = the card's instalment parcels on statements due today or later (projected parcels plus billed ones whose statement is not yet due) — part of committed when the issuer counts future parcels in the balance, so it never adds to it, and it changes nothing in the forecast by itself (projected parcels reach the forecast through their statements; see get_card_statement.upcoming); availableLimitMinor = limit − committed (can be negative); utilizationPercent = round(committed / limit × 100), 0 when the limit is 0. Archived cards: get_archived_credit_cards.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -629,7 +631,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_open_installment_plans",
     title: "Open instalment plans",
     description:
-      "Card purchases still being paid off (the 'Installments' list on the recurring screen), soonest next instalment first. Per plan: card, description, merchant, totalInstallments, remainingCount = parcels still ahead (status projected or billed AND expected date — the due date of the statement billing it — today or later; once that date passes the statement collected it), paidInstallments = total − remaining (parcels behind you, including those billed before the plan was first seen), lapsedCount = projected parcels whose due date passed with no charge ever matched (not remaining, not known to be paid; included in paidInstallments), nextNumber/nextAmountMinor/nextExpectedAt = the earliest remaining one, lastExpectedAt = the latest remaining one, remainingTotalMinor = sum of the remaining, remainingParcels = each remaining parcel (number, amountMinor, expectedAt = its statement's due date). Plans with nothing remaining are not listed. For the month-by-month total against income use get_installment_commitment. The UI badge reads '(paid+1)/total'. These are already in the forecast through each card's statement; they are not recurrences and are not counted again.",
+      "Card purchases still being paid off (the list on Commitments › Installments), soonest next instalment first. Per plan: card, description, merchant, totalInstallments, remainingCount = parcels still ahead (status projected or billed AND expected date — the due date of the statement billing it — today or later; once that date passes the statement collected it), paidInstallments = total − remaining (parcels behind you, including those billed before the plan was first seen), lapsedCount = projected parcels whose due date passed with no charge ever matched (not remaining, not known to be paid; included in paidInstallments), nextNumber/nextAmountMinor/nextExpectedAt = the earliest remaining one, lastExpectedAt = the latest remaining one, remainingTotalMinor = sum of the remaining, remainingParcels = each remaining parcel (number, amountMinor, expectedAt = its statement's due date). Plans with nothing remaining are not listed. For the month-by-month total against income use get_installment_commitment. The UI badge reads '(paid+1)/total'. These are already in the forecast through each card's statement; they are not recurrences and are not counted again.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -643,10 +645,48 @@ export const financeReadsTools: ReadTool[] = [
   }),
 
   read({
+    name: "get_commitments_by_month",
+    title: "Commitments by month",
+    description:
+      "The Commitments screen (Commitments › By month): the next months (default 6, the current one included), each with what is still to pay and to receive, exactly as the screen lists and totals them (getCommitmentsByMonth, the query the screen calls). " +
+      "rows = late bills (state overdue — the forecast starts today, so a missed due date is not in it; always in the current month, overdue: true, first) and then every forecast event up to the end of the last month that is an outflow or a bill: bills (kind 'bill'), card statements ('statement', title '<card> statement'), recurring payments ('recurring'). Transfers between your own accounts and budget estimates are not rows. amountMinor is positive; incoming: true marks a bill to receive. " +
+      "committedMinor = sum of the rows to pay (not incoming); toPay = how many; receivableMinor = sum of the incoming rows. budgets = the forecast's budget estimates leaving in that month, one per budget (by the month the money leaves: a card share lands on its statement's due date), largest first, with budgetsMinor their sum. Budget estimates are an assumption, not something owed: committedMinor never includes them. The screen's 'Include budgets' switch shows committedMinor + budgetsMinor as 'Committed and budgeted', lists the estimates, and nets: net = receivableMinor − (committedMinor + budgetsMinor); with it off, net = receivableMinor − committedMinor. For the current month everything is what is STILL to pay from today. Amounts are in the default currency.",
+    requiredScope: "finance:read",
+    input: z.object({ months: z.number().int().min(1).max(12).default(6) }),
+    async execute(ctx, args) {
+      const { today, currencyCode, months } = await getCommitmentsByMonth(ctx.userId, args.months);
+      return {
+        forModel: {
+          today,
+          currency: currencyCode,
+          months: months.map((month) => ({
+            month: month.month,
+            isThisMonth: month.isThisMonth,
+            committedMinor: month.committedMinor,
+            toPay: month.toPay,
+            receivableMinor: month.receivableMinor,
+            budgetsMinor: month.budgetsMinor,
+            rows: month.rows.map((row) => ({
+              title: row.title,
+              kind: row.kind,
+              dueDate: row.dueDate,
+              amountMinor: row.amountMinor,
+              incoming: row.incoming,
+              overdue: row.overdue,
+              category: row.category?.name ?? null,
+            })),
+            budgets: month.budgets.map((budget) => ({ name: budget.name, amountMinor: budget.amountMinor })),
+          })),
+        },
+      };
+    },
+  }),
+
+  read({
     name: "get_installment_commitment",
     title: "Committed instalments, next 12 months",
     description:
-      "The 'Committed' panel on Plan → Installments: card instalments already committed over the next months (default 12, the current month included), computed by the engine (installmentCommitment in @horizon/planning). " +
+      "The 'Committed' panel on Commitments › Installments: card instalments already committed over the next months (default 12, the current month included), computed by the engine (installmentCommitment in @horizon/planning). " +
       "Parcels: every remaining parcel of get_open_installment_plans in the default currency (status projected or billed, statement due today or later), counted in the month of the due date of the statement that collects it. months[] = per month totalMinor (those parcels summed), planCount (plans with a parcel that month), incomeMinor and shareBps = round(total × 10000 ÷ income), 2500 = 25% (null without income). " +
       "Income has the same basis as a purchase's decisionCost (incomeBasis): 'projected' = the forecast's inflows per whole month (bills to receive, recurring income), the current month adding income already received; 'history' = the average monthly income of the last 6 complete months for every month when nothing is projected; 'none' = no income known. " +
       "drop = the largest month-to-month fall in totalMinor inside the window — the month the commitment lets go (month = first month at the lower level, fromMinor, toMinor, dropMinor, endingPlans = plans whose last parcel is in the month before, largest first); null if it never falls. endingPlans = every plan ending inside the window, by month. beyondWindowMinor = parcels after the window. These parcels are already in the forecast through each card's statement (R4); nothing here adds to it.",
@@ -661,7 +701,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_financial_reserves",
     title: "Financial reserves",
     description:
-      "Every reserve configured (the Reserves screen), active first: name, kind, amount, currency, active. Hard reserves: the active ones are summed (activeHardReserveMinor) into the floor that safe-to-spend measures room against and that a purchase simulation must never cross (HARD_RESERVE_VIOLATED). Soft reserves never reject anything; a simulation only warns (softReserveImpacts) when its lowest projected balance falls below one, with the shortfall. Inactive reserves are ignored.",
+      "Every reserve configured (the Reserves card on Future › Goals & reserves), active first: name, kind, amount, currency, active. Hard reserves: the active ones are summed (activeHardReserveMinor) into the floor that safe-to-spend measures room against and that a purchase simulation must never cross (HARD_RESERVE_VIOLATED). Soft reserves never reject anything; a simulation only warns (softReserveImpacts) when its lowest projected balance falls below one, with the shortfall. Inactive reserves are ignored.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -690,7 +730,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_future_view",
     title: "Future view",
     description:
-      "The goals and commitments part of the /plan (Future) screen. goalsActive = goals not achieved; goalsRemainingMinor = sum of remaining over non-achieved goals in the default currency. committedMonthlyMinor = recurringMonthlyMinor + billsMonthlyMinor, where each active expense recurring rule and each active payable bill in the default currency is normalized to a month (weekly × 52/12, monthly × 1, quarterly × 1/3, yearly × 1/12; rounded); committedCount is how many of them. billsIncomeMonthlyMinor is the same normalization over active receivable bills (money expected in). Goal trajectories (sorted behind, on_pace, open, achieved; then soonest target): ratio = current / target (capped at 1); remaining = max(0, target − current); pace = where the goal should be by now on a straight line from the goal's creation to its target date, clamp((now − created) / (target − created), 0, 1) (1 if the target is not after creation; null without a target date); status = achieved if marked achieved or ratio ≥ 1, open without a target date, on_pace if ratio ≥ 0.9 × pace, else behind; behindMinor = round((pace − ratio) × target), only when behind; daysLeft = days from today to the target date; monthlyNeededMinor = round(remaining / monthsLeft) with monthsLeft = max(0, daysLeft / 30.44), or the whole remaining when less than a month is left (null when achieved or undated) — shown as '/mo to catch up' when behind, '/mo keeps you on track' when on pace. upcomingBills = active bills (any currency) overdue or due within 45 days, soonest first, at most 8; amounts are the bill's typed expected amount. The other /plan sections are get_position, get_budget_forecast (monthly outlook), get_projection (chart) and get_confidence_breakdown.",
+      "The 'Committed each month' panel of Future › Forecast and the goals on Future › Goals & reserves. goalsActive = goals not achieved; goalsRemainingMinor = sum of remaining over non-achieved goals in the default currency. committedMonthlyMinor = recurringMonthlyMinor + billsMonthlyMinor, where each active expense recurring rule and each active payable bill in the default currency is normalized to a month (weekly × 52/12, monthly × 1, quarterly × 1/3, yearly × 1/12; rounded); committedCount is how many of them. billsIncomeMonthlyMinor is the same normalization over active receivable bills (money expected in). Goal trajectories (sorted behind, on_pace, open, achieved; then soonest target): ratio = current / target (capped at 1); remaining = max(0, target − current); pace = where the goal should be by now on a straight line from the goal's creation to its target date, clamp((now − created) / (target − created), 0, 1) (1 if the target is not after creation; null without a target date); status = achieved if marked achieved or ratio ≥ 1, open without a target date, on_pace if ratio ≥ 0.9 × pace, else behind; behindMinor = round((pace − ratio) × target), only when behind; daysLeft = days from today to the target date; monthlyNeededMinor = round(remaining / monthsLeft) with monthsLeft = max(0, daysLeft / 30.44), or the whole remaining when less than a month is left (null when achieved or undated) — shown as '/mo to catch up' when behind, '/mo keeps you on track' when on pace. upcomingBills = active bills (any currency) overdue or due within 45 days, soonest first, at most 8; amounts are the bill's typed expected amount. The rest of Future › Forecast is get_position (net balance now), get_budget_forecast (projected net balance by month), get_projection (the chart) and get_confidence_breakdown; month-by-month commitments are get_commitments_by_month.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
