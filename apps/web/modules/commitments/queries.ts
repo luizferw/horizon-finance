@@ -1,58 +1,19 @@
 import "server-only";
-import { listBills } from "@/modules/bills/queries";
-import { listBudgetsWithProgress } from "@/modules/budgets/queries";
-import { daysBetween, monthRange } from "@horizon/domain";
+import { daysBetween, monthRange, todayIso } from "@horizon/domain";
 import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
-import { getCardStatement, listCreditCards, type UserForecast } from "@/modules/finance/queries";
+import { listBills } from "@/modules/bills/queries";
+import { buildUserForecastDetailed, type UserForecast } from "@/modules/finance/queries";
+import { getUserSettings } from "@/modules/settings/queries";
 
 /**
- * Plan's read models, composed only from existing queries: each figure is one
- * the engine or a query already decided, picked out for display.
+ * Commitments' read model: what is still to pay (and bills to receive), month
+ * by month, composed only from the forecast run and the bills — each figure is
+ * one the engine or a query already decided, picked out and summed per month.
+ * Today, the Commitments screen and the MCP `get_commitments_by_month` tool all
+ * read it, so they can never disagree.
  */
 
-export interface CardView {
-  id: string;
-  name: string;
-  currencyCode: string;
-  creditLimitMinor: number;
-  committedMinor: number;
-  /** 0–100, as `listCreditCards` reports it. */
-  utilizationPercent: number;
-  scheduledInstallmentsMinor: number;
-  open: { totalMinor: number; closesAt: string; dueAt: string } | null;
-  lastClosed: { totalMinor: number; dueAt: string; status: string } | null;
-}
-
-export async function loadCardViews(userId: string): Promise<CardView[]> {
-  const cards = await listCreditCards(userId);
-  const statements = await Promise.all(cards.map((card) => getCardStatement(userId, card.id)));
-  return cards.map((card, i) => {
-    const cycles = statements[i]?.cycles ?? [];
-    // The statement open now is the open one that closes first; later months
-    // already carry instalments but aren't being spent in yet.
-    const open =
-      cycles
-        .filter((cycle) => cycle.status === "open")
-        .sort((a, b) => a.closesAt.localeCompare(b.closesAt))[0] ?? null;
-    const lastClosed = cycles.find((cycle) => cycle.status !== "open") ?? null;
-    return {
-      id: card.id,
-      name: card.name,
-      currencyCode: card.currencyCode,
-      creditLimitMinor: card.creditLimitMinor,
-      committedMinor: card.committedMinor,
-      utilizationPercent: card.utilizationPercent,
-      scheduledInstallmentsMinor: card.scheduledInstallmentsMinor,
-      open: open ? { totalMinor: open.totalMinor, closesAt: open.closesAt, dueAt: open.dueAt } : null,
-      lastClosed: lastClosed
-        ? { totalMinor: lastClosed.totalMinor, dueAt: lastClosed.dueAt, status: lastClosed.status }
-        : null,
-    };
-  });
-}
-
 export type BillView = Awaited<ReturnType<typeof listBills>>[number];
-export type BudgetView = Awaited<ReturnType<typeof listBudgetsWithProgress>>[number];
 
 /** Bills in the order a person deals with them: late, due soon, upcoming, paused. */
 export function orderBills(bills: BillView[]): BillView[] {
@@ -89,7 +50,7 @@ export function eventLabel(label: string | undefined, sourceType: string): strin
 
 /**
  * Everything still to pay — and every bill still to receive — before the month
- * ends, one list for Today, Plan, Forecast and Commitments so they can never
+ * ends (or `until`), one list for Today and Commitments so they can never
  * disagree: bills already late (the forecast starts
  * today, so a missed due date is not in it) and then every outflow the
  * forecast run carries up to the last day of the month — bills, card
@@ -207,3 +168,80 @@ export function budgetEstimatesIn(
 export function daysToMonthEnd(today: string): number {
   return Math.max(1, daysBetween(today, monthRange(today).end));
 }
+
+/** One month of Commitments, as the screen lists it and its card totals it. */
+export interface CommitmentMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  isThisMonth: boolean;
+  /** Late bills (in the current month only) first, then by due date. */
+  rows: DueRow[];
+  /** The forecast's budget estimates leaving in the month, largest first. Not owed. */
+  budgets: BudgetEstimateRow[];
+  /** Sum of the rows to pay (not `incoming`). Budgets are never in it. */
+  committedMinor: number;
+  /** Sum of `budgets`. */
+  budgetsMinor: number;
+  /** Sum of the rows to receive (`incoming`). */
+  receivableMinor: number;
+  /** How many rows are to pay. */
+  toPay: number;
+}
+
+function addMonths(month: string, count: number): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return new Date(Date.UTC(year!, monthNumber! - 1 + count, 1)).toISOString().slice(0, 7);
+}
+
+/**
+ * The next `count` months (this one included) of commitments, from one
+ * forecast run reaching the end of the last month. A late bill belongs to the
+ * current month. Budget estimates are computed for every month but kept apart
+ * from `committedMinor`: whether they count is the reader's choice.
+ */
+export async function getCommitmentsByMonth(
+  userId: string,
+  count = 6,
+): Promise<{ today: string; currencyCode: string; months: CommitmentMonth[] }> {
+  const today = todayIso();
+  const thisMonth = today.slice(0, 7);
+  const months = Array.from({ length: count }, (_unused, index) => addMonths(thisMonth, index));
+  const horizonEnd = monthRange(`${months[months.length - 1]}-01`).end;
+
+  const [settings, bills, detailed] = await Promise.all([
+    getUserSettings(userId),
+    listBills(userId),
+    buildUserForecastDetailed(userId, Math.max(1, daysBetween(today, horizonEnd))),
+  ]);
+  const all = dueThisMonth({
+    bills,
+    forecast: detailed.forecast,
+    labels: detailed.labels,
+    today,
+    currencyCode: settings.currencyCode,
+    until: horizonEnd,
+  });
+
+  return {
+    today,
+    currencyCode: settings.currencyCode,
+    months: months.map((month) => {
+      const rows = all
+        .filter((row) => (row.overdue ? thisMonth : row.dueDate.slice(0, 7)) === month)
+        .sort((left, right) => Number(right.overdue) - Number(left.overdue) || left.dueDate.localeCompare(right.dueDate));
+      const budgets = budgetEstimatesIn(detailed.forecast, detailed.budgetConsumption.budgetNames, month);
+      const toPayRows = rows.filter((row) => !row.incoming);
+      return {
+        month,
+        isThisMonth: month === thisMonth,
+        rows,
+        budgets,
+        committedMinor: toPayRows.reduce((total, row) => total + row.amountMinor, 0),
+        budgetsMinor: budgets.reduce((total, budget) => total + budget.amountMinor, 0),
+        receivableMinor: rows.filter((row) => row.incoming).reduce((total, row) => total + row.amountMinor, 0),
+        toPay: toPayRows.length,
+      };
+    }),
+  };
+}
+

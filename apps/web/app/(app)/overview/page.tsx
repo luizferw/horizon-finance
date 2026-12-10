@@ -9,7 +9,7 @@ import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { buildUserForecastDetailed, getSafeToSpend } from "@/modules/finance/queries";
 import { listSyncRuns } from "@/modules/open-finance/queries";
 import { listBills } from "@/modules/bills/queries";
-import { daysToMonthEnd, dueThisMonth, eventLabel } from "@/app/(app)/plan/plan-data";
+import { daysToMonthEnd, dueThisMonth, eventLabel } from "@/modules/commitments/queries";
 import { DueList } from "@/components/plan/due-list";
 import { BudgetRow } from "@/components/plan/sections";
 import { List, ListItem } from "@/components/horizon/list";

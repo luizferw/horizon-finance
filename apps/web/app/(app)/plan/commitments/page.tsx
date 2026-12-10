@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { addDays, monthRange, todayIso } from "@horizon/domain";
+import { addDays } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { formatDayHeading, formatMonthName, formatMonthYear } from "@/lib/format";
-import { buildUserForecastDetailed } from "@/modules/finance/queries";
-import { listBills } from "@/modules/bills/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { CategoryAvatar } from "@/components/horizon/kit";
 import { DueList } from "@/components/plan/due-list";
@@ -19,7 +17,7 @@ import {
   ListItemValue,
 } from "@/components/horizon/list";
 import { FlowAmount } from "@/components/horizon/flow-amount";
-import { budgetEstimatesIn, dueThisMonth, type DueRow } from "../plan-data";
+import { getCommitmentsByMonth, type BudgetEstimateRow, type DueRow } from "@/modules/commitments/queries";
 import { MonthSummaryCard, type MonthSummary } from "./month-summary";
 import { BudgetsToggleProvider, WhenBudgets } from "./budgets-toggle";
 
@@ -28,18 +26,14 @@ export const metadata: Metadata = { title: "Commitments" };
 /** How many months the page stacks, this one included. */
 const MONTHS = 6;
 
-function addMonths(month: string, count: number): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const date = new Date(Date.UTC(year!, monthNumber! - 1 + count, 1));
-  return date.toISOString().slice(0, 7);
-}
-
 /**
  * Commitments, laid out like Activity: the next six months one under the
  * other, each grouped by day — late bills, bills, card statements and
  * recurring payments, from one forecast run — with its own totals card beside
- * it. Budget estimates are not owed, so they only
- * join the lists and the totals when asked for (`?budgets=1`).
+ * it. Budget estimates are not owed, so they only join the lists and the
+ * totals while the page's switch is on (`?budgets=1` on load). The figures are
+ * `getCommitmentsByMonth`'s, the same the MCP `get_commitments_by_month` tool
+ * returns.
  */
 export default async function CommitmentsPage({
   searchParams,
@@ -48,51 +42,29 @@ export default async function CommitmentsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const today = todayIso();
-  const thisMonth = today.slice(0, 7);
-  const months = Array.from({ length: MONTHS }, (_unused, index) => addMonths(thisMonth, index));
   const withBudgets = params.budgets === "1";
-  const horizonEnd = monthRange(`${months[months.length - 1]}-01`).end;
-
-  const [settings, bills, detailed] = await Promise.all([
+  const [settings, { today, currencyCode: currency, months }] = await Promise.all([
     getUserSettings(user.id),
-    listBills(user.id),
-    buildUserForecastDetailed(user.id, Math.max(1, Math.round((Date.parse(horizonEnd) - Date.parse(today)) / 86_400_000))),
+    getCommitmentsByMonth(user.id, MONTHS),
   ]);
-  const currency = settings.currencyCode;
-
-  const all = dueThisMonth({
-    bills,
-    forecast: detailed.forecast,
-    labels: detailed.labels,
-    today,
-    currencyCode: currency,
-    until: horizonEnd,
-  });
   const yesterday = addDays(today, -1);
 
-  const sections = months.map((month) => {
-    // Late bills belong to the month in front of you.
-    const rows = all.filter((row) => (row.overdue ? thisMonth : row.dueDate.slice(0, 7)) === month);
-    const committedMinor = rows.filter((row) => !row.incoming).reduce((total, row) => total + row.amountMinor, 0);
-    const receivableMinor = rows.filter((row) => row.incoming).reduce((total, row) => total + row.amountMinor, 0);
-    // Always computed: the page's switch shows or hides them without a refetch.
-    const budgets = budgetEstimatesIn(detailed.forecast, detailed.budgetConsumption.budgetNames, month);
-    const budgetsMinor = budgets.reduce((total, budget) => total + budget.amountMinor, 0);
+  const sections = months.map((commitments) => {
+    const { month, rows, budgets } = commitments;
     // Grouped by day like Activity; late rows head the month under their own label.
     const groups = new Map<string, DueRow[]>();
-    for (const row of [...rows].sort((left, right) => left.dueDate.localeCompare(right.dueDate))) {
+    for (const row of rows) {
       const key = row.overdue ? "late" : row.dueDate;
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
     const summary: MonthSummary = {
       month,
       monthName: formatMonthName(`${month}-01`),
-      isThisMonth: month === thisMonth,
-      committedMinor,
-      budgetsMinor,
-      receivableMinor,
-      toPay: rows.filter((row) => !row.incoming).length,
+      isThisMonth: commitments.isThisMonth,
+      committedMinor: commitments.committedMinor,
+      budgetsMinor: commitments.budgetsMinor,
+      receivableMinor: commitments.receivableMinor,
+      toPay: commitments.toPay,
     };
     return { month, groups, budgets, summary };
   });
@@ -170,7 +142,7 @@ function BudgetEstimates({
   currency,
   locale,
 }: {
-  budgets: ReturnType<typeof budgetEstimatesIn>;
+  budgets: BudgetEstimateRow[];
   isThisMonth: boolean;
   currency: string;
   locale: string;

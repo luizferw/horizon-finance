@@ -14,7 +14,7 @@ import {
 } from "@/components/horizon/list";
 import { CategoryAvatar } from "@/components/horizon/kit";
 import { FlowAmount } from "@/components/horizon/flow-amount";
-import type { DueRow } from "@/app/(app)/plan/plan-data";
+import type { DueRow } from "@/modules/commitments/queries";
 
 const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
   bill: undefined,
@@ -25,7 +25,7 @@ const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
 
 /**
  * What is still to pay or receive, as `dueThisMonth` decided it — the same
- * rows on Today, Plan and Forecast. Each goes to where it is managed.
+ * rows on Today and Commitments. Each goes to where it is managed.
  */
 export function DueList({
   rows,

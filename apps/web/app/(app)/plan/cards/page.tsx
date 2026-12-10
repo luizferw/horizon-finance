@@ -6,7 +6,7 @@ import { getUserSettings } from "@/modules/settings/queries";
 import { NewCardDialog } from "./new-card-dialog";
 import { EmptyState } from "@/components/horizon/kit";
 import { CardPanel, moneyIn } from "@/components/plan/sections";
-import { loadCardViews } from "../plan-data";
+import { loadCardViews } from "./card-views";
 
 export const metadata: Metadata = { title: "Cards" };
 

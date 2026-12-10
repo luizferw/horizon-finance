@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { GoalTrajectory } from "@/modules/future/queries";
 import { formatDayMonth, formatMoney, formatMonthYear, formatWeekdayDay } from "@/lib/format";
-import { Bar, BigNumber, CategoryAvatar, ItemRow, KeyValue, Panel, Rule } from "@/components/horizon/kit";
+import { Bar, BigNumber, CategoryAvatar, KeyValue, Panel, Rule } from "@/components/horizon/kit";
 import {
   ListItemContent,
   ListItemDescription,
@@ -11,10 +11,10 @@ import {
   ListItemTrailing,
   ListItemValue,
 } from "@/components/horizon/list";
-import type { CardView } from "@/app/(app)/plan/plan-data";
+import type { CardView } from "@/app/(app)/plan/cards/card-views";
 
 /**
- * Plan's pieces, drawn the way frames 05–09 and D3 draw them. Every figure is
+ * The pieces of the Commitments and Future screens (cards, budgets, goals). Every figure is
  * passed in as the query or engine produced it; these only format and lay out.
  */
 
@@ -66,25 +66,6 @@ export function CardPanel({ card, money }: { card: CardView; money: Money }) {
         <KeyValue label="Instalments ahead" value={money(card.scheduledInstallmentsMinor, card.currencyCode)} />
       )}
     </Panel>
-  );
-}
-
-/** D3: a card as one row with its limit bar. */
-export function CardRow({ card, money }: { card: CardView; money: Money }) {
-  // With an open statement, the closed one still owed rides along; without one
-  // the status line already says when it's due.
-  const due = card.open && card.lastClosed && card.lastClosed.status !== "paid"
-    ? ` · ${money(card.lastClosed.totalMinor, card.currencyCode)} due ${formatDayMonth(card.lastClosed.dueAt)}`
-    : "";
-  return (
-    <Link href={`/plan/cards/${card.id}`} className="flex flex-col gap-2 rounded-[16px] outline-none focus-visible:outline-2 focus-visible:outline-ink">
-      <ItemRow
-        title={card.name}
-        subtitle={`${cardStatusLine(card)}${due}`}
-        value={money(card.open?.totalMinor ?? card.committedMinor, card.currencyCode)}
-      />
-      <Bar ratio={card.utilizationPercent / 100} label={`${card.utilizationPercent}% of the limit used`} />
-    </Link>
   );
 }
 

@@ -9,7 +9,7 @@ import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/k
 import { moneyIn } from "@/components/plan/sections";
 import { getFutureView } from "@/modules/future/queries";
 import { formatWeekdayDay } from "@/lib/format";
-import { orderBills } from "../plan-data";
+import { orderBills } from "@/modules/commitments/queries";
 import { BillList } from "./bill-list";
 import { NewBillDialog } from "./new-bill-dialog";
 import { BRAND_SHORT } from "@/lib/brand";
