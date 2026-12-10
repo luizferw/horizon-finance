@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { PaidWithField, type PaymentCardOption } from "./paid-with-field";
 import { cn } from "@/lib/utils";
 
 export interface EditableBudget {
@@ -35,6 +36,7 @@ export interface EditableBudget {
   name: string;
   plannedAmount: number;
   categoryIds: string[];
+  paidWith: string;
 }
 
 /**
@@ -45,11 +47,13 @@ export interface EditableBudget {
 export function EditBudgetDialog({
   budget,
   categories,
+  cards,
   open: controlledOpen,
   onOpenChange,
 }: {
   budget: EditableBudget;
   categories: CategoryOption[];
+  cards: PaymentCardOption[];
   /** Controlled from a row's menu; without it the dialog brings its own trigger. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -64,6 +68,7 @@ export function EditBudgetDialog({
       name: budget.name,
       categoryIds: budget.categoryIds,
       plannedAmount: budget.plannedAmount,
+      paidWith: budget.paidWith,
     },
   });
   const errors = form.formState.errors;
@@ -165,6 +170,19 @@ export function EditBudgetDialog({
                     <FieldError>{errors.categoryIds.message as string}</FieldError>
                   )}
                 </Field>
+              )}
+            />
+
+            <Controller
+              control={form.control}
+              name="paidWith"
+              render={({ field }) => (
+                <PaidWithField
+                  value={field.value}
+                  onChange={field.onChange}
+                  cards={cards}
+                  error={errors.paidWith?.message as string | undefined}
+                />
               )}
             />
 

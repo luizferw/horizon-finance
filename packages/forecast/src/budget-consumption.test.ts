@@ -14,7 +14,7 @@ function input(overrides: Partial<BudgetConsumptionInput> = {}): BudgetConsumpti
   return {
     asOf: AS_OF,
     horizonEnd: "2026-10-31",
-    budgets: [{ id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 } }],
+    budgets: [{ id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 }, paidWithCardId: null }],
     spending: [{ categoryId: GROCERIES, date: "2026-10-05", amountMinor: 51_348, cardId: null }],
     commitments: [],
     projectedParcels: [],
@@ -121,28 +121,22 @@ describe("projectBudgetConsumption", () => {
     expect(result.events).toEqual([]);
   });
 
-  it("sends the card share to the statement it would be billed on, as its own event", () => {
+  it("sends a card-paid budget to the statement it would be billed on, as its own event", () => {
     const card = { id: "card-x", closingDay: 25, dueDay: 5 };
     const result = projectBudgetConsumption(
       input({
         cards: [card],
-        spending: [
-          // Three parts card to one part cash over the recent months.
-          monthly("2026-08", 30_000, card.id),
-          monthly("2026-09", 10_000, null),
-          { categoryId: GROCERIES, date: "2026-10-05", amountMinor: 51_348, cardId: null },
-        ],
+        budgets: [{ id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 }, paidWithCardId: card.id }],
+        // How it was paid before does not matter: the budget says the card.
+        spending: [{ categoryId: GROCERIES, date: "2026-10-05", amountMinor: 51_348, cardId: null }],
       }),
     );
     const cardEvents = result.events.filter((event) => event.logicalKey.includes(":card:"));
     const cashEvents = result.events.filter((event) => event.logicalKey.includes(":cash:"));
 
-    expect(result.estimates[0]!.routes).toEqual([
-      { cardId: null, shareBasisPoints: 2_500 },
-      { cardId: card.id, shareBasisPoints: 7_500 },
-    ]);
-    expect(total(cardEvents)).toBe(-25_239);
-    expect(total(cashEvents)).toBe(-8_413);
+    expect(result.estimates[0]!.routes).toEqual([{ cardId: card.id, shareBasisPoints: 10_000 }]);
+    expect(total(cardEvents)).toBe(-33_652);
+    expect(cashEvents).toEqual([]);
     // Days 19-25 close on October's statement, 26-31 on November's.
     expect(cardEvents.map((event) => [event.logicalKey, event.expectedAt])).toEqual([
       ["budget:market:2026-10:card:card-x:2026-10", "2026-11-05"],
@@ -156,10 +150,26 @@ describe("projectBudgetConsumption", () => {
     expect(result.cardCharges.at(-1)).toMatchObject({ chargedAt: "2026-10-31", settlesAt: "2026-12-05" });
   });
 
-  it("treats spending on a card that is no longer active as cash", () => {
-    const result = projectBudgetConsumption(input({ spending: [monthly("2026-09", 10_000, "card-gone")] }));
+  it("keeps a cash-paid budget in cash whatever paid the categories before", () => {
+    const card = { id: "card-x", closingDay: 25, dueDay: 5 };
+    const result = projectBudgetConsumption(
+      input({ cards: [card], spending: [monthly("2026-09", 90_000, card.id), monthly("2026-10", 1_000, card.id)] }),
+    );
 
     expect(result.estimates[0]!.routes).toEqual([{ cardId: null, shareBasisPoints: 10_000 }]);
+    expect(result.events.every((event) => event.logicalKey.includes(":cash:"))).toBe(true);
+  });
+
+  it("does not estimate a budget paid with a card that is no longer active", () => {
+    const result = projectBudgetConsumption(
+      input({
+        budgets: [{ id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 }, paidWithCardId: "card-gone" }],
+      }),
+    );
+
+    expect(result.blockers).toEqual([{ budgetId: "market", code: "PAYMENT_CARD_INACTIVE", cardId: "card-gone" }]);
+    expect(result.estimates).toEqual([]);
+    expect(result.events).toEqual([]);
   });
 
   it("carries the planned amount into next month and estimates the whole of it", () => {
@@ -182,9 +192,9 @@ describe("projectBudgetConsumption", () => {
     const result = projectBudgetConsumption(
       input({
         budgets: [
-          { id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 } },
-          { id: "home", categoryIds: [GROCERIES, "cat-cleaning"], plannedByMonth: { "2026-10": 40_000 } },
-          { id: "fun", categoryIds: ["cat-fun"], plannedByMonth: { "2026-10": 20_000 } },
+          { id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 }, paidWithCardId: null },
+          { id: "home", categoryIds: [GROCERIES, "cat-cleaning"], plannedByMonth: { "2026-10": 40_000 }, paidWithCardId: null },
+          { id: "fun", categoryIds: ["cat-fun"], plannedByMonth: { "2026-10": 20_000 }, paidWithCardId: null },
         ],
       }),
     );
@@ -213,7 +223,7 @@ describe("projectBudgetConsumption", () => {
 
   it("skips a budget with no planned amount", () => {
     const result = projectBudgetConsumption(
-      input({ budgets: [{ id: "empty", categoryIds: [GROCERIES], plannedByMonth: {} }] }),
+      input({ budgets: [{ id: "empty", categoryIds: [GROCERIES], plannedByMonth: {}, paidWithCardId: null }] }),
     );
 
     expect(result.estimates).toEqual([]);
@@ -240,7 +250,7 @@ describe("projectBudgetConsumption", () => {
   });
 
   it("accounts for every unit of the remaining amount, reporting what settles past the horizon", () => {
-    // The production case: Supermercado, 33 652 left on 20/10, paid mostly on
+    // The production case: Supermercado, 33 652 left on 20/10, paid with
     // Inter (closes 30, due 7). Spending on 31/10 lands on November's
     // statement, due 07/12 — past a 30-day horizon. That share used to vanish
     // from the projection without a word.
@@ -251,12 +261,7 @@ describe("projectBudgetConsumption", () => {
         asOf: "2026-10-20",
         horizonEnd,
         cards: [inter, santander],
-        spending: [
-          monthly("2026-08", 1_000, null),
-          monthly("2026-08", 120_000, inter.id),
-          monthly("2026-09", 6_000, santander.id),
-          { categoryId: GROCERIES, date: "2026-10-05", amountMinor: 51_348, cardId: null },
-        ],
+        budgets: [{ id: "market", categoryIds: [GROCERIES], plannedByMonth: { "2026-10": 85_000 }, paidWithCardId: inter.id }],
       });
     const inHorizon = (events: ForecastEvent[], horizonEnd: string) =>
       events.filter((event) => event.expectedAt <= horizonEnd);
@@ -290,7 +295,7 @@ describe("projectBudgetConsumption", () => {
     for (const estimate of long.estimates) {
       const own = long.events.filter((event) => event.logicalKey.startsWith(`budget:market:${estimate.month}:`));
       expect(total(own)).toBe(-estimate.remainingMinor);
-      expect(total(inHorizon(own, "2027-02-17"))).toBe(-(estimate.remainingMinor - estimate.beyondHorizonMinor));
+      expect(total(inHorizon(own, "2027-02-17"))).toBe(estimate.beyondHorizonMinor - estimate.remainingMinor);
     }
     expect(long.estimates.at(-1)!.beyondHorizonMinor).toBeGreaterThan(0);
   });

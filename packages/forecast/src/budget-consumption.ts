@@ -19,9 +19,6 @@ export const BUDGET_ESTIMATE_SOURCE = "budget_estimate";
 /** A budget is a manual estimate, the lowest rung of R1's precedence. */
 const ESTIMATE_CONFIDENCE: Confidence = "LOW";
 
-/** Recent months whose payment mix decides which route an estimate is paid by. */
-export const ROUTE_HISTORY_MONTHS = 3;
-
 export interface ConsumptionBudget {
   id: string;
   categoryIds: string[];
@@ -31,6 +28,12 @@ export interface ConsumptionBudget {
    * so next month is budgeted before the job has run for it.
    */
   plannedByMonth: Record<string, number>;
+  /**
+   * How the budget is paid, as the user set it: a card id (its share leaves
+   * on that card's statement due date) or null for cash (spread over the
+   * month's remaining days). Never inferred from history.
+   */
+  paidWithCardId: string | null;
 }
 
 /** One expense already in the ledger, dated when it was incurred (PRD R4). */
@@ -158,11 +161,10 @@ export interface BudgetMonthEstimate {
   beyondHorizonMinor: number;
 }
 
-export interface BudgetConsumptionBlocker {
-  budgetId: string;
-  code: "CATEGORY_IN_MULTIPLE_BUDGETS";
-  categoryId: string;
-}
+export type BudgetConsumptionBlocker =
+  | { budgetId: string; code: "CATEGORY_IN_MULTIPLE_BUDGETS"; categoryId: string }
+  /** The card the budget is paid with is not active (archived): there is no statement to date it on. */
+  | { budgetId: string; code: "PAYMENT_CARD_INACTIVE"; cardId: string };
 
 /**
  * One day's estimated spending on a card: it takes up the card's limit on the
@@ -278,10 +280,9 @@ function validate(input: BudgetConsumptionInput): void {
  * where the ledger books them when Open Finance delivers one transaction per
  * parcel.
  *
- * Cash dating follows how the categories were paid over the last few months:
- * the cash share is spread across the days left in the month, and each card's
- * share leaves on the due date of the statement open on the day it would be
- * spent. Card shares stay separate events rather than joining the statement's
+ * Cash dating follows how the user said the budget is paid: paid in cash, it
+ * is spread across the days left in the month; paid with a card, it leaves on
+ * the due date of the statement open on the day it would be spent. Card shares stay separate events rather than joining the statement's
  * total, which would relabel a guess with the statement's confidence.
  *
  * Every unit of `remaining` becomes an event, whatever the horizon. A card share
@@ -312,6 +313,13 @@ export function projectBudgetConsumption(input: BudgetConsumptionInput): BudgetC
   }
 
   const cardById = new Map(input.cards.map((card) => [card.id, card]));
+  // Paid with a card that is no longer active: no statement to date it on,
+  // and guessing cash would move it weeks earlier. Reported, not estimated.
+  for (const budget of input.budgets) {
+    if (budget.paidWithCardId === null || cardById.has(budget.paidWithCardId) || blocked.has(budget.id)) continue;
+    blocked.add(budget.id);
+    result.blockers.push({ budgetId: budget.id, code: "PAYMENT_CARD_INACTIVE", cardId: budget.paidWithCardId });
+  }
 
   // A parcel is booked when its statement closes. One whose statement already
   // closed but has not posted yet is still due this month, so it is dated today.
@@ -333,9 +341,6 @@ export function projectBudgetConsumption(input: BudgetConsumptionInput): BudgetC
     });
   }
   const currentMonth = monthOf(input.asOf);
-  const routeMonths = Array.from({ length: ROUTE_HISTORY_MONTHS }, (_unused, index) =>
-    addStatementMonths(currentMonth, index - ROUTE_HISTORY_MONTHS),
-  );
   const months: string[] = [];
   for (let month = currentMonth; month <= monthOf(input.horizonEnd); month = addStatementMonths(month, 1)) {
     months.push(month);
@@ -354,20 +359,7 @@ export function projectBudgetConsumption(input: BudgetConsumptionInput): BudgetC
       const month = monthOf(spend.date);
       spentByMonth.set(month, (spentByMonth.get(month) ?? 0) + spend.amountMinor);
     }
-    const routeWeights = new Map<string | null, number>([[null, 0]]);
-    for (const spend of spending) {
-      if (!routeMonths.includes(monthOf(spend.date))) continue;
-      const route = spend.cardId !== null && cardById.has(spend.cardId) ? spend.cardId : null;
-      routeWeights.set(route, (routeWeights.get(route) ?? 0) + spend.amountMinor);
-    }
-    const routeIds = [null, ...[...routeWeights.keys()].filter((id): id is string => id !== null).sort()];
-    // With no recent spending every weight is zero and the whole share goes to
-    // cash, the route that leaves soonest.
-    const shares = splitByWeights(10_000, routeIds.map((id) => routeWeights.get(id) ?? 0));
-    const routes = routeIds
-      .map((cardId, index) => ({ cardId, shareBasisPoints: shares[index]! }))
-      .filter((route) => route.shareBasisPoints > 0);
-
+    const routes: ConsumptionRoute[] = [{ cardId: budget.paidWithCardId, shareBasisPoints: 10_000 }];
     for (const month of months) {
       const planned = plannedFor(budget, month);
       if (planned === null) continue;

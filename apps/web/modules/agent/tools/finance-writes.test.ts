@@ -79,9 +79,9 @@ afterAll(async () => {
   await db.delete(users).where(eq(users.id, userId));
 });
 
-describe("cards", () => {
-  let cardId: string;
+let cardId: string;
 
+describe("cards", () => {
   it("create_credit_card inherits name, issuer and limit from the account", async () => {
     await run("create_credit_card", {
       account: `Gold ${stamp}`,
@@ -292,17 +292,30 @@ describe("recurring", () => {
 
 describe("budgets", () => {
   it("create, update, archive and restore", async () => {
-    await run("create_budget", { name: `Food ${stamp}`, amount: 850, categories: [`Groceries ${stamp}`] });
+    // How it is paid is required: no guess from history.
+    const create = financeWritesTools.find((t) => t.name === "create_budget")!;
+    expect(() => create.input.parse({ name: `Food ${stamp}`, amount: 850, categories: [`Groceries ${stamp}`] })).toThrow();
+    await expect(
+      create.prepare(ctx, create.input.parse({ name: `Food ${stamp}`, amount: 850, categories: [`Groceries ${stamp}`], paidWith: "No such card" })),
+    ).rejects.toThrow(/No active card/);
+
+    await run("create_budget", { name: `Food ${stamp}`, amount: 850, categories: [`Groceries ${stamp}`], paidWith: "cash" });
     const budget = await db.query.budgets.findFirst({
       where: eq(budgets.userId, userId),
       with: { budgetCategories: true },
     });
     expect(budget!.budgetCategories).toHaveLength(1);
+    expect(budget).toMatchObject({ paidWith: "cash", paymentCardId: null });
 
     await run("update_budget", {
       id: budget!.id,
       amount: 900,
       categories: [`Groceries ${stamp}`, `Utilities ${stamp}`],
+      paidWith: `gold ${stamp}`,
+    });
+    expect(await db.query.budgets.findFirst({ where: eq(budgets.id, budget!.id) })).toMatchObject({
+      paidWith: "card",
+      paymentCardId: cardId,
     });
     const period = await db.query.budgetPeriods.findFirst({ where: eq(budgetPeriods.budgetId, budget!.id) });
     expect(period).toMatchObject({ plannedAmountMinor: 90_000, currencyCode: "BRL" });

@@ -889,8 +889,19 @@ const recurringTools: WriteTool[] = [
 /* ── budgets ────────────────────────────────────────────────────────────── */
 
 const BUDGET_NOTE =
-  "Forecast effect: for every month in the horizon the budget's planned amount is the ceiling of its variable-spending estimate: remaining = max(0, planned − spent in its categories that month − commitments already projected in them that month, i.e. bills, recurring expenses and card parcels). That remaining amount is spread over the month's remaining days as LOW-confidence 'budget_estimate' outflows, which lowers the projected balance and safe-to-spend. " +
+  "Forecast effect: for every month in the horizon the budget's planned amount is the ceiling of its variable-spending estimate: remaining = max(0, planned − spent in its categories that month − commitments already projected in them that month, i.e. bills, recurring expenses and card parcels). That remaining amount becomes LOW-confidence 'budget_estimate' outflows dated by paidWith: 'cash' spreads it over the month's remaining days; a card name puts it on the due date of the statement open on each day it would be spent. paidWith is required and never inferred from history. " +
   "The planned amount is stored for the current month; later months reuse the latest planned amount (and a monthly job copies it forward). Only budgets in your default currency feed the forecast.";
+
+/** "cash", or the active card with that name (case-insensitive) → its id. */
+async function resolvePaidWith(userId: string, paidWith: string): Promise<{ value: string; label: string }> {
+  if (paidWith.trim().toLowerCase() === "cash") return { value: "cash", label: "Cash" };
+  const cards = await listCreditCards(userId);
+  const card = cards.find((candidate) => candidate.name.toLowerCase() === paidWith.trim().toLowerCase());
+  if (!card) {
+    throw new Error(`No active card named "${paidWith}". Use "cash" or one of: ${cards.map((c) => c.name).join(", ") || "(no cards)"}.`);
+  }
+  return { value: card.id, label: card.name };
+}
 
 async function resolveCategoryNames(userId: string, names: string[]) {
   const resolved = await Promise.all(names.map((name) => resolveNamedCategory(userId, name)));
@@ -902,7 +913,7 @@ const budgetTools: WriteTool[] = [
     name: "create_budget",
     title: "Create budget",
     description:
-      "Create a monthly budget (the Budgets screen's 'New budget'). amount is the planned spending per month in major units; categories is a non-empty list of category names whose expenses count against it; currencyCode defaults to your default currency. " +
+      "Create a monthly budget (the Budgets screen's 'New budget'). amount is the planned spending per month in major units; categories is a non-empty list of category names whose expenses count against it; paidWith (required) is \"cash\" or the name of an active credit card; currencyCode defaults to your default currency. " +
       BUDGET_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -910,16 +921,19 @@ const budgetTools: WriteTool[] = [
       name: z.string().min(1).max(80),
       amount: z.number().positive().describe("planned per month, major units"),
       categories: z.array(z.string().min(1)).min(1).describe("category names"),
+      paidWith: z.string().min(1).describe('how it is paid: "cash" or an active credit card name'),
       currencyCode: currencyCodeInput.optional(),
     }),
     async prepare(ctx, args) {
       const categories = await resolveCategoryNames(ctx.userId, args.categories);
+      const paidWith = await resolvePaidWith(ctx.userId, args.paidWith);
       const currencyCode = (args.currencyCode ?? ctx.currency).toUpperCase();
       const payload: CreateBudgetInput = {
         name: args.name,
         categoryIds: categories.map((category) => category.id),
         plannedAmount: args.amount,
         currencyCode,
+        paidWith: paidWith.value,
       };
       return {
         payload,
@@ -929,6 +943,7 @@ const budgetTools: WriteTool[] = [
           { label: "Name", value: args.name },
           { label: "Planned / month", value: formatMajor(args.amount, currencyCode) },
           { label: "Categories", value: categories.map((category) => category.name).join(", ") },
+          { label: "Paid with", value: paidWith.label },
         ],
         warning: currencyNotice(currencyCode, ctx.currency, "budget"),
         undoable: true,
@@ -944,7 +959,7 @@ const budgetTools: WriteTool[] = [
     name: "update_budget",
     title: "Edit budget",
     description:
-      "Change a budget by id (from get_budgets): name, amount (planned per month, major units, in the budget's own currency — it never changes), and categories (names; REPLACES the whole set). A new amount applies to the current month and, by roll-forward, to later months; past months keep theirs. Only the fields you pass change. " +
+      "Change a budget by id (from get_budgets): name, paidWith (\"cash\" or an active card name), amount (planned per month, major units, in the budget's own currency — it never changes), and categories (names; REPLACES the whole set). A new amount applies to the current month and, by roll-forward, to later months; past months keep theirs. Only the fields you pass change. " +
       BUDGET_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -953,12 +968,15 @@ const budgetTools: WriteTool[] = [
       name: z.string().min(1).max(80).optional(),
       amount: z.number().positive().optional().describe("planned per month, major units"),
       categories: z.array(z.string().min(1)).min(1).optional().describe("category names; replaces the set"),
+      paidWith: z.string().min(1).optional().describe('"cash" or an active credit card name'),
     }),
     async prepare(ctx, args) {
       const budget = await findBudget(ctx.userId, args.id);
       const categories = args.categories ? await resolveCategoryNames(ctx.userId, args.categories) : undefined;
+      const paidWith = args.paidWith ? await resolvePaidWith(ctx.userId, args.paidWith) : undefined;
       const changes: UpdateBudgetInput = {};
       if (args.name !== undefined) changes.name = args.name;
+      if (paidWith) changes.paidWith = paidWith.value;
       if (args.amount !== undefined) changes.plannedAmount = args.amount;
       if (categories) changes.categoryIds = categories.map((category) => category.id);
       if (Object.keys(changes).length === 0) throw new Error("Nothing to change.");
@@ -974,6 +992,7 @@ const budgetTools: WriteTool[] = [
             label: "Planned / month",
             value: `${latest ? formatMoney(latest.plannedAmountMinor, currency) : "—"} → ${formatMajor(changes.plannedAmount, currency)}`,
           },
+          paidWith && { label: "Paid with", value: paidWith.label },
           categories && {
             label: "Categories",
             value: `${budget.budgetCategories.map((bc) => bc.category.name).join(", ")} → ${categories.map((c) => c.name).join(", ")}`,

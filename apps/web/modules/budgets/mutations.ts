@@ -2,13 +2,13 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { budgetCategories, budgetPeriods, budgets, db } from "@horizon/db";
+import { budgetCategories, budgetPeriods, budgets, creditCards, db } from "@horizon/db";
 import { majorToMinor, monthRange, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { getUserSettings } from "@/modules/settings/queries";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";
-import { assertCategoriesOwned } from "@/modules/shared/ownership";
+import { assertCardsOwned, assertCategoriesOwned } from "@/modules/shared/ownership";
 import {
   createBudgetSchema,
   updateBudgetSchema,
@@ -16,15 +16,25 @@ import {
   type UpdateBudgetInput,
 } from "./validators";
 
+/** "cash" or a card id, as the columns store it; the card must be the user's and active. */
+async function paymentColumns(userId: string, paidWith: string) {
+  if (paidWith === "cash") return { paidWith: "cash", paymentCardId: null };
+  await assertCardsOwned(userId, [paidWith]);
+  const card = await db.query.creditCards.findFirst({ where: eq(creditCards.id, paidWith) });
+  if (!card?.active) throw new ApiError(422, "card_inactive", "That card is archived; pick an active card or cash.");
+  return { paidWith: "card", paymentCardId: paidWith };
+}
+
 export async function createBudgetCore(userId: string, input: CreateBudgetInput) {
   const data = createBudgetSchema.parse(input);
   await assertCategoriesOwned(userId, data.categoryIds);
+  const payment = await paymentColumns(userId, data.paidWith);
   const { start, end } = monthRange(todayIso());
 
   const budget = await db.transaction(async (trx) => {
     const [created] = await trx
       .insert(budgets)
-      .values({ userId, name: data.name })
+      .values({ userId, name: data.name, ...payment })
       .returning();
 
     await trx.insert(budgetCategories).values(
@@ -66,10 +76,14 @@ export async function updateBudgetCore(userId: string, budgetId: string, input: 
   });
   if (!existing) throw new ApiError(404, "not_found", "Budget not found.");
   if (data.categoryIds) await assertCategoriesOwned(userId, data.categoryIds);
+  const payment = data.paidWith ? await paymentColumns(userId, data.paidWith) : undefined;
 
   await db.transaction(async (trx) => {
-    if (data.name) {
-      await trx.update(budgets).set({ name: data.name }).where(eq(budgets.id, budgetId));
+    if (data.name || payment) {
+      await trx
+        .update(budgets)
+        .set({ ...(data.name ? { name: data.name } : {}), ...(payment ?? {}) })
+        .where(eq(budgets.id, budgetId));
     }
     if (data.categoryIds) {
       await trx.delete(budgetCategories).where(eq(budgetCategories.budgetId, budgetId));

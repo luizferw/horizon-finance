@@ -99,7 +99,7 @@ beforeAll(async () => {
     .values({ userId, name: `Groceries ${stamp}` })
     .returning({ id: categories.id });
 
-  const [budget] = await db.insert(budgets).values({ userId, name: "Groceries" }).returning({ id: budgets.id });
+  const [budget] = await db.insert(budgets).values({ userId, name: "Groceries", paidWith: "cash" }).returning({ id: budgets.id });
   budgetId = budget!.id;
   await db.insert(budgetCategories).values({ budgetId, categoryId: groceries!.id });
   await db.insert(budgetPeriods).values({

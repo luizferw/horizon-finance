@@ -1176,7 +1176,12 @@ export interface MonthOutlook extends MonthBalance {
   /** `YYYY-MM`. */
   month: string;
   isCurrentMonth: boolean;
-  /** Variable spending the budgets still allow in the month, already in the figures. */
+  /**
+   * Budgeted spending that leaves the balance in this month, already in the
+   * figures: cash-paid budgets as they are spent, card-paid ones on the due
+   * date of the statement they land on (so a card budget's December spending
+   * counts in January).
+   */
   estimatedVariableMinor: number;
 }
 
@@ -1249,9 +1254,13 @@ export async function getBudgetForecast(userId: string, months = 4): Promise<Bud
   );
   const detailed = await buildUserForecastDetailed(userId, horizonDays, { variableSpending: "budget" });
 
+  // By the month the money leaves, not the month the budget is for: the
+  // engine's own estimate events, dated by how each budget is paid.
   const estimated = new Map<string, number>();
-  for (const estimate of detailed.budgetConsumption.estimates) {
-    estimated.set(estimate.month, (estimated.get(estimate.month) ?? 0) + estimate.remainingMinor);
+  for (const event of detailed.forecast.events) {
+    if (event.sourceType !== BUDGET_ESTIMATE_SOURCE) continue;
+    const month = event.expectedAt.slice(0, 7);
+    estimated.set(month, (estimated.get(month) ?? 0) - event.amountMinor);
   }
 
   const outlook = [...monthBalances(detailed.forecast).entries()].slice(0, months).map(([month, balance]) => ({

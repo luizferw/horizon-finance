@@ -558,7 +558,7 @@ async function main() {
   ];
   for (const def of budgetDefs) {
     const budgetId = randomUUID();
-    await db.insert(schema.budgets).values({ id: budgetId, userId, name: def.name });
+    await db.insert(schema.budgets).values({ id: budgetId, userId, name: def.name, paidWith: "cash" });
     await db.insert(schema.budgetCategories).values(
       def.categories.map((categoryId) => ({ budgetId, categoryId })),
     );

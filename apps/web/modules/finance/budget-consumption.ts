@@ -14,7 +14,6 @@ import { monthRange } from "@horizon/domain";
 import {
   addStatementMonths,
   projectBudgetConsumption,
-  ROUTE_HISTORY_MONTHS,
   type BudgetConsumptionResult,
   type ConsumptionCard,
   type ConsumptionCommitment,
@@ -70,8 +69,8 @@ export async function loadBudgetConsumption(input: {
   const categoryIds = [...new Set(budgetRows.flatMap((budget) => budget.budgetCategories.map((bc) => bc.categoryId)))];
   if (categoryIds.length === 0) return EMPTY;
 
-  // Recent months are read only for which card or account paid them.
-  const historyFrom = `${addStatementMonths(asOf.slice(0, 7), -ROUTE_HISTORY_MONTHS)}-01`;
+  // From the start of this month: what is already spent in it.
+  const historyFrom = `${asOf.slice(0, 7)}-01`;
   const through = monthRange(horizonEnd).end;
   const spendRows = await db.query.transactions.findMany({
     where: and(
@@ -105,6 +104,7 @@ export async function loadBudgetConsumption(input: {
       plannedByMonth: Object.fromEntries(
         budget.periods.map((period) => [period.periodStart.slice(0, 7), period.plannedAmountMinor]),
       ),
+      paidWithCardId: budget.paidWith === "card" ? budget.paymentCardId : null,
     })),
     spending: spendRows.map((row) => ({
       categoryId: row.categoryId!,

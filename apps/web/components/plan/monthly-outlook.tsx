@@ -58,7 +58,7 @@ export function MonthlyOutlook({
             </p>
             {month.estimatedVariableMinor > 0 && (
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                incl. {formatMoney(month.estimatedVariableMinor, currency, { locale })} budgeted spending
+                incl. {formatMoney(month.estimatedVariableMinor, currency, { locale })} of budgets paid this month
               </p>
             )}
           </div>

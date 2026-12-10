@@ -18,6 +18,7 @@ import { encryptedText, timestamps } from "./helpers";
 import { users } from "./auth";
 import { accounts } from "./accounts";
 import { categories } from "./taxonomy";
+import { creditCards } from "./finance";
 
 export const budgets = pgTable(
   "budgets",
@@ -28,12 +29,24 @@ export const budgets = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     color: text("color"),
+    /**
+     * How the budget's spending is paid, which decides when the forecast
+     * takes it out of cash: `cash` (a bank account, on the day) or `card`
+     * (the card in `paymentCardId`, on its statement's due date). Chosen by
+     * the user; there is no inference from history.
+     */
+    paidWith: text("paid_with").notNull(),
+    paymentCardId: uuid("payment_card_id").references(() => creditCards.id),
     isArchived: boolean("is_archived").notNull().default(false),
     ...timestamps,
   },
   (t) => [
     index("budgets_user_id_idx").on(t.userId),
     uniqueIndex("budgets_user_name_unique").on(t.userId, t.name),
+    check(
+      "budgets_paid_with_check",
+      sql`(${t.paidWith} = 'cash' AND ${t.paymentCardId} IS NULL) OR (${t.paidWith} = 'card' AND ${t.paymentCardId} IS NOT NULL)`,
+    ),
   ],
 );
 

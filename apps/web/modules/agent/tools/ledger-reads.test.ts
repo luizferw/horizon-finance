@@ -243,8 +243,8 @@ beforeAll(async () => {
   const [budget, archived] = await db
     .insert(budgets)
     .values([
-      { userId, name: "Comida" },
-      { userId, name: "Velho", isArchived: true },
+      { userId, name: "Comida", paidWith: "cash" },
+      { userId, name: "Velho", paidWith: "cash", isArchived: true },
     ])
     .returning({ id: budgets.id });
   ids.budget = budget!.id;

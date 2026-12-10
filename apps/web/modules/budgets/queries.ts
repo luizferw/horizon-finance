@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
-import { budgetPeriods, budgets, db, transactions } from "@horizon/db";
+import { budgetPeriods, budgets, creditCards, db, transactions } from "@horizon/db";
 import { budgetProgress, monthRange, spentInPeriod, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 
@@ -26,6 +26,10 @@ export interface BudgetWithProgress {
   hasPeriod: boolean;
   /** The month (YYYY-MM) the planned amount was set for, when carried forward; null when set for this month. */
   carriedFrom: string | null;
+  /** How it is paid: "cash" or the card's id. */
+  paidWith: string;
+  /** "Cash" or the card's name. */
+  paidWithLabel: string;
 }
 
 /** Budgets with progress for the month containing `monthIso` (default: now). */
@@ -35,7 +39,7 @@ export async function listBudgetsWithProgress(
 ): Promise<BudgetWithProgress[]> {
   const { start, end } = monthRange(monthIso);
 
-  const [{ currencyCode: defaultCurrency }, budgetRows] = await Promise.all([
+  const [{ currencyCode: defaultCurrency }, budgetRows, cards] = await Promise.all([
     getUserSettings(userId),
     db.query.budgets.findMany({
       where: and(eq(budgets.userId, userId), eq(budgets.isArchived, false)),
@@ -50,7 +54,12 @@ export async function listBudgetsWithProgress(
       },
       orderBy: [asc(budgets.name)],
     }),
+    db.query.creditCards.findMany({
+      where: eq(creditCards.userId, userId),
+      columns: { id: true, name: true },
+    }),
   ]);
+  const cardName = new Map(cards.map((card) => [card.id, card.name]));
 
   const allCategoryIds = budgetRows.flatMap((b) =>
     b.budgetCategories.map((bc) => bc.categoryId),
@@ -99,6 +108,9 @@ export async function listBudgetsWithProgress(
       periodEnd: end,
       hasPeriod: !!period,
       carriedFrom: period && period.periodStart < start ? period.periodStart.slice(0, 7) : null,
+      paidWith: budget.paidWith === "card" && budget.paymentCardId ? budget.paymentCardId : "cash",
+      paidWithLabel:
+        budget.paidWith === "card" && budget.paymentCardId ? (cardName.get(budget.paymentCardId) ?? "Card") : "Cash",
     };
   });
 }

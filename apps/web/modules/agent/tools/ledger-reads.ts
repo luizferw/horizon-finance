@@ -733,7 +733,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_budgets",
     title: "Budget progress",
     description:
-      "The Budgets page for the current month (or the month containing `month`): every non-archived budget with its categories, planned amount for the month (the month's own period, or else the latest earlier one carried forward — the same rule as the forecast's budget consumption; carriedFrom names that earlier month, null when set for this month; 0 and hasPeriod false only when no amount was ever set up to that month), spent, remaining = planned − spent (negative when over), ratio = spent / planned (null when planned is 0 but there is spending), isOver (remaining < 0) and isNearLimit (not over and ratio ≥ 0.9). spent = sum of negative expense transactions (as a positive figure) dated inside the month, in the budget's categories, in the budget period's currency (the default currency when none was set), in a ledger status (imported, reviewed, posted); income and refunds in those categories do not reduce it. Amounts stay in each budget's own currency. totals is the page header ('X spent of Y planned'), summed per currency. Archived budgets are in get_archived_budgets; how budgets feed the forecast is in get_budget_forecast.",
+      "The Budgets page for the current month (or the month containing `month`): every non-archived budget with its categories, paidWith ('Cash' or the card's name — how it is paid, set by the user; decides when the forecast takes it out of cash), planned amount for the month (the month's own period, or else the latest earlier one carried forward — the same rule as the forecast's budget consumption; carriedFrom names that earlier month, null when set for this month; 0 and hasPeriod false only when no amount was ever set up to that month), spent, remaining = planned − spent (negative when over), ratio = spent / planned (null when planned is 0 but there is spending), isOver (remaining < 0) and isNearLimit (not over and ratio ≥ 0.9). spent = sum of negative expense transactions (as a positive figure) dated inside the month, in the budget's categories, in the budget period's currency (the default currency when none was set), in a ledger status (imported, reviewed, posted); income and refunds in those categories do not reduce it. Amounts stay in each budget's own currency. totals is the page header ('X spent of Y planned'), summed per currency. Archived budgets are in get_archived_budgets; how budgets feed the forecast is in get_budget_forecast.",
     requiredScope: "finance:read",
     input: z.object({ month: isoDateSchema.optional().describe("any date inside the month; default today") }),
     async execute(ctx, args) {
@@ -752,6 +752,7 @@ export const ledgerReadsTools: ReadTool[] = [
         currency: b.currencyCode,
         hasPeriod: b.hasPeriod,
         carriedFrom: b.carriedFrom,
+        paidWith: b.paidWithLabel,
       }));
       const totals = new Map<string, { currency: string; plannedMinor: number; spentMinor: number }>();
       for (const b of budgets) {

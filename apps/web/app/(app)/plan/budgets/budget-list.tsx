@@ -19,6 +19,7 @@ import {
 import { ListCard, ListItem, ListItemActions } from "@/components/horizon/list";
 import { BudgetRow as BudgetRowParts } from "@/components/plan/sections";
 import { EditBudgetDialog } from "./edit-budget-dialog";
+import type { PaymentCardOption } from "./paid-with-field";
 
 export interface BudgetRow {
   id: string;
@@ -31,6 +32,8 @@ export interface BudgetRow {
   isNearLimit: boolean;
   currencyCode: string;
   hasPeriod: boolean;
+  paidWith: string;
+  paidWithLabel: string;
   categories: Array<{ id: string; name: string; color: string | null }>;
 }
 
@@ -42,10 +45,12 @@ export interface BudgetRow {
 export function BudgetList({
   budgets,
   categories,
+  cards,
   locale,
 }: {
   budgets: BudgetRow[];
   categories: CategoryOption[];
+  cards: PaymentCardOption[];
   locale: string;
 }) {
   const [editing, setEditing] = React.useState<BudgetRow | null>(null);
@@ -105,8 +110,10 @@ export function BudgetList({
             name: editing.name,
             plannedAmount: minorToMajor(editing.plannedMinor, editing.currencyCode),
             categoryIds: editing.categories.map((category) => category.id),
+            paidWith: editing.paidWith,
           }}
           categories={categories}
+          cards={cards}
         />
       )}
     </>

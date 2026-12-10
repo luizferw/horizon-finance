@@ -98,6 +98,8 @@ export interface BudgetRowData {
   isOver: boolean;
   hasPeriod: boolean;
   currencyCode: string;
+  /** "Cash" or the card's name. */
+  paidWithLabel?: string;
   categories: Array<{ name: string; color: string | null }>;
 }
 
@@ -118,6 +120,7 @@ export function BudgetRow({ budget, money }: { budget: BudgetRowData; money: Mon
         <Bar ratio={budget.ratio} color={color} seed={seed} label={`${budget.name}: ${Math.round(budget.ratio * 100)}% of the budget used`} />
         <ListItemDescription>
           of {money(budget.plannedMinor, budget.currencyCode)}
+          {budget.paidWithLabel ? ` · ${budget.paidWithLabel}` : ""}
           {budget.categories.length > 1 ? ` · ${budget.categories.map((c) => c.name).join(", ")}` : ""}
         </ListItemDescription>
       </ListItemContent>

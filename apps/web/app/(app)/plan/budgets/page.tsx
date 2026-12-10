@@ -3,6 +3,7 @@ import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
+import { listCreditCards } from "@/modules/finance/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { formatMoney, formatMonthName } from "@/lib/format";
 import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
@@ -19,11 +20,13 @@ export default async function BudgetsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const [budgets, categories, settings] = await Promise.all([
+  const [budgets, categories, settings, activeCards] = await Promise.all([
     listBudgetsWithProgress(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
+    listCreditCards(user.id),
   ]);
+  const cards = activeCards.map((card) => ({ id: card.id, name: card.name }));
 
   const totalPlanned = budgets.reduce((acc, b) => acc + b.plannedMinor, 0);
   const totalSpent = budgets.reduce((acc, b) => acc + b.spentMinor, 0);
@@ -39,6 +42,7 @@ export default async function BudgetsPage({
   const newBudget = (
     <NewBudgetDialog
       categories={categoryOptions}
+      cards={cards}
       defaultCurrency={settings.currencyCode}
       defaultOpen={params.new === "1"}
     />
@@ -62,7 +66,7 @@ export default async function BudgetsPage({
             <p className="text-base text-ink-2">spent of {money(totalPlanned)} budgeted.</p>
             <div className="pt-2">{newBudget}</div>
           </Panel>
-          <BudgetList budgets={budgets} categories={categoryOptions} locale={settings.locale} />
+          <BudgetList budgets={budgets} categories={categoryOptions} cards={cards} locale={settings.locale} />
         </>
       )}
 

@@ -29,13 +29,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { PaidWithField, type PaymentCardOption } from "./paid-with-field";
 
 export function NewBudgetDialog({
   categories,
+  cards,
   defaultCurrency,
   defaultOpen = false,
 }: {
   categories: CategoryOption[];
+  cards: PaymentCardOption[];
   defaultCurrency: string;
   defaultOpen?: boolean;
 }) {
@@ -48,6 +51,8 @@ export function NewBudgetDialog({
       categoryIds: [] as string[],
       plannedAmount: undefined as unknown as number,
       currencyCode: defaultCurrency,
+      // No default: the user says how it is paid.
+      paidWith: undefined as unknown as string,
     },
   });
   const errors = form.formState.errors;
@@ -152,6 +157,19 @@ export function NewBudgetDialog({
                     <FieldError>{errors.categoryIds.message as string}</FieldError>
                   )}
                 </Field>
+              )}
+            />
+
+            <Controller
+              control={form.control}
+              name="paidWith"
+              render={({ field }) => (
+                <PaidWithField
+                  value={field.value}
+                  onChange={field.onChange}
+                  cards={cards}
+                  error={errors.paidWith?.message as string | undefined}
+                />
               )}
             />
 
