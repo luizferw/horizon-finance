@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { creditCardBillingCycles, creditCards, db, paymentOptions, purchaseItems } from "@horizon/db";
-import { todayIso } from "@horizon/domain";
+import { daysBetween, monthRange, todayIso } from "@horizon/domain";
 import {
   nominalCycleDueDates,
   nominalCycleFor,
@@ -12,6 +12,7 @@ import {
   comparePaymentOptions,
   recommendPurchasePlan,
   simulatePurchase,
+  type DecisionCost,
   type PaymentComparison,
   type PaymentOption,
   type PurchasePlanRecommendation,
@@ -26,6 +27,7 @@ import {
   getSoftReserves,
   listCreditCards,
 } from "./queries";
+import { loadDecisionCost } from "./decision-cost";
 
 export type PaymentMethod = "pix" | "boleto" | "cash" | "credit_card" | "debit_card";
 
@@ -247,13 +249,18 @@ export async function simulateUserPurchase(
   userId: string,
   option: PurchaseOptionInput,
   context: SimulationContext = {},
-): Promise<PurchaseSimulation> {
-  const horizonDays = context.horizonDays ?? 365;
+): Promise<PurchaseSimulation & { decisionCost: DecisionCost }> {
+  const engineOption = await toEnginePaymentOption(userId, option);
+  // The horizon has to outlast the last instalment, or its months would read
+  // as free: the forecast drops events past horizonEnd without a word.
+  const asOf = todayIso();
+  const lastSettlement = engineOption.cashEvents.reduce((latest, e) => (e.expectedAt > latest ? e.expectedAt : latest), asOf);
+  const horizonDays = Math.max(context.horizonDays ?? 365, daysBetween(asOf, monthRange(lastSettlement).end));
   const detailed = await buildUserForecastDetailed(userId, horizonDays, scenarioOption(context.scenario));
   const { forecast } = detailed;
   const { hardReserveMinor, softReserves } = await loadReserves(userId);
 
-  return simulatePurchase({
+  const simulation = simulatePurchase({
     hardReserveMinor,
     softReserves,
     maxLastPaymentDate: context.maxLastPaymentDate,
@@ -264,8 +271,10 @@ export async function simulateUserPurchase(
       balances: [{ accountId: "consolidated", amountMinor: forecast.openingBalanceMinor, observedAt: forecast.asOf }],
       events: forecast.events,
     },
-    option: await toEnginePaymentOption(userId, option),
+    option: engineOption,
   });
+  const cost = await loadDecisionCost(userId, forecast, simulation.monthlyImpactMinor, simulation.totalCostMinor);
+  return { ...simulation, decisionCost: cost };
 }
 
 /**

@@ -12,6 +12,7 @@ import { formatDate, formatMonth, formatMoney } from "@/lib/format";
 import { listActiveAccounts } from "@/modules/accounts/queries";
 import { getPurchasePlanImpact } from "@/modules/finance/queries";
 import type {
+  DecisionCost,
   MonthlyOutlookEntry,
   PlanItemMonthlyOutflow,
   PurchasePlanSimulation,
@@ -149,6 +150,7 @@ export default async function PurchasePlanDetailPage({
       {simulation && (
         <HorizonImpact
           simulation={simulation}
+          decisionCost={impact.decisionCost}
           chartData={chartData}
           currencyCode={plan.currencyCode}
         />
@@ -160,10 +162,12 @@ export default async function PurchasePlanDetailPage({
 /** What the basket does to the horizon, as the engine returned it. */
 function HorizonImpact({
   simulation,
+  decisionCost,
   chartData,
   currencyCode,
 }: {
   simulation: PurchasePlanSimulation;
+  decisionCost?: DecisionCost;
   chartData: Array<{ date: string; afterMinor: number; beforeMinor: number }>;
   currencyCode: string;
 }) {
@@ -233,6 +237,8 @@ function HorizonImpact({
         />
       </dl>
 
+      {decisionCost && <DecisionCostPanel cost={decisionCost} />}
+
       {simulation.softReserveImpacts.length > 0 && (
         <ul className="space-y-0.5 text-xs text-muted-foreground">
           {simulation.softReserveImpacts.map((impact) => (
@@ -253,7 +259,11 @@ function HorizonImpact({
       {simulation.monthlyOutlook.length > 0 && (
         <div>
           <span className="micro-label">Month by month</span>
-          <MonthlyOutlookTable entries={simulation.monthlyOutlook} currencyCode={currencyCode} />
+          <MonthlyOutlookTable
+            entries={simulation.monthlyOutlook}
+            shareByMonth={new Map((decisionCost?.months ?? []).map((m) => [m.month, m.shareBps]))}
+            currencyCode={currencyCode}
+          />
         </div>
       )}
 
@@ -366,7 +376,7 @@ function InstallmentRow({
       <td className="py-0.5 text-right font-amount text-[0.6875rem] tabular-nums">
         {formatMoney(outflow.amountMinor, currencyCode)}
       </td>
-      <td colSpan={2} />
+      <td colSpan={3} />
     </tr>
   );
 }
@@ -378,9 +388,12 @@ function InstallmentRow({
  */
 function MonthlyOutlookTable({
   entries,
+  shareByMonth,
   currencyCode,
 }: {
   entries: MonthlyOutlookEntry[];
+  /** The engine's share of that month's income, in basis points. */
+  shareByMonth: Map<string, number | null>;
   currencyCode: string;
 }) {
   const rows = trimQuietTail(entries);
@@ -393,6 +406,7 @@ function MonthlyOutlookTable({
           <tr className="border-b border-border text-muted-foreground">
             <th className="py-1.5 text-left font-normal">Month</th>
             <th className="py-1.5 text-right font-normal">This plan takes out</th>
+            <th className="py-1.5 text-right font-normal">Of income</th>
             <th className="py-1.5 text-right font-normal">Low point</th>
             <th className="py-1.5 text-right font-normal">Ends at</th>
           </tr>
@@ -408,6 +422,9 @@ function MonthlyOutlookTable({
                     {entry.purchaseOutflowMinor > 0
                       ? formatMoney(entry.purchaseOutflowMinor, currencyCode)
                       : "—"}
+                  </td>
+                  <td className="py-1.5 text-right font-amount tabular-nums text-muted-foreground">
+                    {shareText(shareByMonth.get(entry.month) ?? null)}
                   </td>
                   <td
                     className={cn(
@@ -433,6 +450,51 @@ function MonthlyOutlookTable({
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** 2_345 bps → "23.5%". Formatting only: the engine computed the share. */
+function shareText(shareBps: number | null): string {
+  if (shareBps === null) return "—";
+  return `${(shareBps / 100).toFixed(shareBps % 100 === 0 ? 0 : 1)}%`;
+}
+
+const INCOME_BASIS_TEXT: Record<DecisionCost["incomeBasis"], string> = {
+  projected: "of the income the forecast projects",
+  history: "of your average monthly income (no income is projected)",
+  none: "",
+};
+
+/** The cost of the decision beyond "does it fit", as `decisionCost` computed it. */
+function DecisionCostPanel({ cost }: { cost: DecisionCost }) {
+  if (cost.incomeBasis === "none" && cost.goalDelays.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <span className="micro-label">What it costs you</span>
+      {cost.peak && (
+        <p className="text-sm">
+          Takes <span className="font-amount font-medium tabular-nums">{shareText(cost.peak.shareBps)}</span>{" "}
+          {INCOME_BASIS_TEXT[cost.incomeBasis]} at its heaviest ({formatMonth(cost.peak.month)})
+          {cost.averageShareBps !== null && (
+            <>
+              , <span className="font-amount tabular-nums">{shareText(cost.averageShareBps)}</span> on average
+            </>
+          )}
+          .
+        </p>
+      )}
+      {cost.goalDelays.map((delay) => (
+        <p key={delay.goalId} className="text-sm">
+          {delay.label}:{" "}
+          <span className="font-medium">
+            {delay.monthsDelayed} {delay.monthsDelayed === 1 ? "month" : "months"} later
+          </span>{" "}
+          <span className="text-xs text-muted-foreground">
+            ({delay.monthsToGoalBefore} → {delay.monthsToGoalAfter} months at its monthly saving)
+          </span>
+        </p>
+      ))}
     </div>
   );
 }

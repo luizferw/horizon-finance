@@ -22,6 +22,7 @@ import { addDays, monthRange, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import { loadSavingsPlans } from "@/modules/goals/savings";
+import { loadDecisionCost } from "./decision-cost";
 import {
   allocateCardDebt,
   BUDGET_ESTIMATE_SOURCE,
@@ -51,6 +52,7 @@ import {
   debtPaymentsFromForecast,
   simulatePurchasePlan,
   type CardActivity,
+  type DecisionCost,
   type PlanItemOption,
   type PurchasePlanSimulation,
 } from "@horizon/planning";
@@ -1733,6 +1735,8 @@ export interface PurchasePlanImpactResult {
   inactiveItems: Array<{ id: string; name: string }>;
   /** The horizon the simulation was measured over; undefined exactly when `simulation` is. */
   horizonDays?: number;
+  /** Share of income per month and delay to each goal; undefined exactly when `simulation` is. */
+  decisionCost?: DecisionCost;
 }
 
 export interface PurchasePlanImpactOptions {
@@ -1860,7 +1864,8 @@ export async function getPurchasePlanImpact(
     cardActivity: cardActivityFor(baseline),
   });
 
-  return { plan, simulation, baseline, unprojectedItems, inactiveItems, horizonDays };
+  const decisionCost = await loadDecisionCost(userId, forecast, simulation.monthlyImpactMinor, simulation.totalCostMinor);
+  return { plan, simulation, baseline, unprojectedItems, inactiveItems, horizonDays, decisionCost };
 }
 
 

@@ -64,6 +64,7 @@ import {
 } from "@/modules/rules/core";
 import {
   currencyCodeInput,
+  DECISION_COST_NOTE,
   formatMajor,
   isoDateSchema,
   monthIsoFor,
@@ -549,11 +550,12 @@ const readTools: ReadTool[] = [
     name: "simulate_purchase",
     title: "Simulate a purchase",
     description:
-      "Runs one payment option through the deterministic planning engine against the forecast (horizon context.horizonDays, default 30; scenario 'budget' by default — includes what each budget still allows — or 'none'), and reports the engine's output verbatim. " +
+      "Runs one payment option through the deterministic planning engine against the forecast (horizon context.horizonDays, default 365, always stretched to the end of the month of the option's last settlement so no instalment is cut off; scenario 'budget' by default — includes what each budget still allows — or 'none'), and reports the engine's output verbatim. " +
       "Settlements: a non-card method settles in full on purchaseDate (default today); a card settles one instalment per statement, on the due dates of the card's recorded cycles from the purchase's cycle onward, else the nominal closing/due days. firstSettlementDate = the first of those dates; immediateImpactMinor = cash leaving on firstSettlementDate (the name is historical: it is only 'today' for a non-card payment made today; for a card it is the first instalment). monthlyImpactMinor = the option's cash outflow per month, chronological. " +
       "minimumBalanceBefore/AfterMinor = the forecast's lowest daily closing without/with the purchase; safeToSpendBefore/AfterMinor = max(0, that − hard reserve). " +
       "Verdict (rejections in order, reasons with raw minor units): NEGATIVE_BALANCE when the trough after falls below the floor of 0; HARD_RESERVE_VIOLATED when it falls below a hard reserve > 0 (never reported for a zero reserve, which is the floor itself); CREDIT_LIMIT_EXCEEDED when the card's peak usage exceeds its limit; DEADLINE_EXCEEDED when the last settlement is after context.maxLastPaymentDate. When the forecast is already below the floor (or a hard reserve > 0) before buying, baselineBreach reports it and the bar becomes 'does not lower the trough': the purchase passes if minimumBalanceAfter ≥ minimumBalanceBefore, else it is rejected with the level it is under. " +
-      "cardUsage (card options): committedMinor today, baselinePeakMinor/Date without, peakMinor/Date with the purchase, exceededMinor; cardHeadroomAtPeakMinor = creditLimitMinor − cardUsage.peakMinor. cardUtilizationAfterMinor is deprecated: the same number as cardUsage.peakMinor, kept for compatibility. See get_methodology.purchaseSimulation.",
+      "cardUsage (card options): committedMinor today, baselinePeakMinor/Date without, peakMinor/Date with the purchase, exceededMinor; cardHeadroomAtPeakMinor = creditLimitMinor − cardUsage.peakMinor. cardUtilizationAfterMinor is deprecated: the same number as cardUsage.peakMinor, kept for compatibility. See get_methodology.purchaseSimulation. " +
+      DECISION_COST_NOTE,
     requiredScope: "finance:read",
     input: z.object({ option: purchaseOptionInput, context: simulationContextInput }),
     async execute(ctx, args) {
@@ -588,6 +590,7 @@ const readTools: ReadTool[] = [
           feasible: result.feasible,
           rejections: result.rejections,
           reasons: result.reasons,
+          decisionCost: result.decisionCost,
         },
       };
     },

@@ -21,7 +21,7 @@ import {
 } from "@/modules/finance/queries";
 import { getFutureView } from "@/modules/future/queries";
 import type { ReadTool } from "../types";
-import { isoDateSchema, read } from "./shared";
+import { DECISION_COST_NOTE, isoDateSchema, read } from "./shared";
 
 /* ── helpers (name lookups only; every figure is passed through untouched) ── */
 
@@ -785,7 +785,8 @@ export const financeReadsTools: ReadTool[] = [
       "Baseline = the forecast without the plan — scenario 'budget' by default (includes what each budget still allows, LOW-confidence estimate) or 'none' (commitments only) — over a horizon of at least horizonDays (default 365), always stretched to the end of the month of the last settlement so no instalment is cut off (horizonDays in the output is the one used); after = the same forecast plus every item's settlements. " +
       "Verdict (feasible, rejections in order, reasons verbatim with raw minor units), the same rules as simulate_purchase: NEGATIVE_BALANCE when the lowest balance after falls below the floor of 0; HARD_RESERVE_VIOLATED when it falls below a hard reserve > 0 (hardReserveMinor, sum of active hard reserves; never reported for a zero reserve); CREDIT_LIMIT_EXCEEDED when a card's peak usage exceeds its limit; DEADLINE_EXCEEDED when an item is bought after its deadline or the plan's target date. When the baseline is already below the floor (or a hard reserve > 0), baselineBreach reports it and the balance bar becomes 'does not lower the trough' (minimumBalanceAfter ≥ minimumBalanceBefore). " +
       "Card limit is judged by peak usage over the horizon: what the card owes today less statements paid so far (never below 0), plus every open charge — budget card share included, and each plan instalment from the purchase day until its statement is paid. cards[] gives per card committedMinor (today), baselinePeakMinor/Date (without the plan), peakMinor/Date (with it), planChargedMinor, creditLimitMinor, exceededMinor. " +
-      "safeToSpendBefore/AfterMinor = max(0, lowest balance − hard reserve); safeToSpendSurplusBefore/AfterMinor are the same unclamped (negative = that far below the protected reserve). softReserveImpacts: soft reserves the after-trough falls below (warning only). monthlyImpactMinor: the plan's cash outflow per month, chronological. monthlyOutlook: per month the plan's outflow with per-item instalment rows (n of total), lowest balance with date, and closing balance, after the plan. monthlyBalances: per month closing and lowest balance without vs with the plan. includeDaily=true adds the chart's daily closing balances before/after, limited to dailyFrom..dailyTo when given (use a range on long plans: a 15-month plan is ~450 rows).",
+      "safeToSpendBefore/AfterMinor = max(0, lowest balance − hard reserve); safeToSpendSurplusBefore/AfterMinor are the same unclamped (negative = that far below the protected reserve). softReserveImpacts: soft reserves the after-trough falls below (warning only). monthlyImpactMinor: the plan's cash outflow per month, chronological. monthlyOutlook: per month the plan's outflow with per-item instalment rows (n of total), lowest balance with date, and closing balance, after the plan. monthlyBalances: per month closing and lowest balance without vs with the plan. includeDaily=true adds the chart's daily closing balances before/after, limited to dailyFrom..dailyTo when given (use a range on long plans: a 15-month plan is ~450 rows). " +
+      DECISION_COST_NOTE,
     requiredScope: "finance:read",
     input: z.object({
       planId: z.string().uuid(),
@@ -898,6 +899,7 @@ export const financeReadsTools: ReadTool[] = [
           monthlyImpactMinor: simulation.monthlyImpactMinor,
           monthlyOutlook: simulation.monthlyOutlook,
           monthlyBalances,
+          decisionCost: impact.decisionCost ?? null,
           ...(daily ? { daily } : {}),
         },
       };

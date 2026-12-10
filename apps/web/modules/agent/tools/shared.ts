@@ -85,6 +85,13 @@ export async function resolveNamedTag(userId: string, name: string) {
   throw new Error(`No tag matching "${name}". Create it with create_tag first.`);
 }
 
+/** How `decisionCost` is computed; shared by simulate_purchase and get_purchase_plan_impact. */
+export const DECISION_COST_NOTE =
+  "decisionCost — the cost of the decision beyond 'does it fit', computed by the engine (decisionCost in @horizon/planning) from the same baseline forecast: " +
+  "incomeBasis says where monthly income came from: 'projected' = the forecast's inflows (bills to receive, recurring income) per month, a month counting only when the horizon covers all of it, the current month also adding income already received in the ledger this month; 'history' = nothing is projected, so the average monthly income of the last 6 complete months stands in for every month; 'none' = neither exists. " +
+  "months[] = per month the purchase's outflow (monthlyImpactMinor), incomeMinor (null when unknown) and shareBps = round(outflow × 10000 ÷ income), 2500 = 25% (null without income); peak = the month with the largest share; averageShareBps = sum of outflows ÷ sum of income over the months with known income. " +
+  "goalDelays[] = for each goal with an active monthly contribution ('pay yourself first'): monthsToGoalBefore = ⌈remaining ÷ contribution⌉, monthsToGoalAfter = ⌈(remaining + totalCost) ÷ contribution⌉, monthsDelayed = after − before — how much later the goal is reached had the purchase money gone to it; remaining = target − saved, the goal's own counter. reasons[] say it in words.";
+
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const currencyCodeInput = z.string().regex(/^[A-Za-z]{3}$/, "Use a 3-letter ISO 4217 code");
 
