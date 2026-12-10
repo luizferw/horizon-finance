@@ -174,6 +174,35 @@ export function dueThisMonth({
   return [...late, ...ahead];
 }
 
+/** What a budget is still expected to take out of the accounts in a month. */
+export interface BudgetEstimateRow {
+  budgetId: string;
+  name: string;
+  amountMinor: number;
+}
+
+/**
+ * The forecast's budget estimates leaving in `month`, one row per budget. By
+ * the month the money leaves (a card share lands on its statement's due date),
+ * so the total is `get_budget_forecast`'s `estimatedVariableMinor`.
+ */
+export function budgetEstimatesIn(
+  forecast: UserForecast["forecast"],
+  budgetNames: ReadonlyMap<string, string>,
+  month: string,
+): BudgetEstimateRow[] {
+  const totals = new Map<string, number>();
+  for (const event of forecast.events) {
+    if (event.sourceType !== BUDGET_ESTIMATE_SOURCE || !event.expectedAt.startsWith(month)) continue;
+    // "budget:<budgetId>:<month>:…"
+    const budgetId = event.logicalKey.split(":")[1]!;
+    totals.set(budgetId, (totals.get(budgetId) ?? 0) - event.amountMinor);
+  }
+  return [...totals]
+    .map(([budgetId, amountMinor]) => ({ budgetId, name: budgetNames.get(budgetId) ?? "Budget", amountMinor }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
 /** Days from today to the last day of this month, at least one. */
 export function daysToMonthEnd(today: string): number {
   return Math.max(1, daysBetween(today, monthRange(today).end));

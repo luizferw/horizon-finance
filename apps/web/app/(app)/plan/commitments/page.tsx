@@ -5,10 +5,21 @@ import { formatDayHeading, formatMoney, formatMonthName, formatMonthYear } from 
 import { buildUserForecastDetailed } from "@/modules/finance/queries";
 import { listBills } from "@/modules/bills/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import { BigNumber, ChipLink, ChipRow, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
+import { BigNumber, CategoryAvatar, ChipLink, ChipRow, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { DueList } from "@/components/plan/due-list";
+import {
+  List,
+  ListItem,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemLink,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { FlowAmount } from "@/components/horizon/flow-amount";
-import { dueThisMonth, type DueRow } from "../plan-data";
+import { budgetEstimatesIn, dueThisMonth, type DueRow } from "../plan-data";
 
 export const metadata: Metadata = { title: "Commitments" };
 
@@ -25,7 +36,9 @@ function addMonths(month: string, count: number): string {
  * Commitments, laid out like Activity but by month: what is still to leave
  * the accounts in the month picked — late bills, bills, card statements and
  * recurring payments, from the forecast run — grouped by day, with the month's
- * total committed and what is expected to come in.
+ * total committed and what is expected to come in. Budget estimates are not
+ * owed, so they only join the list and the totals when asked for
+ * (`?budgets=1`).
  */
 export default async function CommitmentsPage({
   searchParams,
@@ -39,6 +52,9 @@ export default async function CommitmentsPage({
   const months = Array.from({ length: MONTHS }, (_unused, index) => addMonths(thisMonth, index));
   const requested = typeof params.month === "string" ? params.month : thisMonth;
   const month = months.includes(requested) ? requested : thisMonth;
+  const withBudgets = params.budgets === "1";
+  const pageHref = (value: string, budgets: boolean) =>
+    `/plan/commitments?month=${value}${budgets ? "&budgets=1" : ""}`;
   const horizonEnd = monthRange(`${months[months.length - 1]}-01`).end;
 
   const [settings, bills, detailed] = await Promise.all([
@@ -63,6 +79,11 @@ export default async function CommitmentsPage({
   const committedMinor = rows.filter((row) => !row.incoming).reduce((total, row) => total + row.amountMinor, 0);
   const receivableMinor = rows.filter((row) => row.incoming).reduce((total, row) => total + row.amountMinor, 0);
   const toPay = rows.filter((row) => !row.incoming).length;
+  const budgets = withBudgets
+    ? budgetEstimatesIn(detailed.forecast, detailed.budgetConsumption.budgetNames, month)
+    : [];
+  const budgetsMinor = budgets.reduce((total, budget) => total + budget.amountMinor, 0);
+  const totalMinor = committedMinor + budgetsMinor;
 
   // Grouped by day like Activity; late rows head the list under their own label.
   const groups = new Map<string, DueRow[]>();
@@ -76,7 +97,7 @@ export default async function CommitmentsPage({
     <div className="flex flex-col gap-3 lg:gap-4">
       <ChipRow label="Month" className="-mx-4 lg:mx-0">
         {months.map((value) => (
-          <ChipLink key={value} href={`/plan/commitments?month=${value}`} selected={value === month} replace>
+          <ChipLink key={value} href={pageHref(value, withBudgets)} selected={value === month} replace>
             {value === thisMonth ? formatMonthName(`${value}-01`) : formatMonthYear(`${value}-01`)}
           </ChipLink>
         ))}
@@ -86,13 +107,19 @@ export default async function CommitmentsPage({
         <div className="min-w-0 lg:order-2">
           <Panel className="gap-2.5">
             <PanelLabel>
-              Committed in {formatMonthName(`${month}-01`)}
+              {withBudgets ? "Committed and budgeted" : "Committed"} in {formatMonthName(`${month}-01`)}
               {month === thisMonth ? " · still to pay" : ""}
             </PanelLabel>
-            <BigNumber>{money(committedMinor)}</BigNumber>
+            <BigNumber>{money(totalMinor)}</BigNumber>
             <p className="text-base text-ink-2">
               {toPay} {toPay === 1 ? "commitment" : "commitments"} to pay
+              {budgetsMinor > 0 && ` · ${money(budgetsMinor)} estimated from budgets`}
             </p>
+            <div className="flex">
+              <ChipLink href={pageHref(month, !withBudgets)} selected={withBudgets} replace>
+                Include budgets
+              </ChipLink>
+            </div>
             {receivableMinor > 0 && (
               <dl className="mt-1 flex flex-col gap-1.5 border-t border-border pt-3 text-[15px]">
                 <div className="flex justify-between gap-3">
@@ -104,7 +131,7 @@ export default async function CommitmentsPage({
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-2">Net</dt>
                   <dd className="font-amount font-semibold tabular-nums">
-                    <FlowAmount signedMinor={receivableMinor - committedMinor} currencyCode={currency} locale={settings.locale} />
+                    <FlowAmount signedMinor={receivableMinor - totalMinor} currencyCode={currency} locale={settings.locale} />
                   </dd>
                 </div>
               </dl>
@@ -113,7 +140,7 @@ export default async function CommitmentsPage({
         </div>
 
         <div className="min-w-0 lg:order-1">
-          {rows.length === 0 ? (
+          {rows.length === 0 && budgets.length === 0 ? (
             <EmptyState title="Nothing committed">
               No bill or statement is expected in {formatMonthName(`${month}-01`)}.
             </EmptyState>
@@ -129,6 +156,35 @@ export default async function CommitmentsPage({
                   </div>
                 </section>
               ))}
+              {budgets.length > 0 && (
+                <section className="flex flex-col gap-1">
+                  <h2 className="pb-1 text-[13px] font-medium text-ink-3 lg:px-3">Budgets · estimate</h2>
+                  <div className="lg:px-3">
+                    <List>
+                      {budgets.map((budget) => (
+                        <ListItem key={budget.budgetId}>
+                          <ListItemLink href="/plan/budgets">
+                            <ListItemLeading>
+                              <CategoryAvatar seed={budget.name} />
+                            </ListItemLeading>
+                            <ListItemContent>
+                              <ListItemTitle>{budget.name}</ListItemTitle>
+                              <ListItemDescription>
+                                {month === thisMonth ? "Still expected this month" : "Expected in the month"}
+                              </ListItemDescription>
+                            </ListItemContent>
+                            <ListItemTrailing>
+                              <ListItemValue>
+                                <FlowAmount signedMinor={-budget.amountMinor} currencyCode={currency} locale={settings.locale} />
+                              </ListItemValue>
+                            </ListItemTrailing>
+                          </ListItemLink>
+                        </ListItem>
+                      ))}
+                    </List>
+                  </div>
+                </section>
+              )}
             </div>
           )}
         </div>
