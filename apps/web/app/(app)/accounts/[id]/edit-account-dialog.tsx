@@ -31,6 +31,7 @@ export interface EditableAccount {
   limitMinor: number | null;
   includeInNetWorth: boolean;
   isArchived: boolean;
+  isSavings: boolean;
 }
 
 /**
@@ -51,6 +52,7 @@ export function EditAccountDialog({ account }: { account: EditableAccount }) {
       limit: account.limitMinor !== null ? account.limitMinor / 100 : undefined,
       includeInNetWorth: account.includeInNetWorth,
       isArchived: account.isArchived,
+      isSavings: account.isSavings,
     },
   });
   const errors = form.formState.errors;
@@ -121,6 +123,18 @@ export function EditAccountDialog({ account }: { account: EditableAccount }) {
                 id="account-net-worth"
                 checked={form.watch("includeInNetWorth")}
                 onCheckedChange={(checked) => form.setValue("includeInNetWorth", checked)}
+              />
+            </Field>
+
+            <Field orientation="horizontal">
+              <span>
+                <FieldLabel htmlFor="account-savings">Savings account</FieldLabel>
+                <FieldDescription>Money set aside: out of safe to spend and the forecast, still in net worth.</FieldDescription>
+              </span>
+              <Switch
+                id="account-savings"
+                checked={form.watch("isSavings")}
+                onCheckedChange={(checked) => form.setValue("isSavings", checked)}
               />
             </Field>
 

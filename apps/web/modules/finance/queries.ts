@@ -21,6 +21,7 @@ import {
 import { addDays, monthRange, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
+import { loadSavingsPlans } from "@/modules/goals/savings";
 import {
   allocateCardDebt,
   BUDGET_ESTIMATE_SOURCE,
@@ -117,6 +118,14 @@ function daysBetween(from: string, to: string): number {
   return Math.round((end - start) / 86_400_000);
 }
 
+/**
+ * Liquid accounts whose balance is spendable: savings accounts hold money set
+ * aside, so they stay out of the position, safe-to-spend and the forecast.
+ */
+async function loadSpendableAccounts(userId: string) {
+  return (await loadLiquidAccounts(userId)).filter((account) => !account.isSavings);
+}
+
 async function loadLiquidAccounts(userId: string) {
   const rows = await db.query.accounts.findMany({
     where: and(eq(accounts.userId, userId), eq(accounts.isArchived, false)),
@@ -146,7 +155,7 @@ async function loadLatestSnapshots(userId: string, asOf: string) {
 
 export async function getFinancePosition(userId: string): Promise<FinancePosition> {
   const asOf = todayIso();
-  const liquid = await loadLiquidAccounts(userId);
+  const liquid = await loadSpendableAccounts(userId);
   const snapshots = await loadLatestSnapshots(userId, asOf);
 
   const positions = liquid.map((account): AccountPosition => {
@@ -582,6 +591,16 @@ export async function buildUserForecastDetailed(
       });
     }
   });
+
+  // 3b. "Pay yourself first": each goal's monthly contribution leaves
+  //     spendable cash on its day, less what already reached the savings
+  //     account (which is outside the position, so the real transfer lowers
+  //     the opening balance by itself). Never a transaction (PRD R2, R10).
+  const savingsPlans = await loadSavingsPlans(userId, asOf, horizonEnd, settings.currencyCode);
+  for (const plan of savingsPlans) {
+    for (const event of plan.events) labels.set(event.logicalKey, `Savings · ${plan.goalName}`);
+    events.push(...plan.events);
+  }
 
   // 4. Credit-card statements: one cash settlement per billing cycle.
   if (cards.length > 0) {

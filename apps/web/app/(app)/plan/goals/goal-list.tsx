@@ -25,6 +25,25 @@ export interface GoalRow {
   achievedAt: string | null;
   createdAt: Date;
   accountName: string | null;
+  monthlyContributionMinor: number | null;
+  contributionDay: number | null;
+  /** The engine's read of this month's "pay yourself first", when there is one. */
+  saving: {
+    /** Why it is not in the forecast, in words; null when it is. */
+    blocker: string | null;
+    cycle: { occurrenceDate: string; expectedMinor: number; savedMinor: number; remainingMinor: number; status: string } | null;
+  } | null;
+}
+
+function savingLine(goal: GoalRow, money: (minor: number, code: string) => string) {
+  if (!goal.saving || goal.monthlyContributionMinor === null) return null;
+  const plan = `Save ${money(goal.monthlyContributionMinor, goal.currencyCode)} on day ${goal.contributionDay}`;
+  if (goal.saving.blocker) return `${plan} · ${goal.saving.blocker}`;
+  const cycle = goal.saving.cycle;
+  if (!cycle) return `${plan} into ${goal.accountName ?? "its account"}`;
+  if (cycle.status === "SAVED") return `${plan} · this month saved`;
+  if (cycle.status === "EXPECTED") return `${plan} · next on ${cycle.occurrenceDate.slice(8, 10)}/${cycle.occurrenceDate.slice(5, 7)}`;
+  return `${plan} · ${money(cycle.remainingMinor, goal.currencyCode)} still to move to ${goal.accountName ?? "its account"}`;
 }
 
 export function GoalList({
@@ -95,6 +114,9 @@ export function GoalList({
               ) : (
                 <p className="truncate text-base font-semibold text-ink">{goal.name}</p>
               )}
+              {savingLine(goal, money) && (
+                <p className="text-[13px] font-medium text-ink-2">{savingLine(goal, money)}</p>
+              )}
               <div className="flex items-center gap-1.5">
                 <Input
                   type="number"
@@ -122,6 +144,8 @@ export function GoalList({
                     currencyCode: goal.currencyCode,
                     accountId: goal.accountId,
                     targetDate: goal.targetDate,
+                    monthlyContributionMinor: goal.monthlyContributionMinor,
+                    contributionDay: goal.contributionDay,
                   }}
                   accounts={accounts}
                 />

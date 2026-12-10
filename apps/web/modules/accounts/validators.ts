@@ -45,6 +45,8 @@ export const updateAccountSchema = z.object({
   openingBalanceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   limit: z.coerce.number().optional(),
   includeInNetWorth: z.boolean().optional(),
+  /** Savings: money set aside, out of the spendable position and the forecast. */
+  isSavings: z.boolean().optional(),
   notes: z.string().max(2000).optional(),
   isArchived: z.boolean().optional(),
 });

@@ -183,6 +183,13 @@
       "when": 1796907240408,
       "tag": "0025_transaction_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796908191932,
+      "tag": "0026_pay_yourself_first",
+      "breakpoints": true
     }
   ]
 }

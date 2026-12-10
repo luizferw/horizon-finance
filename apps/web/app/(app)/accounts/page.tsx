@@ -27,8 +27,15 @@ import { NewAccountDialog } from "./new-account-dialog";
 
 export const metadata: Metadata = { title: "Accounts" };
 
-const GROUPS: Array<{ label: string; types: AccountRow["type"][] }> = [
-  { label: "Cash", types: ["asset", "cash", "wallet"] },
+function inGroup(group: { types: AccountRow["type"][]; savings?: boolean }, account: AccountRow) {
+  if (!group.types.includes(account.type)) return false;
+  return group.savings === undefined || group.savings === account.isSavings;
+}
+
+const GROUPS: Array<{ label: string; types: AccountRow["type"][]; savings?: boolean }> = [
+  { label: "Cash", types: ["asset", "cash", "wallet"], savings: false },
+  // Set aside: out of safe-to-spend and the forecast, still in net worth.
+  { label: "Savings", types: ["asset", "cash", "wallet"], savings: true },
   { label: "Investments", types: ["investment"] },
   { label: "Cards", types: ["credit_card"] },
   { label: "Loans", types: ["liability"] },
@@ -112,13 +119,13 @@ export default async function AccountsPage({
                 {money(netWorth.assetsMinor)} held · {money(netWorth.liabilitiesMinor)} owed
               </p>
             </Panel>
-            {GROUPS.slice(0, 2).map((group) => (
-              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => group.types.includes(a.type))} subtitle={subtitle} money={money} />
+            {GROUPS.slice(0, 3).map((group) => (
+              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => inGroup(group, a))} subtitle={subtitle} money={money} />
             ))}
           </div>
           <div className="flex flex-col gap-3 lg:gap-4">
-            {GROUPS.slice(2).map((group) => (
-              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => group.types.includes(a.type))} subtitle={subtitle} money={money} />
+            {GROUPS.slice(3).map((group) => (
+              <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => inGroup(group, a))} subtitle={subtitle} money={money} />
             ))}
             <div className="flex justify-center pt-1 lg:justify-start">{newAccount}</div>
           </div>

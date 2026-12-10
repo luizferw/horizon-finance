@@ -1079,7 +1079,9 @@ const budgetTools: WriteTool[] = [
 /* ── goals ──────────────────────────────────────────────────────────────── */
 
 const GOAL_NOTE =
-  "Goals are tracking only: they move no money, create no transaction, and do not enter the forecast or safe-to-spend. The linked account is informational.";
+  "A goal moves no money and creates no transaction. Without a monthly contribution it is tracking only: it does not enter the forecast or safe-to-spend, and the linked account is informational. " +
+  "With one (monthlyContribution + contributionDay, 'pay yourself first') it does: the linked account becomes a savings account (its balance leaves the spendable position, safe-to-spend and the forecast; still in net worth), and every month from contributionDay the forecast holds the amount as committed outflow until money reaches that account. " +
+  "How it is computed: occurrences fall on contributionDay each month (clamped to short months), the first on or after the day the contribution was set. Each occurrence's window runs from 10 days before it to 11 days before the next one; income rows on the savings account and transfers into it, in a ledger status, dated inside the window and up to today, count as saved (several moves add up). remaining = amount − saved, floored at 0. The current cycle (latest occurrence on or before today) projects its remaining amount today; each later one projects its remaining on its date; earlier cycles are not projected. A real transfer into the savings account lowers the opening balance by itself (it is not an expense, PRD R5), and the projection shrinks by the same amount, so nothing counts twice. Pass monthlyContribution null to stop it.";
 
 const goalTools: WriteTool[] = [
   write({
@@ -1097,6 +1099,8 @@ const goalTools: WriteTool[] = [
       currencyCode: currencyCodeInput.optional(),
       account: z.string().min(1).optional().describe("account name"),
       targetDate: isoDateSchema.optional(),
+      monthlyContribution: z.number().positive().optional().describe("major units saved every month (needs account and contributionDay)"),
+      contributionDay: z.number().int().min(1).max(31).optional().describe("day of month the contribution is due (salary day)"),
     }),
     async prepare(ctx, args) {
       const currencyCode = (args.currencyCode ?? ctx.currency).toUpperCase();
@@ -1108,6 +1112,8 @@ const goalTools: WriteTool[] = [
         currencyCode,
         accountId: account?.id ?? null,
         targetDate: args.targetDate ?? null,
+        monthlyContribution: args.monthlyContribution,
+        contributionDay: args.contributionDay,
       };
       return {
         payload,
@@ -1118,6 +1124,14 @@ const goalTools: WriteTool[] = [
           args.currentAmount > 0 && { label: "Saved", value: formatMajor(args.currentAmount, currencyCode) },
           account && { label: "Account", value: account.name },
           args.targetDate ? { label: "By", value: args.targetDate } : null,
+          args.monthlyContribution !== undefined && {
+            label: "Save every month",
+            value: `${formatMajor(args.monthlyContribution, currencyCode)} on day ${args.contributionDay ?? "?"}`,
+          },
+          args.monthlyContribution !== undefined && account && {
+            label: "Becomes a savings account",
+            value: `${account.name} (out of safe-to-spend)`,
+          },
         ]),
         undoable: true,
       };
@@ -1132,7 +1146,7 @@ const goalTools: WriteTool[] = [
     name: "update_goal",
     title: "Edit goal",
     description:
-      "Fix a goal by id (from get_goals): name, targetAmount (major units), currencyCode, account (name or null), targetDate (yyyy-MM-dd or null). Never changes the saved amount — use contribute_to_goal. Changing currencyCode does not convert anything: the saved amount keeps its minor units, and the target is re-read in the new currency. Only the fields you pass change. " +
+      "Fix a goal by id (from get_goals): name, targetAmount (major units), currencyCode, account (name or null), targetDate (yyyy-MM-dd or null), monthlyContribution and contributionDay (both together; null for both stops the monthly saving). Never changes the saved amount — use contribute_to_goal. Changing currencyCode does not convert anything: the saved amount keeps its minor units, and the target is re-read in the new currency. Only the fields you pass change. " +
       GOAL_NOTE,
     risk: "write",
     requiredScope: "goals:write",
@@ -1143,6 +1157,8 @@ const goalTools: WriteTool[] = [
       currencyCode: currencyCodeInput.optional(),
       account: z.string().min(1).nullable().optional(),
       targetDate: isoDateSchema.nullable().optional(),
+      monthlyContribution: z.number().positive().nullable().optional().describe("major units; null stops it"),
+      contributionDay: z.number().int().min(1).max(31).nullable().optional(),
     }),
     async prepare(ctx, args) {
       const goal = await findGoal(ctx.userId, args.id);
@@ -1154,6 +1170,8 @@ const goalTools: WriteTool[] = [
       if (args.currencyCode !== undefined) changes.currencyCode = args.currencyCode.toUpperCase();
       if (account !== undefined) changes.accountId = account?.id ?? null;
       if (args.targetDate !== undefined) changes.targetDate = args.targetDate;
+      if (args.monthlyContribution !== undefined) changes.monthlyContribution = args.monthlyContribution;
+      if (args.contributionDay !== undefined) changes.contributionDay = args.contributionDay;
       if (Object.keys(changes).length === 0) throw new Error("Nothing to change.");
       const currency = changes.currencyCode ?? goal.currencyCode;
       return {
@@ -1169,6 +1187,13 @@ const goalTools: WriteTool[] = [
           changes.currencyCode !== undefined && { label: "Currency", value: changes.currencyCode },
           account !== undefined && { label: "Account", value: account?.name ?? "Not set" },
           changes.targetDate !== undefined && { label: "By", value: changes.targetDate ?? "No date" },
+          changes.monthlyContribution !== undefined && {
+            label: "Save every month",
+            value:
+              changes.monthlyContribution === null
+                ? "Stop"
+                : `${formatMajor(changes.monthlyContribution, currency)} on day ${changes.contributionDay ?? goal.contributionDay ?? "?"}`,
+          },
         ]),
         undoable: true,
       };

@@ -597,7 +597,7 @@ export const ledgerWritesTools: WriteTool[] = [
     name: "update_account",
     title: "Edit account",
     description:
-      "Edit an account (found by name, archived ones included), like the Edit account dialog. Editable: name, institution, limit (major units, credit limit/principal), includeInNetWorth (false = excluded from the net worth total), archived (true hides it from pickers, the position, safe-to-spend and the forecast's starting balances and net worth; its history stays). Type and opening balance are fixed once an account exists because the forecast depends on them. Currency cannot be changed: the account update never persists it (the edit screen's currency field is ignored), so passing a different currency fails instead of pretending.",
+      "Edit an account (found by name, archived ones included), like the Edit account dialog. Editable: name, institution, limit (major units, credit limit/principal), includeInNetWorth (false = excluded from the net worth total), archived (true hides it from pickers, the position, safe-to-spend and the forecast's starting balances and net worth; its history stays), savings (true = money set aside: its balance leaves the spendable position, safe-to-spend and the forecast's starting balance but stays in net worth, so a transfer into it is an outflow from spendable money; a goal's monthly contribution sets this on its account). Type and opening balance are fixed once an account exists because the forecast depends on them. Currency cannot be changed: the account update never persists it (the edit screen's currency field is ignored), so passing a different currency fails instead of pretending.",
     risk: "write",
     requiredScope: "transactions:write",
     input: z.object({
@@ -607,6 +607,7 @@ export const ledgerWritesTools: WriteTool[] = [
       limit: z.number().min(0).optional().describe("major units"),
       includeInNetWorth: z.boolean().optional(),
       archived: z.boolean().optional(),
+      savings: z.boolean().optional(),
       currency: currencyCodeInput.optional(),
     }),
     async prepare(ctx, args) {
@@ -616,7 +617,7 @@ export const ledgerWritesTools: WriteTool[] = [
           `Changing an account's currency (${account.currencyCode} → ${args.currency.toUpperCase()}) is not supported: the account update does not persist currency.`,
         );
       }
-      const changed = [args.name, args.institution, args.limit, args.includeInNetWorth, args.archived].some((v) => v !== undefined);
+      const changed = [args.name, args.institution, args.limit, args.includeInNetWorth, args.archived, args.savings].some((v) => v !== undefined);
       if (!changed) throw new Error("Nothing to change: pass at least one field.");
       // Send the full form, exactly as the dialog does, merged over the
       // stored values, so the confirmation shows every field that is saved.
@@ -629,6 +630,7 @@ export const ledgerWritesTools: WriteTool[] = [
           limit: args.limit,
           includeInNetWorth: args.includeInNetWorth ?? account.includeInNetWorth,
           isArchived: args.archived ?? account.isArchived,
+          isSavings: args.savings ?? account.isSavings,
         },
       };
       const fields = [{ label: "Account", value: account.name }];
@@ -642,6 +644,7 @@ export const ledgerWritesTools: WriteTool[] = [
       }
       if (args.includeInNetWorth !== undefined) fields.push({ label: "Net worth", value: args.includeInNetWorth ? "Counted" : "Not counted" });
       if (args.archived !== undefined) fields.push({ label: "Archived", value: args.archived ? "Yes" : "No" });
+      if (args.savings !== undefined) fields.push({ label: "Savings account", value: args.savings ? "Yes, out of safe-to-spend" : "No, spendable" });
       return { payload, title: "Edit account?", summary: account.name, fields, undoable: true };
     },
     async execute(ctx, payload) {
@@ -656,6 +659,7 @@ export const ledgerWritesTools: WriteTool[] = [
         limitMinor: account.limitMinor,
         includeInNetWorth: account.includeInNetWorth,
         isArchived: account.isArchived,
+        isSavings: account.isSavings,
       });
     },
   }),

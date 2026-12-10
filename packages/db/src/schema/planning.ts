@@ -221,10 +221,25 @@ export const savingsGoals = pgTable(
     targetDate: date("target_date", { mode: "string" }),
     color: text("color"),
     achievedAt: date("achieved_at", { mode: "string" }),
+    /**
+     * "Pay yourself first": the amount to move into the goal's account every
+     * month on `contributionDay` (salary day). A projection, never a
+     * transaction: the forecast holds it as committed, and money arriving in
+     * the account settles it. Null when the goal has no monthly contribution.
+     */
+    monthlyContributionMinor: bigint("monthly_contribution_minor", { mode: "number" }),
+    contributionDay: smallint("contribution_day"),
+    /** First day contributions are owed: the first occurrence is on or after it. */
+    contributionStartDate: date("contribution_start_date", { mode: "string" }),
     ...timestamps,
   },
   (t) => [
     check("savings_goals_currency_code_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+    check(
+      "savings_goals_contribution_check",
+      sql`(${t.monthlyContributionMinor} IS NULL AND ${t.contributionDay} IS NULL AND ${t.contributionStartDate} IS NULL)
+        OR (${t.monthlyContributionMinor} > 0 AND ${t.contributionDay} BETWEEN 1 AND 31 AND ${t.contributionStartDate} IS NOT NULL)`,
+    ),
     check("savings_goals_target_nonnegative_check", sql`${t.targetAmountMinor} >= 0`),
     check("savings_goals_current_nonnegative_check", sql`${t.currentAmountMinor} >= 0`),
     index("savings_goals_user_id_idx").on(t.userId),

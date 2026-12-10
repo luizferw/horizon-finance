@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { ContributionFields } from "./contribution-fields";
 
 export interface EditableGoal {
   id: string;
@@ -37,6 +38,8 @@ export interface EditableGoal {
   currencyCode: string;
   accountId: string | null;
   targetDate: string | null;
+  monthlyContributionMinor: number | null;
+  contributionDay: number | null;
 }
 
 /**
@@ -61,6 +64,9 @@ export function EditGoalDialog({
       currencyCode: goal.currencyCode,
       accountId: goal.accountId,
       targetDate: goal.targetDate,
+      monthlyContribution:
+        goal.monthlyContributionMinor === null ? null : minorToMajor(goal.monthlyContributionMinor, goal.currencyCode),
+      contributionDay: goal.contributionDay,
     },
   });
   const errors = form.formState.errors;
@@ -166,6 +172,8 @@ export function EditGoalDialog({
                 />
               </Field>
             </div>
+
+            <ContributionFields idPrefix="edit-goal" register={form.register} errors={errors} />
 
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting && <Spinner />}

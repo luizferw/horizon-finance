@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+/**
+ * "Pay yourself first": move `monthlyContribution` (major units) into the
+ * goal's account every month on `contributionDay`. Both or neither; null on
+ * update removes it. The account becomes a savings account.
+ */
+const contributionFields = {
+  monthlyContribution: z.coerce.number().positive("Save a positive amount").nullish(),
+  contributionDay: z.coerce.number().int().min(1, "Day 1–31").max(31, "Day 1–31").nullish(),
+};
+
 export const createGoalSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
   targetAmount: z.coerce.number().positive("Target must be positive"),
@@ -7,6 +17,7 @@ export const createGoalSchema = z.object({
   currencyCode: z.string().length(3).default("BRL"),
   accountId: z.string().uuid().nullish(),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  ...contributionFields,
 });
 
 /**
@@ -20,6 +31,7 @@ export const updateGoalSchema = z.object({
   currencyCode: z.string().length(3).optional(),
   accountId: z.string().uuid().nullish(),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  ...contributionFields,
 });
 
 export type CreateGoalInput = z.infer<typeof createGoalSchema>;

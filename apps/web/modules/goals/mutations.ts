@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db, savingsGoals } from "@horizon/db";
+import { accounts, db, savingsGoals } from "@horizon/db";
 import { majorToMinor, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
@@ -16,14 +16,71 @@ import {
   type UpdateGoalInput,
 } from "./validators";
 
+/** A goal's monthly contribution moves the forecast and which accounts are spendable. */
+function revalidateGoals() {
+  for (const path of ["/plan/goals", "/plan", "/overview", "/plan/forecast", "/accounts"]) revalidatePath(path);
+}
+
+/**
+ * The contribution columns for a goal, or null to leave them as they are.
+ *
+ * Both amount and day, or neither: one without the other is refused. A
+ * contribution needs an account to land in, and that account becomes a
+ * savings account — otherwise moving money into it would be a transfer between
+ * two spendable accounts and the forecast could not hold it aside. The start
+ * date is kept when only the amount or day changes, so editing never makes an
+ * earlier month owed again.
+ */
+async function contributionColumns(
+  userId: string,
+  input: { monthlyContribution?: number | null; contributionDay?: number | null },
+  accountId: string | null,
+  currencyCode: string,
+  existing?: { monthlyContributionMinor: number | null; contributionStartDate: string | null },
+) {
+  const { monthlyContribution, contributionDay } = input;
+  if (monthlyContribution === undefined && contributionDay === undefined) {
+    if (existing?.monthlyContributionMinor && !accountId) {
+      throw new ApiError(422, "contribution_needs_account", "A monthly contribution needs an account to save into.");
+    }
+    if (existing?.monthlyContributionMinor && accountId) await markSavings(userId, accountId);
+    return null;
+  }
+  if (monthlyContribution === null || contributionDay === null) {
+    return { monthlyContributionMinor: null, contributionDay: null, contributionStartDate: null };
+  }
+  if (monthlyContribution === undefined || contributionDay === undefined) {
+    throw new ApiError(422, "contribution_incomplete", "Set both the monthly amount and the day to save on.");
+  }
+  if (!accountId) {
+    throw new ApiError(422, "contribution_needs_account", "Pick the account the money is saved into.");
+  }
+  await markSavings(userId, accountId);
+  return {
+    monthlyContributionMinor: majorToMinor(monthlyContribution, currencyCode),
+    contributionDay,
+    contributionStartDate: existing?.contributionStartDate ?? todayIso(),
+  };
+}
+
+/** The account a contribution lands in holds savings: out of spendable money. */
+async function markSavings(userId: string, accountId: string) {
+  await db
+    .update(accounts)
+    .set({ isSavings: true })
+    .where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
+}
+
 /** Core goal creation, tenancy-scoped by explicit userId. Shared by the server
  * action, the agent, and the MCP server. */
 export async function createGoalCore(userId: string, input: CreateGoalInput) {
   const data = createGoalSchema.parse(input);
   await assertAccountsOwned(userId, [data.accountId]);
+  const contribution = await contributionColumns(userId, data, data.accountId ?? null, data.currencyCode);
   const [goal] = await db
     .insert(savingsGoals)
     .values({
+      ...contribution,
       userId,
       name: data.name,
       targetAmountMinor: majorToMinor(data.targetAmount, data.currencyCode),
@@ -46,7 +103,7 @@ export async function createGoalCore(userId: string, input: CreateGoalInput) {
 export async function createGoal(input: CreateGoalInput) {
   const user = await requireUser();
   const goal = await createGoalCore(user.id, input);
-  revalidatePath("/plan/goals");
+  revalidateGoals();
   return goal;
 }
 
@@ -63,6 +120,8 @@ export async function updateGoalCore(userId: string, goalId: string, input: Upda
   if (!existing) throw new ApiError(404, "not_found", "Goal not found.");
   if (data.accountId !== undefined) await assertAccountsOwned(userId, [data.accountId]);
   const currency = data.currencyCode ?? existing.currencyCode;
+  const accountId = data.accountId === undefined ? existing.accountId : data.accountId;
+  const contribution = await contributionColumns(userId, data, accountId, currency, existing);
 
   await db
     .update(savingsGoals)
@@ -73,8 +132,9 @@ export async function updateGoalCore(userId: string, goalId: string, input: Upda
           ? majorToMinor(data.targetAmount, currency)
           : existing.targetAmountMinor,
       currencyCode: currency,
-      accountId: data.accountId === undefined ? existing.accountId : data.accountId,
+      accountId,
       targetDate: data.targetDate === undefined ? existing.targetDate : data.targetDate,
+      ...contribution,
     })
     .where(eq(savingsGoals.id, goalId));
 
@@ -90,7 +150,7 @@ export async function updateGoalCore(userId: string, goalId: string, input: Upda
 export async function updateGoal(goalId: string, input: UpdateGoalInput) {
   const user = await requireUser();
   await updateGoalCore(user.id, goalId, input);
-  revalidatePath("/plan/goals");
+  revalidateGoals();
 }
 
 /**
@@ -151,5 +211,5 @@ export async function deleteGoalCore(userId: string, goalId: string) {
 export async function deleteGoal(goalId: string) {
   const user = await requireUser();
   await deleteGoalCore(user.id, goalId);
-  revalidatePath("/plan/goals");
+  revalidateGoals();
 }

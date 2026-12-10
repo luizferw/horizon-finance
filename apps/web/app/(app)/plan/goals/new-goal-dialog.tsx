@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { ContributionFields } from "./contribution-fields";
 
 export function NewGoalDialog({
   accounts,
@@ -47,6 +48,8 @@ export function NewGoalDialog({
       currencyCode: defaultCurrency,
       accountId: null,
       targetDate: null,
+      monthlyContribution: null,
+      contributionDay: null,
     },
   });
   const errors = form.formState.errors;
@@ -155,6 +158,8 @@ export function NewGoalDialog({
                 <Input id="goal-date" type="date" {...form.register("targetDate")} />
               </Field>
             </div>
+
+            <ContributionFields idPrefix="goal" register={form.register} errors={errors} />
 
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting && <Spinner />}

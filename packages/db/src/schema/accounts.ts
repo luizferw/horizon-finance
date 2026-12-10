@@ -48,6 +48,13 @@ export const accounts = pgTable(
     limitMinor: bigint("limit_minor", { mode: "number" }),
     includeInNetWorth: boolean("include_in_net_worth").notNull().default(true),
     isArchived: boolean("is_archived").notNull().default(false),
+    /**
+     * Money set aside: a savings account. Its balance stays out of the
+     * spendable position, safe-to-spend and the cash forecast, so moving money
+     * into it is an outflow there rather than a transfer that nets to zero. It
+     * still counts in net worth.
+     */
+    isSavings: boolean("is_savings").notNull().default(false),
     notes: encryptedText("notes"),
     ...timestamps,
   },

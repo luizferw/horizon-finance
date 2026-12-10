@@ -90,6 +90,7 @@ export async function updateAccountCore(
       accountNumberMask: data.accountNumberMask ?? existing.accountNumberMask,
       includeInNetWorth: data.includeInNetWorth ?? existing.includeInNetWorth,
       isArchived: data.isArchived ?? existing.isArchived,
+      isSavings: data.isSavings ?? existing.isSavings,
       notes: data.notes ?? existing.notes,
       limitMinor:
         data.limit !== undefined ? majorToMinor(data.limit, currency) : existing.limitMinor,
@@ -110,6 +111,9 @@ export async function updateAccount(accountId: string, input: UpdateAccountInput
   await updateAccountCore(user.id, accountId, input);
   revalidatePath("/accounts");
   revalidatePath(`/accounts/${accountId}`);
+  // Archiving or marking it savings moves the spendable position and the forecast.
+  revalidatePath("/overview");
+  revalidatePath("/plan");
 }
 
 /** Archive instead of delete when the account has transactions. */

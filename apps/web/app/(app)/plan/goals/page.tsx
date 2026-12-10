@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
 import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listGoals } from "@/modules/goals/queries";
+import { loadSavingsPlans, type GoalSavingsPlan } from "@/modules/goals/savings";
+import { addDays, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 import { getFutureView } from "@/modules/future/queries";
 import { listFinancialReserves } from "@/modules/finance/queries";
@@ -12,8 +14,33 @@ import { NewGoalDialog } from "./new-goal-dialog";
 
 export const metadata: Metadata = { title: "Goals" };
 
+const BLOCKER_TEXT: Record<NonNullable<GoalSavingsPlan["blocker"]>, string> = {
+  no_account: "pick the account it goes to",
+  account_not_savings: "its account is not a savings account, so nothing is held aside",
+  account_archived: "its account is archived",
+  other_currency: "not in your default currency, so not in the forecast",
+};
+
+/** This cycle of a goal's monthly saving: the latest occurrence on or before today, else the next one. */
+function savingView(plan: GoalSavingsPlan | undefined, today: string) {
+  if (!plan) return null;
+  const past = plan.occurrences.filter((o) => o.occurrenceDate <= today);
+  const cycle = past.at(-1) ?? plan.occurrences.find((o) => o.occurrenceDate > today) ?? null;
+  return {
+    blocker: plan.blocker ? BLOCKER_TEXT[plan.blocker] : null,
+    cycle: cycle && {
+      occurrenceDate: cycle.occurrenceDate,
+      expectedMinor: cycle.expectedMinor,
+      savedMinor: cycle.savedMinor,
+      remainingMinor: cycle.remainingMinor,
+      status: cycle.status,
+    },
+  };
+}
+
 export default async function GoalsPage() {
   const user = await requireUser();
+  const today = todayIso();
   const [goals, accounts, settings, future, reserves] = await Promise.all([
     listGoals(user.id),
     listActiveAccounts(user.id),
@@ -21,6 +48,9 @@ export default async function GoalsPage() {
     getFutureView(user.id),
     listFinancialReserves(user.id),
   ]);
+  const savingsPlans = new Map(
+    (await loadSavingsPlans(user.id, today, addDays(today, 45), settings.currencyCode)).map((plan) => [plan.goalId, plan]),
+  );
 
   const accountOptions = accounts.map((a) => ({ id: a.id, name: a.name }));
   const newGoal = <NewGoalDialog accounts={accountOptions} defaultCurrency={settings.currencyCode} />;
@@ -48,6 +78,9 @@ export default async function GoalsPage() {
               achievedAt: goal.achievedAt,
               createdAt: goal.createdAt,
               accountName: goal.account?.name ?? null,
+              monthlyContributionMinor: goal.monthlyContributionMinor,
+              contributionDay: goal.contributionDay,
+              saving: savingView(savingsPlans.get(goal.id), today),
             }))}
             accounts={accountOptions}
           />

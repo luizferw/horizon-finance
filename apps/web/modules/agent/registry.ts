@@ -408,7 +408,7 @@ const readTools: ReadTool[] = [
     name: "get_position",
     title: "Financial position",
     description:
-      "Liquid account balances (cash/asset/wallet), the consolidated total, and which balances are stale (older than the freshness policy).",
+      "Spendable account balances (cash/asset/wallet accounts that are not savings accounts — money set aside in a savings account is left out, as in safe-to-spend and the forecast), the consolidated total, and which balances are stale (older than the freshness policy).",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {

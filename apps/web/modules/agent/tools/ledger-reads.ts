@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { formatMoney, todayIso } from "@horizon/domain";
+import { addDays, formatMoney, todayIso } from "@horizon/domain";
 import {
   getAccount,
   getAccountBalanceHistory,
@@ -30,6 +30,7 @@ import { listBillAutoPayTexts, listBills } from "@/modules/bills/queries";
 import { listRecurring } from "@/modules/recurring/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import { listGoals } from "@/modules/goals/queries";
+import { loadSavingsPlans } from "@/modules/goals/savings";
 import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { getUserSettings, hasSavedSettings } from "@/modules/settings/queries";
 import { getSystemHealth } from "@/modules/system/queries";
@@ -421,7 +422,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_accounts",
     title: "Accounts",
     description:
-      "The Accounts page. Each account has type (asset = bank, cash, wallet, investment, credit_card, liability), institution, masked number, current balance in integer minor units in the account's own currency (opening balance + every imported/reviewed/posted transaction on it + incoming transfers; a credit card's negative balance is what is owed), credit limit (cards) or original principal (liabilities), includeInNetWorth and isArchived. Archived accounts are left out unless includeArchived is true. netWorth is the page header: over non-archived accounts in the user's default currency with includeInNetWorth on, assets = sum of positive balances, liabilities = sum of negative balances (as a positive figure), netWorth = assets − liabilities; foreign-currency accounts are listed but excluded from it, never converted. subtotalsByType sums each type's non-archived balances as the page does.",
+      "The Accounts page. Each account has type (asset = bank, cash, wallet, investment, credit_card, liability), institution, masked number, current balance in integer minor units in the account's own currency (opening balance + every imported/reviewed/posted transaction on it + incoming transfers; a credit card's negative balance is what is owed), credit limit (cards) or original principal (liabilities), includeInNetWorth, isArchived and isSavings (money set aside: out of the spendable position, safe-to-spend and the forecast, still in net worth). Archived accounts are left out unless includeArchived is true. netWorth is the page header: over non-archived accounts in the user's default currency with includeInNetWorth on, assets = sum of positive balances, liabilities = sum of negative balances (as a positive figure), netWorth = assets − liabilities; foreign-currency accounts are listed but excluded from it, never converted. subtotalsByType sums each type's non-archived balances as the page does.",
     requiredScope: "finance:read",
     input: z.object({ includeArchived: z.boolean().default(false) }),
     async execute(ctx, args) {
@@ -439,6 +440,7 @@ export const ledgerReadsTools: ReadTool[] = [
         limitKind: a.limitMinor === null ? null : a.type === "credit_card" ? "credit_limit" : "principal",
         includeInNetWorth: a.includeInNetWorth,
         isArchived: a.isArchived,
+        isSavings: a.isSavings,
         countsInNetWorthTotal:
           !a.isArchived && a.includeInNetWorth && a.currencyCode === netWorth.currencyCode,
       }));
@@ -809,12 +811,15 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_goals",
     title: "Goals",
     description:
-      "The Goals page: every savings goal with target and current amount (integer minor units, the goal's own currency), linked account name (null = 'Manual', tracked by hand), target date, achievedAt and createdAt. Derived exactly as the page shows them: ratio = current / target (1 when the target is 0 and there is money, else 0); percent = round(min(1, ratio) × 100); remainingMinor = max(0, target − current); achieved = achievedAt set or ratio ≥ 1; daysUntilTarget = target date − today (negative when past); pace = elapsed share of the timeline from creation to target date (null when undated) — 'where you should be by now'; behindPace = not achieved and ratio < 90% of pace.",
+      "The Goals page: every savings goal with target and current amount (integer minor units, the goal's own currency), linked account name (null = 'Manual', tracked by hand), target date, achievedAt and createdAt. Derived exactly as the page shows them: ratio = current / target (1 when the target is 0 and there is money, else 0); percent = round(min(1, ratio) × 100); remainingMinor = max(0, target − current); achieved = achievedAt set or ratio ≥ 1; daysUntilTarget = target date − today (negative when past); pace = elapsed share of the timeline from creation to target date (null when undated) — 'where you should be by now'; behindPace = not achieved and ratio < 90% of pace. monthlySaving ('pay yourself first', null when the goal has none): amountMinor and day; blocker (no_account, account_not_savings, account_archived, other_currency: why it is not in the forecast; null when it is); occurrences = recent and upcoming cycles, each with occurrenceDate, window {from,to}, expectedMinor, savedMinor (income rows and transfers into the savings account inside the window, up to today), remainingMinor = max(0, expected − saved), status SAVED (covered), OWED (current cycle, not covered: the remainder is held in the forecast today), EXPECTED (ahead: projected on its date less what arrived early), MISSED (an earlier cycle left uncovered; no longer projected). See create_goal for the full rule.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
       const goals = await listGoals(ctx.userId);
       const today = todayIso();
+      const plans = new Map(
+        (await loadSavingsPlans(ctx.userId, today, addDays(today, 45), ctx.currency)).map((plan) => [plan.goalId, plan]),
+      );
       const rows = goals.map((g) => {
         const ratio =
           g.targetAmountMinor > 0 ? g.currentAmountMinor / g.targetAmountMinor : g.currentAmountMinor > 0 ? 1 : 0;
@@ -842,6 +847,14 @@ export const ledgerReadsTools: ReadTool[] = [
           createdAt: iso(g.createdAt),
           pace: pace === null ? null : Math.round(pace * 1000) / 1000,
           behindPace: !achieved && pace !== null && ratio < pace * 0.9,
+          monthlySaving: plans.has(g.id)
+            ? {
+                amountMinor: plans.get(g.id)!.monthlyContributionMinor,
+                day: plans.get(g.id)!.contributionDay,
+                blocker: plans.get(g.id)!.blocker,
+                occurrences: plans.get(g.id)!.occurrences,
+              }
+            : null,
         };
       });
       return {

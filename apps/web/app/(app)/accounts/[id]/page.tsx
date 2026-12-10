@@ -80,6 +80,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
               <p className="text-[13px] font-medium text-ink-3">
                 {account.type === "credit_card" ? "Limit" : "Principal"} {money(account.limitMinor)}
                 {!account.includeInNetWorth ? " · off net worth" : ""}
+                {account.isSavings ? " · savings, not spendable" : ""}
               </p>
             )}
           </Panel>
@@ -92,6 +93,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
                 institution: account.institution,
                 limitMinor: account.limitMinor,
                 includeInNetWorth: account.includeInNetWorth,
+                isSavings: account.isSavings,
                 isArchived: account.isArchived,
               }}
             />
