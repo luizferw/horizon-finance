@@ -1,5 +1,5 @@
 import "server-only";
-import { and, between, eq, exists, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, between, eq, exists, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   accounts,
   balanceSnapshots,
@@ -9,6 +9,7 @@ import {
   openFinanceCardPayments,
   openFinanceConnections,
   creditCards,
+  installments,
   openFinanceSyncRuns,
   transactionMetadata,
   transactionSplits,
@@ -22,6 +23,7 @@ import {
   matchCardPayments,
   matchSelfTransfers,
   isSameOwnerCategory,
+  looksLikeCardCreditPayment,
   providerCategoryName,
   TRANSFER_CATEGORY_NAME,
   normalizeAccount,
@@ -54,17 +56,6 @@ import {
 } from "./cards";
 import type { Trx } from "./types";
 import type { SyncTrigger } from "./validators";
-
-/**
- * How far back each run re-reads.
- *
- * Pluggy's own lookback is 4-5 days for direct connectors and 7 for regulated
- * Open Finance ones, because a transaction posted over a weekend can appear days
- * late. Re-reading the same window costs nothing — `(account_id, external_id)`
- * is unique, so a row already stored is recognised, not duplicated — and it is
- * what catches a late posting and a pending charge that has since settled.
- */
-const REWINDOW_DAYS = 8;
 
 /** A run still marked `running` after this long crashed; another may claim it. */
 const STALE_CLAIM_MINUTES = 30;
@@ -286,6 +277,11 @@ export async function syncConnection(
     counts.needsReview += paired.ambiguous;
     if (paired.matched > 0) stats.cardPaymentsPaired = paired.matched;
 
+    // What pairing could not explain is a credit of the card's own — a refund,
+    // a bill paid from an account Horizon does not see — and is booked on it.
+    const credits = await bookUnmatchedCardCredits(userId, isoDay(now()));
+    if (credits.booked > 0) stats.cardCreditsBooked = credits.booked;
+
     // Bank-to-bank pairing runs after the card pass, for the same reason and on
     // the same footing: a movement between two of the user's own accounts is one
     // event stored twice, and until the pair is recognised it inflates both
@@ -299,13 +295,19 @@ export async function syncConnection(
     // has just become a transfer credits the card, and computing before it would
     // leave the card short by exactly the amount that was paid.
     const toRecompute = [
-      ...new Set([...touched, ...paired.touchedAccountIds, ...selfPaired.touchedAccountIds]),
+      ...new Set([
+        ...touched,
+        ...paired.touchedAccountIds,
+        ...selfPaired.touchedAccountIds,
+        ...credits.touchedAccountIds,
+      ]),
     ];
     if (toRecompute.length > 0) await recomputeAccountBalances(toRecompute);
 
     // Last of all, because everything above changes what the ledger contains.
-    const corrected = await reconcileDerivedOpeningBalances(userId);
-    if (corrected.length > 0) stats.openingBalanceCorrections = corrected;
+    const anchored = await reconcileDerivedOpeningBalances(userId, connectionId);
+    if (anchored.corrections.length > 0) stats.openingBalanceCorrections = anchored.corrections;
+    if (anchored.gaps.length > 0) stats.balanceGaps = anchored.gaps;
 
     // After pairing: a credit that turned out to be a transfer from another own
     // account must not settle a salary. Balances are untouched — what it retires
@@ -437,13 +439,13 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
   const context = normalizeContext();
   const config = env();
 
-  const link = await db.query.openFinanceAccountLinks.findFirst({
-    where: eq(openFinanceAccountLinks.id, args.linkId),
-  });
   const today = isoDay(args.now);
-  const from = link?.syncedThrough
-    ? addDaysIso(link.syncedThrough, -REWINDOW_DAYS)
-    : addDaysIso(today, -config.PLUGGY_BACKFILL_DAYS);
+  // The whole window, every run. Re-reading only the last few days let the
+  // ledger drift from the bank without anyone seeing it: Pluggy re-keys card
+  // parcels, withdraws charges and adds late fees weeks after the fact, and
+  // none of that was ever read again. Mirroring the full window is what makes
+  // the ledger add up to the bank's balance (see `removeVanishedRows`).
+  const from = addDaysIso(today, -config.PLUGGY_BACKFILL_DAYS);
 
   const raw = await args.client.listTransactions(args.providerAccountId, {
     dateFrom: from,
@@ -465,9 +467,14 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
   }
 
   const rows: NormalizedTransaction[] = [];
-  const paymentLegs: { providerTransactionId: string; paidAt: string; amountMinor: number }[] = [];
+  const paymentLegs: {
+    providerTransactionId: string;
+    paidAt: string;
+    amountMinor: number;
+    description: string | null;
+  }[] = [];
   for (const entry of raw) {
-    const normalized = normalizeTransaction(entry, args.kind, context);
+    const normalized = normalizeTransaction(entry, args.kind, context, args.account.currencyCode);
     if (normalized.kind === "skipped") {
       counts.skipped += 1;
       if (normalized.reason === "card_payment_leg") {
@@ -476,6 +483,7 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
           providerTransactionId: normalized.externalId,
           paidAt: normalized.date,
           amountMinor: normalized.amountMinor,
+          description: normalized.description ?? null,
         });
       } else {
         args.stats.skippedZeroAmount = (args.stats.skippedZeroAmount ?? 0) + 1;
@@ -623,6 +631,21 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
       await writeProviderMetadata(trx, written.id, row);
     }
 
+    const vanished = await removeVanishedRows(trx, {
+      accountId: args.accountId,
+      fetchedIds: new Set(raw.map((entry) => entry.id)),
+      from,
+      today,
+    });
+    if (vanished.removed > 0) {
+      args.stats.vanishedRemoved = (args.stats.vanishedRemoved ?? 0) + vanished.removed;
+      for (const id of vanished.touchedAccountIds) touchedAccountIds.add(id);
+    }
+    if (vanished.held > 0) {
+      args.stats.vanishedHeld = (args.stats.vanishedHeld ?? 0) + vanished.held;
+      counts.needsReview += vanished.held;
+    }
+
     if (args.kind === "credit") {
       // The payment legs are remembered rather than booked. They are not
       // expenses of the card (PRD R4); they are the evidence that lets the
@@ -638,13 +661,27 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
               ...leg,
             })),
           )
-          .onConflictDoNothing({
+          .onConflictDoUpdate({
             target: [
               openFinanceCardPayments.accountLinkId,
               openFinanceCardPayments.providerTransactionId,
             ],
+            // The bank may correct a credit's date or amount; the pairing and
+            // the booking read these.
+            set: {
+              paidAt: sql`excluded.paid_at`,
+              amountMinor: sql`excluded.amount_minor`,
+              description: sql`excluded.description`,
+              updatedAt: new Date(),
+            },
           });
       }
+      await removeVanishedCardCredits(trx, {
+        linkId: args.linkId,
+        fetchedIds: new Set(raw.map((entry) => entry.id)),
+        from,
+        today,
+      });
       mergeCounts(counts, await syncCardSide(trx, args, bills, rows));
     }
 
@@ -773,27 +810,33 @@ async function syncCardSide(
 }
 
 /**
- * Keep an auto-created account's ledger landing on the balance the bank reports.
+ * Anchor an auto-created account's opening balance on the bank, once; after
+ * that, only measure how far the ledger is from it.
  *
  * These accounts start empty and receive at most twelve months of history, so
  * the sum of what arrived is never the balance — the years before the window
  * are. That difference belongs in the opening balance, which is exactly what
- * that column means, rather than in an invented adjustment transaction.
+ * that column means. It is solved the first time an account syncs (or again
+ * after `opening_balance_derived_at` is cleared, as a migration does when the
+ * sync learns something that changes the ledger wholesale).
  *
- * It is re-solved on every sync rather than once. The first version solved it
- * once and that was wrong: anything which later changes what the window contains
- * — a late posting, a re-read, a bill payment that becomes a transfer — leaves
- * the old difference baked in and the account counts that money twice. The
- * provider states the true balance every run, so the correction is always
- * available; not applying it is the only way to drift.
+ * It used to be re-solved on every sync. That kept the balance right and hid
+ * every error: a lost charge, a duplicated parcel or a credit the sync threw
+ * away all went silently into the opening balance, and spending reports kept
+ * counting the wrong thing. Now the sync mirrors the bank's whole window, so
+ * the ledger is expected to add up by itself, and what it does not explain is
+ * reported as a gap (`balanceGaps`, the statement check) instead of absorbed.
  *
- * It never runs on an account the user already owned. Rewriting someone's own
- * opening balance would silently rewrite their history, so for those the
- * difference is reported as drift and left alone.
+ * A card's balance includes the parcels still to come, as the bank's does
+ * (`recomputeAccountBalances`), so the anchor is taken on that same figure.
+ *
+ * It never runs on an account the user already owned: rewriting someone's own
+ * opening balance would silently rewrite their history.
  */
-async function reconcileDerivedOpeningBalances(
-  userId: string,
-): Promise<{ accountId: string; correctionMinor: number }[]> {
+async function reconcileDerivedOpeningBalances(userId: string, connectionId: string): Promise<{
+  corrections: { accountId: string; correctionMinor: number }[];
+  gaps: { accountId: string; gapMinor: number }[];
+}> {
   const links = await db
     .select({
       accountId: openFinanceAccountLinks.accountId,
@@ -805,6 +848,9 @@ async function reconcileDerivedOpeningBalances(
     .where(
       and(
         eq(openFinanceAccountLinks.userId, userId),
+        // Only what this run just read: another connection's accounts may not
+        // be mirrored yet, and anchoring them now would bake that in.
+        eq(openFinanceAccountLinks.connectionId, connectionId),
         eq(openFinanceAccountLinks.linkMode, "auto_created"),
         isNotNull(openFinanceAccountLinks.accountId),
         isNotNull(openFinanceAccountLinks.providerBalanceMinor),
@@ -812,6 +858,7 @@ async function reconcileDerivedOpeningBalances(
     );
 
   const corrections: { accountId: string; correctionMinor: number }[] = [];
+  const gaps: { accountId: string; gapMinor: number }[] = [];
 
   for (const link of links) {
     const accountId = link.accountId!;
@@ -825,36 +872,37 @@ async function reconcileDerivedOpeningBalances(
       .where(eq(accounts.id, accountId));
     if (!account) continue;
 
-    const correctionMinor = link.providerBalanceMinor! - account.currentBalanceMinor;
-    if (correctionMinor === 0) continue;
-
-    const [earliest] = await db
-      .select({ date: sql<string | null>`min(${transactions.date})` })
-      .from(transactions)
-      .where(and(eq(transactions.accountId, accountId), isNull(transactions.deletedAt)));
-
-    await db
-      .update(accounts)
-      .set({
-        openingBalanceMinor: account.openingBalanceMinor + correctionMinor,
-        openingBalanceDate:
-          account.openingBalanceDate ??
-          (earliest?.date ? addDaysIso(earliest.date, -1) : null),
-      })
-      .where(eq(accounts.id, accountId));
-
-    await recomputeAccountBalances([accountId]);
-
-    if (!link.derivedAt) {
-      await db
-        .update(openFinanceAccountLinks)
-        .set({ openingBalanceDerivedAt: new Date() })
-        .where(eq(openFinanceAccountLinks.id, link.linkId));
+    const differenceMinor = link.providerBalanceMinor! - account.currentBalanceMinor;
+    if (link.derivedAt) {
+      gaps.push({ accountId, gapMinor: differenceMinor });
+      continue;
     }
-    corrections.push({ accountId, correctionMinor });
+
+    if (differenceMinor !== 0) {
+      const [earliest] = await db
+        .select({ date: sql<string | null>`min(${transactions.date})` })
+        .from(transactions)
+        .where(and(eq(transactions.accountId, accountId), isNull(transactions.deletedAt)));
+
+      await db
+        .update(accounts)
+        .set({
+          openingBalanceMinor: account.openingBalanceMinor + differenceMinor,
+          openingBalanceDate:
+            account.openingBalanceDate ?? (earliest?.date ? addDaysIso(earliest.date, -1) : null),
+        })
+        .where(eq(accounts.id, accountId));
+      await recomputeAccountBalances([accountId]);
+      corrections.push({ accountId, correctionMinor: differenceMinor });
+    }
+    await db
+      .update(openFinanceAccountLinks)
+      .set({ openingBalanceDerivedAt: new Date() })
+      .where(eq(openFinanceAccountLinks.id, link.linkId));
+    gaps.push({ accountId, gapMinor: 0 });
   }
 
-  return corrections;
+  return { corrections, gaps };
 }
 
 /** Legacy row types that can be the same movement as a provider row. */
@@ -1066,11 +1114,17 @@ async function writeProviderMetadata(
   if (row.billExternalId) {
     entries.push({ key: "open_finance.bill_id", value: row.billExternalId });
   }
+  if (row.billForecastMonth) {
+    entries.push({ key: "open_finance.bill_month", value: row.billForecastMonth });
+  }
   if (row.installment) {
     entries.push({
       key: "open_finance.installment",
       value: `${row.installment.number}/${row.installment.total}`,
     });
+    if (row.installment.purchaseDate) {
+      entries.push({ key: "open_finance.purchase_date", value: row.installment.purchaseDate });
+    }
   }
   if (row.cardPaymentCandidate) {
     entries.push({ key: "open_finance.card_payment_candidate", value: "true" });
@@ -1154,6 +1208,7 @@ export async function pairCardPayments(
       date: openFinanceCardPayments.paidAt,
       amountMinor: openFinanceCardPayments.amountMinor,
       id: openFinanceCardPayments.id,
+      bookedTransactionId: openFinanceCardPayments.bookedTransactionId,
     })
     .from(openFinanceCardPayments)
     .where(
@@ -1250,8 +1305,13 @@ export async function pairCardPayments(
       // marked every open leg on that card as settled by this one payment.
       await trx
         .update(openFinanceCardPayments)
-        .set({ matchedTransactionId: decision.transactionId, matchedAt: new Date() })
+        .set({ matchedTransactionId: decision.transactionId, matchedAt: new Date(), bookedTransactionId: null })
         .where(eq(openFinanceCardPayments.id, decision.legId));
+
+      // The credit was booked on the card while its outflow was missing; the
+      // transfer now credits the card, so the stand-in goes.
+      const booked = legs.find((leg) => leg.id === decision.legId)?.bookedTransactionId;
+      if (booked) await trx.delete(transactions).where(eq(transactions.id, booked));
 
       await trx
         .insert(transactionMetadata)
@@ -1400,4 +1460,216 @@ export async function pairSelfTransfers(
   }
 
   return { matched, ambiguous, touchedAccountIds: [...touchedAccountIds] };
+}
+
+/** How long a card credit waits for the paying outflow before it is booked on its own. */
+const CARD_CREDIT_GRACE_DAYS = 5;
+
+/**
+ * Remove the provider rows of one account that the bank stopped returning.
+ *
+ * The sync reads the account's whole window on every run, so a row stored
+ * earlier and absent now was withdrawn at the source: an authorization that
+ * never settled, a card parcel Pluggy re-issued under a new id (the new one is
+ * inserted by the same run), a charge reversed before it posted. Keeping it
+ * counted money the bank no longer shows — the drift the opening balance used
+ * to absorb.
+ *
+ * Deleted outright rather than soft-deleted: a soft-deleted provider id is
+ * suppressed forever (`loadSuppressedExternalIds`), and this one should come
+ * back if the bank ever sends it again. A card purchase it owned goes with it
+ * (cascade), and the re-issued row registers its own.
+ *
+ * Held instead of removed, for a person to look at: a row that paid a bill or
+ * is one leg of a transfer — both carry decisions beyond the bank's row — and
+ * everything, when more than a quarter of the window vanished at once, which
+ * is what a provider outage that returns a partial list looks like. The three
+ * days at the window's edge are left alone because the boundary can fall
+ * either side of a time zone.
+ */
+export async function removeVanishedRows(
+  trx: Trx,
+  args: { accountId: string; fetchedIds: Set<string>; from: string; today: string },
+): Promise<{ removed: number; held: number; touchedAccountIds: string[] }> {
+  const none = { removed: 0, held: 0, touchedAccountIds: [] as string[] };
+  if (args.fetchedIds.size === 0) return none;
+
+  const stored = await trx
+    .select({
+      id: transactions.id,
+      externalId: transactions.externalId,
+      type: transactions.type,
+      billId: transactions.billId,
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.accountId, args.accountId),
+        isNotNull(transactions.externalId),
+        isNull(transactions.deletedAt),
+        between(transactions.date, addDaysIso(args.from, 3), args.today),
+      ),
+    );
+  const vanished = stored.filter((row) => !args.fetchedIds.has(row.externalId!));
+  if (vanished.length === 0) return none;
+
+  if (vanished.length > Math.max(20, Math.ceil(args.fetchedIds.size * 0.25))) {
+    return { removed: 0, held: vanished.length, touchedAccountIds: [] };
+  }
+
+  const removable = vanished.filter((row) => row.type !== "transfer" && row.billId === null);
+  if (removable.length > 0) {
+    // A parcel that row had billed is owed again until its real row arrives
+    // (the re-issued one, usually in this same run). Left `billed` with no
+    // charge, it dropped out of both the ledger and the forecast.
+    await trx
+      .update(installments)
+      .set({ status: "projected", transactionId: null })
+      .where(
+        inArray(
+          installments.transactionId,
+          removable.map((row) => row.id),
+        ),
+      );
+    await trx.delete(transactions).where(
+      inArray(
+        transactions.id,
+        removable.map((row) => row.id),
+      ),
+    );
+  }
+  return {
+    removed: removable.length,
+    held: vanished.length - removable.length,
+    touchedAccountIds: [args.accountId],
+  };
+}
+
+/**
+ * Forget the card credits of one account the bank stopped returning, so a
+ * credit Pluggy re-issued under a new id is not booked twice. A matched one
+ * stays: it is the evidence behind a transfer.
+ */
+export async function removeVanishedCardCredits(
+  trx: Trx,
+  args: { linkId: string; fetchedIds: Set<string>; from: string; today: string },
+): Promise<string[]> {
+  if (args.fetchedIds.size === 0) return [];
+  const stored = await trx
+    .select({
+      id: openFinanceCardPayments.id,
+      providerTransactionId: openFinanceCardPayments.providerTransactionId,
+      bookedTransactionId: openFinanceCardPayments.bookedTransactionId,
+    })
+    .from(openFinanceCardPayments)
+    .where(
+      and(
+        eq(openFinanceCardPayments.accountLinkId, args.linkId),
+        isNull(openFinanceCardPayments.matchedTransactionId),
+        between(openFinanceCardPayments.paidAt, addDaysIso(args.from, 3), args.today),
+      ),
+    );
+  const gone = stored.filter((leg) => !args.fetchedIds.has(leg.providerTransactionId));
+  if (gone.length === 0) return [];
+  const booked = gone.map((leg) => leg.bookedTransactionId).filter((id): id is string => id !== null);
+  if (booked.length > 0) await trx.delete(transactions).where(inArray(transactions.id, booked));
+  await trx.delete(openFinanceCardPayments).where(
+    inArray(
+      openFinanceCardPayments.id,
+      gone.map((leg) => leg.id),
+    ),
+  );
+  return gone.map((leg) => leg.providerTransactionId);
+}
+
+/**
+ * Book on the card the credits no paying account explains.
+ *
+ * A credit on a card is first held back as the card side of a bill payment
+ * (PRD R4): the bank's outflow is what gets booked, as a transfer to the card.
+ * But not every credit has that outflow in a connected account — a refund, a
+ * cashback, an IOF reversal, a bill paid from an account Horizon does not see.
+ * Dropping those left the card owing money it had been credited, and the
+ * opening balance silently made up the difference. After a grace period for
+ * the paying side to arrive, such a credit is booked on the card as income,
+ * under its own provider id; if the outflow turns up later after all,
+ * `pairCardPayments` replaces the booked row with the transfer.
+ */
+export async function bookUnmatchedCardCredits(
+  userId: string,
+  today: string,
+): Promise<{ booked: number; touchedAccountIds: string[] }> {
+  const cutoff = addDaysIso(today, -CARD_CREDIT_GRACE_DAYS);
+  const legs = await db
+    .select({
+      id: openFinanceCardPayments.id,
+      accountId: openFinanceCardPayments.accountId,
+      providerTransactionId: openFinanceCardPayments.providerTransactionId,
+      paidAt: openFinanceCardPayments.paidAt,
+      amountMinor: openFinanceCardPayments.amountMinor,
+      description: openFinanceCardPayments.description,
+      currencyCode: accounts.currencyCode,
+    })
+    .from(openFinanceCardPayments)
+    .innerJoin(accounts, eq(accounts.id, openFinanceCardPayments.accountId))
+    .where(
+      and(
+        eq(openFinanceCardPayments.userId, userId),
+        isNull(openFinanceCardPayments.matchedTransactionId),
+        isNull(openFinanceCardPayments.bookedTransactionId),
+        lte(openFinanceCardPayments.paidAt, cutoff),
+      ),
+    );
+
+  const touched = new Set<string>();
+  for (const leg of legs) {
+    const description = leg.description?.trim() || "Card credit";
+    // A bill paid from an account Horizon does not see is money moving between
+    // the user's own pockets, not income: booked as an adjustment it moves the
+    // card's balance and no report. A refund or a cashback is money coming in.
+    const type = looksLikeCardCreditPayment(description) ? "adjustment" : "income";
+    await db.transaction(async (trx) => {
+      const [written] = await trx
+        .insert(transactions)
+        .values({
+          userId,
+          accountId: leg.accountId!,
+          type,
+          status: "posted",
+          date: leg.paidAt,
+          amountMinor: leg.amountMinor,
+          currencyCode: leg.currencyCode,
+          description,
+          rawDescription: description,
+          externalId: leg.providerTransactionId,
+          importHash: computeImportHash({
+            accountId: leg.accountId!,
+            date: leg.paidAt,
+            amountMinor: leg.amountMinor,
+            description,
+          }),
+        })
+        .onConflictDoUpdate({
+          target: [transactions.accountId, transactions.externalId],
+          targetWhere: sql`external_id IS NOT NULL AND deleted_at IS NULL`,
+          set: { amountMinor: leg.amountMinor, date: leg.paidAt, updatedAt: new Date() },
+        })
+        .returning({ id: transactions.id });
+      if (!written) return;
+      await trx
+        .insert(transactionSplits)
+        .values({ transactionId: written.id, amountMinor: leg.amountMinor, sortOrder: 0 })
+        .onConflictDoNothing();
+      await trx
+        .insert(transactionMetadata)
+        .values({ transactionId: written.id, key: "open_finance.card_credit", value: leg.id })
+        .onConflictDoNothing();
+      await trx
+        .update(openFinanceCardPayments)
+        .set({ bookedTransactionId: written.id })
+        .where(eq(openFinanceCardPayments.id, leg.id));
+    });
+    touched.add(leg.accountId!);
+  }
+  return { booked: legs.length, touchedAccountIds: [...touched] };
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import {
   accounts,
   billPayments,
@@ -12,10 +12,10 @@ import {
   financialReserves,
   installmentPlans,
   installments,
-  openFinanceAccountLinks,
   projectedEvents,
   purchaseItems,
   purchasePlans,
+  transactionMetadata,
   transactions,
 } from "@horizon/db";
 import { addDays, monthRange, todayIso } from "@horizon/domain";
@@ -55,6 +55,7 @@ import {
 } from "@horizon/planning";
 import { loadBudgetConsumption, type BudgetConsumption } from "./budget-consumption";
 import { loadCardContext, toEnginePaymentOption } from "./simulation";
+import { getBalanceGaps, type BalanceGap } from "@/modules/open-finance/queries";
 
 const CONFIDENCE: Record<string, Confidence> = {
   actual: "ACTUAL",
@@ -175,6 +176,8 @@ export async function getFinancePosition(userId: string): Promise<FinancePositio
 }
 
 export interface StatementCheck {
+  /** Per Open Finance account (cards included): what the ledger does not explain, and since when. */
+  balanceGaps: BalanceGap[];
   asOf: string;
   accounts: (StatementCheckResult & { name: string; currencyCode: string })[];
   /** Recurring occurrences awaiting a person's choice between several bank rows. */
@@ -190,16 +193,12 @@ export interface StatementCheck {
  */
 export async function getStatementCheck(userId: string): Promise<StatementCheck> {
   const asOf = todayIso();
-  const [liquid, snapshots, autoLinks, { rules, reconciliation }] = await Promise.all([
+  const [liquid, snapshots, { rules, reconciliation }, balanceGaps] = await Promise.all([
     loadLiquidAccounts(userId),
     loadLatestSnapshots(userId, asOf),
-    db
-      .select({ accountId: openFinanceAccountLinks.accountId })
-      .from(openFinanceAccountLinks)
-      .where(and(eq(openFinanceAccountLinks.userId, userId), eq(openFinanceAccountLinks.linkMode, "auto_created"))),
     loadRecurringReconciliation(userId, asOf),
+    getBalanceGaps(userId),
   ]);
-  const anchored = new Set(autoLinks.map((link) => link.accountId));
   const results = checkAgainstStatement(
     liquid.map((account) => {
       const snapshot = snapshots.get(account.id);
@@ -209,7 +208,9 @@ export async function getStatementCheck(userId: string): Promise<StatementCheck>
         statement: snapshot
           ? { amountMinor: snapshot.amountMinor, observedAt: snapshot.observedAt, source: snapshot.source }
           : undefined,
-        anchoredToStatement: anchored.has(account.id),
+        // Open Finance accounts are anchored once, not re-solved every sync,
+        // so they are compared like any other: a difference is real.
+        anchoredToStatement: false,
       };
     }),
     reconciliation,
@@ -218,6 +219,7 @@ export async function getStatementCheck(userId: string): Promise<StatementCheck>
   const ruleName = new Map(rules.map((rule) => [rule.id, rule.name]));
   return {
     asOf,
+    balanceGaps,
     accounts: results.map((result, index) => ({
       ...result,
       name: liquid[index]!.name,
@@ -1433,19 +1435,40 @@ export interface DerivedLedgerCycle {
  * approximated twice: without it, a card's debt is invisible to whichever
  * caller skips this step.
  */
+function withDayOf(month: string, day: number): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year!, monthNumber!, 0)).getUTCDate();
+  return `${month}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+}
+
+/** The statement whose bill falls due in `dueMonth` (`YYYY-MM`). */
+function cycleForDueMonth(dueMonth: string, closingDay: number, dueDay: number) {
+  const dueAt = withDayOf(dueMonth, dueDay);
+  const statementMonth = statementMonthForDueDate(dueAt, closingDay, dueDay);
+  return { statementMonth, closesAt: withDayOf(statementMonth, closingDay), dueAt };
+}
+
 async function deriveLedgerCycles(
   userId: string,
   card: { id: string; accountId: string; defaultClosingDay: number; defaultDueDay: number },
 ): Promise<Map<string, DerivedLedgerCycle>> {
   const [ownRows, incomingTransfers] = await Promise.all([
-    db.query.transactions.findMany({
-      where: and(
-        eq(transactions.userId, userId),
-        eq(transactions.accountId, card.accountId),
-        isNull(transactions.deletedAt),
+    db
+      .select({
+        date: transactions.date,
+        amountMinor: transactions.amountMinor,
+        // The issuer's own word on which bill a charge lands on, when it gives
+        // one: a parcel listed ahead of its bill is dated the day of purchase.
+        billMonth: sql<string | null>`(select m.value from ${transactionMetadata} m where m.transaction_id = ${transactions.id} and m.key = 'open_finance.bill_month')`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.accountId, card.accountId),
+          isNull(transactions.deletedAt),
+        ),
       ),
-      columns: { date: true, amountMinor: true },
-    }),
     // Paying the bill from a bank account is a transfer, and a transfer is one
     // row on the *source* account — its destination leg is derived, never
     // stored (PRD R5). Reading only rows whose `accountId` is the card
@@ -1462,8 +1485,10 @@ async function deriveLedgerCycles(
   ]);
 
   const byMonth = new Map<string, DerivedLedgerCycle>();
-  const post = (date: string, chargeMinor: number, creditMinor: number) => {
-    const cycle = nominalCycleFor(date, card.defaultClosingDay, card.defaultDueDay);
+  const post = (date: string, chargeMinor: number, creditMinor: number, billMonth?: string | null) => {
+    const cycle = billMonth
+      ? cycleForDueMonth(billMonth, card.defaultClosingDay, card.defaultDueDay)
+      : nominalCycleFor(date, card.defaultClosingDay, card.defaultDueDay);
     const existing = byMonth.get(cycle.statementMonth) ?? {
       closesAt: cycle.closesAt,
       dueAt: cycle.dueAt,
@@ -1476,8 +1501,8 @@ async function deriveLedgerCycles(
   };
 
   for (const entry of ownRows) {
-    if (entry.amountMinor < 0) post(entry.date, -entry.amountMinor, 0);
-    else post(entry.date, 0, entry.amountMinor);
+    if (entry.amountMinor < 0) post(entry.date, -entry.amountMinor, 0, entry.billMonth);
+    else post(entry.date, 0, entry.amountMinor, entry.billMonth);
   }
   // The stored leg is the outflow from the payer; on the card it is a credit.
   for (const entry of incomingTransfers) post(entry.date, 0, Math.abs(entry.amountMinor));

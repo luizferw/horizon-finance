@@ -437,7 +437,7 @@ const readTools: ReadTool[] = [
     name: "get_statement_check",
     title: "Ledger against the bank's balance",
     description:
-      "Per liquid account, the ledger balance (accounts.currentBalanceMinor, the sum of ledger-status transactions plus the opening balance) against the institution's latest reported balance (the newest balance snapshot on or before today, e.g. from Open Finance). status: MATCHES (equal), DIVERGES, NO_STATEMENT (no observed balance — never assumed to match). differenceMinor = statement − ledger: negative means the ledger counts more than the bank, the shape of a credit counted twice. suspectedDuplicates lists recurring occurrences (a salary, a rent) that one row settled and further ledger rows on the same account, inside the same date window and amount tolerance, also claim — transactionIds[0] is the settling row. anchoredToStatement accounts (created by Open Finance) have their opening balance re-solved to the bank's number every sync, so they always MATCH and a double count shows only in suspectedDuplicates. needsReview lists occurrences several bank rows could each settle; none was chosen (PRD §14). Nothing here changes data. See get_methodology.recurringReconciliation.",
+      "Per liquid account, the ledger balance (accounts.currentBalanceMinor, the sum of ledger-status transactions plus the opening balance) against the institution's latest reported balance (the newest balance snapshot on or before today, e.g. from Open Finance). status: MATCHES (equal), DIVERGES, NO_STATEMENT (no observed balance — never assumed to match). differenceMinor = statement − ledger: negative means the ledger counts more than the bank, the shape of a credit counted twice. suspectedDuplicates lists recurring occurrences (a salary, a rent) that one row settled and further ledger rows on the same account, inside the same date window and amount tolerance, also claim — transactionIds[0] is the settling row. Open Finance accounts have their opening balance anchored on the bank once (on their first sync), never re-solved, so a DIVERGES there is a real missing, extra or changed transaction. balanceGaps covers every Open Finance account, cards included: gapMinor = bank balance − ledger after the latest sync (a card's ledger counts the parcels still to come, as the bank does), since = when the current non-zero run began, persistent = it lasted over 48 hours (a shorter gap is usually Pluggy publishing balance and transactions at different moments). needsReview lists occurrences several bank rows could each settle; none was chosen (PRD §14). Nothing here changes data. See get_methodology.recurringReconciliation.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -458,6 +458,14 @@ const readTools: ReadTool[] = [
             reasons: account.reasons,
           })),
           needsReview: check.needsReview,
+          balanceGaps: check.balanceGaps.map((gap) => ({
+            accountId: gap.accountId,
+            name: gap.name,
+            currency: gap.currencyCode,
+            gapMinor: gap.gapMinor,
+            since: gap.since,
+            persistent: gap.persistent,
+          })),
         },
       };
     },
@@ -822,7 +830,7 @@ const writeTools: WriteTool[] = [
     name: "run_rule",
     title: "Run rule now",
     description:
-      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, rename_merchant sets the merchant; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
+      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, rename_merchant sets the merchant, link_bill (a bill's auto-pay rule, written by create_bill/update_bill autoPayText) marks the bill paid occurrence by occurrence with the earliest unlinked outgoing match inside each occurrence's window, counting each occurrence settled as one applied; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
     risk: "sensitive",
     requiredScope: "rules:write",
     input: z.object({ id: z.string().uuid() }),

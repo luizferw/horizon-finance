@@ -88,11 +88,18 @@ describe("PRD §83 scenario", () => {
 
     expect(hardReserveMinor).toBeGreaterThan(0);
     expect(result.hardReserveMinor).toBe(hardReserveMinor);
-    expect(result.safeToSpendMinor).toBeGreaterThanOrEqual(0);
     expect(Number.isInteger(result.safeToSpendMinor)).toBe(true);
-    expect(result.safeToSpendMinor).toBe(
-      result.hardReserveViolated ? 0 : result.minimumBalanceMinor - hardReserveMinor,
-    );
+
+    // Paying cash today must survive the whole horizon: its room is the
+    // trough above the reserve (negative when the forecast is already below it).
+    const cash = result.options.find((option) => option.cardId === null)!;
+    expect(cash.amountMinor).toBe(result.minimumBalanceMinor - hardReserveMinor);
+    // A card charge leaves on its statement's due date, so only what comes
+    // after constrains it — never less room than cash.
+    for (const option of result.options) expect(option.amountMinor).toBeGreaterThanOrEqual(cash.amountMinor);
+    // The headline is the best route, and it says which one.
+    expect(result.safeToSpendMinor).toBe(Math.max(...result.options.map((option) => option.amountMinor)));
+    expect(result.bestOption.amountMinor).toBe(result.safeToSpendMinor);
   });
 
   it("lists upcoming commitments as outflows carrying provenance", async () => {
@@ -178,7 +185,10 @@ describe("PRD §83 scenario", () => {
 
     expect(simulation.totalCostMinor).toBe(250_000);
     expect(simulation.immediateImpactMinor).toBe(250_000);
-    expect(simulation.safeToSpendBeforeMinor).toBe(before.safeToSpendMinor);
+    // A Pix leaves today, so the simulation measures it against the cash
+    // route, floored at zero as the planning engine reports it.
+    const cash = before.options.find((option) => option.cardId === null)!;
+    expect(simulation.safeToSpendBeforeMinor).toBe(Math.max(0, cash.amountMinor));
     // A simulation is a question, not a change.
     expect(after.safeToSpendMinor).toBe(before.safeToSpendMinor);
     expect(simulation.reasons.length).toBeGreaterThan(0);

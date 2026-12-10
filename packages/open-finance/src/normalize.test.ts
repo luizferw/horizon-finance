@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  looksLikeCardCreditPayment,
   accountKindOf,
   amountToMinor,
   brazilianCalendarDay,
@@ -175,7 +176,28 @@ describe("normalizeTransaction", () => {
       reason: "card_payment_leg",
       date: "2026-03-10",
       amountMinor: 100000,
+      description: "Padaria",
     });
+  });
+
+  it("books a charge in another currency at what the account paid", () => {
+    const usd = normalizeTransaction(
+      transaction({ amount: 47.88, currencyCode: "USD", amountInAccountCurrency: 258.03 }),
+      "credit",
+      context,
+      "BRL",
+    );
+    expect(usd).toMatchObject({ kind: "transaction", amountMinor: -25803, currencyCode: "BRL" });
+  });
+
+  it("ignores amountInAccountCurrency when the charge is already in the account's currency", () => {
+    const brl = normalizeTransaction(
+      transaction({ amount: 10, currencyCode: "BRL", amountInAccountCurrency: 10 }),
+      "credit",
+      context,
+      "BRL",
+    );
+    expect(brl).toMatchObject({ amountMinor: -1000, currencyCode: "BRL" });
   });
 
   it("skips a zero amount, which no ledger sign check would accept", () => {
@@ -362,6 +384,22 @@ describe("normalizeBill", () => {
     const open = normalizeBill({ ...bill, payments: [] } as PluggyBill, context);
     expect(open).toMatchObject({ isPaid: false, paidAt: null });
   });
+
+  it("does not take the previous statement's payment as this one's", () => {
+    const carried = normalizeBill(
+      { ...bill, payments: [{ paymentDate: "2023-08-15T00:00:00.000Z", amount: 12 }] } as PluggyBill,
+      context,
+    );
+    expect(carried).toMatchObject({ isPaid: false, paidAt: null });
+  });
+
+  it("leaves a partly paid bill open", () => {
+    const partial = normalizeBill(
+      { ...bill, payments: [{ paymentDate: "2023-09-14T00:00:00.000Z", amount: 5000 }] } as PluggyBill,
+      context,
+    );
+    expect(partial.isPaid).toBe(false);
+  });
 });
 
 describe("statusFor", () => {
@@ -390,5 +428,51 @@ describe("normalizeAccount provider type", () => {
     expect(normalized.providerType).toBe("INVESTMENT");
     // `kind` stays coarse because it only drives the sign convention.
     expect(normalized.kind).toBe("bank");
+  });
+});
+
+describe("looksLikeCardCreditPayment", () => {
+  it("reads the ways issuers name a bill being paid", () => {
+    for (const text of ["Pagamento recebido", "PAGAMENTO ON LINE", "DEB. AUTOM. DE FATURA EM C/C", "Pagamentos Validos Normais", "PAGAMENTO DE FATURA"]) {
+      expect(looksLikeCardCreditPayment(text)).toBe(true);
+    }
+  });
+
+  it("leaves money coming back alone", () => {
+    for (const text of ["RESGATE PONTOS", "EST IOF PARC ADICIONAL", "shein   shein.com", "Crédito de atraso", "REV JUROS PROJETADOS"]) {
+      expect(looksLikeCardCreditPayment(text)).toBe(false);
+    }
+  });
+});
+
+describe("the issuer's purchase facts on a parcel", () => {
+  it("reads the purchase date as written, so every parcel of one purchase agrees", () => {
+    const first = normalizeTransaction(
+      transaction({
+        amount: 10,
+        creditCardMetadata: { installmentNumber: 1, totalInstallments: 3, purchaseDate: "2026-06-10T02:15:00.000Z" },
+      }),
+      "credit",
+      context,
+    );
+    const later = normalizeTransaction(
+      transaction({
+        amount: 10,
+        creditCardMetadata: { installmentNumber: 2, totalInstallments: 3, purchaseDate: "2026-06-10T00:00:00.000Z" },
+      }),
+      "credit",
+      context,
+    );
+    expect(first).toMatchObject({ installment: { purchaseDate: "2026-06-10" } });
+    expect(later).toMatchObject({ installment: { purchaseDate: "2026-06-10" } });
+  });
+
+  it("carries the bill month the issuer forecasts for a parcel listed early", () => {
+    const early = normalizeTransaction(
+      transaction({ amount: 31.24, creditCardMetadata: { installmentNumber: 3, totalInstallments: 4, billForecastDate: "2027-03" } }),
+      "credit",
+      context,
+    );
+    expect(early).toMatchObject({ billForecastMonth: "2027-03" });
   });
 });

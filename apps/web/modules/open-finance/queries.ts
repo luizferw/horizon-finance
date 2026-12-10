@@ -105,3 +105,72 @@ export async function listLinkTargets(userId: string) {
     .where(and(eq(accounts.userId, userId), eq(accounts.isArchived, false)))
     .orderBy(accounts.name);
 }
+
+/** How long a gap may last before it is more than Pluggy's own update lag. */
+const GAP_GRACE_HOURS = 48;
+
+export interface BalanceGap {
+  accountId: string;
+  name: string;
+  currencyCode: string;
+  /** Bank balance minus the ledger after the latest sync; positive: the bank shows more. */
+  gapMinor: number;
+  /** When the current run of non-zero gaps began. */
+  since: string;
+  /** Lasted past the grace: a missing, extra or changed transaction, not lag. */
+  persistent: boolean;
+}
+
+/**
+ * What the ledger does not explain, per Open Finance account.
+ *
+ * Every sync records, for the accounts it read, the bank's balance minus the
+ * ledger (`stats.balanceGaps`). The opening balance is anchored once, so that
+ * figure is zero whenever every movement is accounted for. A gap right after a
+ * sync is usually Pluggy publishing the balance and the transactions at
+ * different moments, and it closes on the next run; one that outlives
+ * `GAP_GRACE_HOURS` is reported as persistent.
+ */
+export async function getBalanceGaps(userId: string, now: Date = new Date()): Promise<BalanceGap[]> {
+  const runs = await db
+    .select({ startedAt: openFinanceSyncRuns.startedAt, stats: openFinanceSyncRuns.stats })
+    .from(openFinanceSyncRuns)
+    .where(eq(openFinanceSyncRuns.userId, userId))
+    .orderBy(desc(openFinanceSyncRuns.startedAt))
+    .limit(300);
+
+  // Newest first: the first figure seen per account is the current one, and
+  // the run of non-zero gaps continues back until a zero (or the account's
+  // first anchored run) breaks it.
+  const state = new Map<string, { gapMinor: number; since: Date; open: boolean }>();
+  for (const run of runs) {
+    for (const entry of run.stats.balanceGaps ?? []) {
+      const current = state.get(entry.accountId);
+      if (!current) {
+        state.set(entry.accountId, { gapMinor: entry.gapMinor, since: run.startedAt, open: entry.gapMinor !== 0 });
+      } else if (current.open) {
+        if (entry.gapMinor === 0) current.open = false;
+        else current.since = run.startedAt;
+      }
+    }
+  }
+
+  const open = [...state].filter(([, value]) => value.gapMinor !== 0);
+  if (open.length === 0) return [];
+  const rows = await db
+    .select({ id: accounts.id, name: accounts.name, currencyCode: accounts.currencyCode })
+    .from(accounts)
+    .where(and(eq(accounts.userId, userId), eq(accounts.isArchived, false)));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  return open
+    .filter(([accountId]) => byId.has(accountId))
+    .map(([accountId, value]) => ({
+      accountId,
+      name: byId.get(accountId)!.name,
+      currencyCode: byId.get(accountId)!.currencyCode,
+      gapMinor: value.gapMinor,
+      since: value.since.toISOString(),
+      persistent: now.getTime() - value.since.getTime() >= GAP_GRACE_HOURS * 3_600_000,
+    }));
+}

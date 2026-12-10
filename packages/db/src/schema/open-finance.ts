@@ -28,6 +28,7 @@ import { sql } from "drizzle-orm";
 import { users } from "./auth";
 import { accounts } from "./accounts";
 import { creditCards } from "./finance";
+import { transactions } from "./transactions";
 import { encryptedText, timestamps } from "./helpers";
 
 /** How a provider account came to be attached to a Horizon account. */
@@ -60,8 +61,23 @@ export interface OpenFinanceSyncStats {
   recurringOccurrencesSettled?: number;
   /** Pending recurring drafts retired because the bank's own row settled them. */
   recurringDraftsSuperseded?: number;
-  /** Opening balances re-solved so an auto-created account lands on the bank's number. */
+  /**
+   * Opening balances anchored so an auto-created account lands on the bank's
+   * number. Done once per account (or again after a reset), never per sync.
+   */
   openingBalanceCorrections?: { accountId: string; correctionMinor: number }[];
+  /**
+   * Bank balance minus the ledger, per anchored account, after this run. Zero
+   * when every movement is accounted for; a gap that outlives Pluggy's own
+   * update lag is a missing, extra or changed transaction.
+   */
+  balanceGaps?: { accountId: string; gapMinor: number }[];
+  /** Provider rows the bank stopped returning, removed from the ledger. */
+  vanishedRemoved?: number;
+  /** Vanished rows left alone: linked to a bill payment, a transfer, or too many at once. */
+  vanishedHeld?: number;
+  /** Card credits no paying account explained, booked on the card as income. */
+  cardCreditsBooked?: number;
   /** Provider categories this build has no Portuguese name for — a gap worth filling. */
   unmappedCategories?: string[];
   /** Mapped names this user has no category row for, so nothing was assigned. */
@@ -204,6 +220,17 @@ export const openFinanceCardPayments = pgTable("open_finance_card_payments", {
   /** The bank-side transaction turned into a transfer by this leg, once matched. */
   matchedTransactionId: uuid("matched_transaction_id"),
   matchedAt: timestamp("matched_at", { withTimezone: true }),
+  /** What the bank called the credit ("Pagamento recebido", "Estorno …"). */
+  description: text("description"),
+  /**
+   * A credit no paying account explains — a refund, a cashback, a bill paid
+   * from an account Horizon does not see — is booked on the card as income so
+   * the card's ledger still adds up; this is that row. Cleared (and the row
+   * deleted) if the paying outflow turns up after all.
+   */
+  bookedTransactionId: uuid("booked_transaction_id").references(() => transactions.id, {
+    onDelete: "set null",
+  }),
   ...timestamps,
 }, (t) => [
   check("open_finance_card_payments_amount_positive", sql`${t.amountMinor} > 0`),

@@ -59,9 +59,14 @@ Por conexão:
    expirado encerra o run **sem escrever nada**. Nesses estados os endpoints de dados
    voltam vazios, e vazio nunca pode ser lido como "apagaram tudo".
 3. **Contas.** Cada conta do provedor é vinculada a uma conta do Horizon — ver abaixo.
-4. **Transações.** Janela de `synced_through - 8 dias` até hoje (ou 12 meses no primeiro
-   run). A releitura é de graça porque `(account_id, external_id)` é único, e é ela que
-   pega lançamento postado com atraso e autorização que virou fato.
+4. **Transações.** A janela inteira (`PLUGGY_BACKFILL_DAYS`, 365 dias) em **todo** run, e o
+   ledger espelha o que veio: o que falta é inserido, o que mudou é atualizado e o que o banco
+   **parou de devolver** é removido (`removeVanishedRows`). Reler só os últimos 8 dias deixava o
+   ledger divergir sem ninguém ver: o Pluggy troca o id de parcelas de cartão, retira cobranças
+   e acrescenta juros e IOF semanas depois. Ficam de fora da remoção, para revisão: linha que
+   pagou uma bill, perna de transferência, e tudo quando mais de 25% da janela some de uma vez
+   (cara de lista parcial do provedor). Cobrança em outra moeda entra pelo
+   `amountInAccountCurrency`, o valor que a conta pagou.
 5. **Saldo.** Vai para `balance_snapshots` com `source = 'pluggy'` e a data de observação
    **do provedor** — é isso que faz o frescor exibido ser verdade (R8).
 6. **Cartões.** Faturas viram ciclos com `confirmed_total_minor`; parcelas viram planos.
@@ -97,7 +102,7 @@ Em conta bancária, positivo é entrada. Em cartão, positivo é **compra** e ne
 
 ### O pagamento da fatura
 
-A perna do cartão nunca é lançada: um pagamento de fatura não é despesa do cartão (R4).
+A perna do cartão não é lançada como despesa: um pagamento de fatura não é despesa do cartão (R4).
 Ela é **lembrada** em `open_finance_card_payments`, e é essa lembrança que permite
 reconhecer a saída correspondente na conta pagadora.
 
@@ -119,25 +124,42 @@ A categoria é zerada na conversão: transferência entre contas próprias não 
 despesa (R5), então qualquer categoria que uma regra tenha adivinhado está errada por
 definição.
 
-### Saldo de abertura é resolvido de trás para frente, e a cada sync
+### Créditos do cartão sem saída correspondente são lançados no cartão
+
+Nem todo crédito num cartão tem uma saída numa conta conectada: estorno, cashback, devolução
+de IOF, fatura paga de uma conta que o Horizon não vê. Descartá-los deixava o cartão devendo
+um dinheiro que já tinha sido creditado (o Santander teve R$ 8.825 assim em 2026). Depois de
+5 dias sem par, o crédito é lançado no cartão como receita, com o próprio id do provedor
+(`bookUnmatchedCardCredits`, `open_finance_card_payments.booked_transaction_id`). Se a saída
+aparecer depois, o pareamento troca o lançamento pela transferência.
+
+### Saldo do cartão inclui as parcelas que ainda não vieram
+
+O saldo que o banco informa para um cartão é o **limite usado**: uma compra em 21x soma as 21
+parcelas no dia da compra. Alguns emissores listam todas as parcelas de uma vez (Inter), outros
+uma por fatura (Santander). `recomputeAccountBalances` desconta, por compra (descrição do banco +
+número de parcelas), as parcelas depois da maior já listada, ao valor dela — lido das próprias
+linhas, não dos planos de parcelamento, que são modelo de previsão.
+
+### Saldo de abertura é ancorado uma vez; depois, a diferença é medida
 
 Doze meses de histórico não somam um saldo construído em anos. Numa conta **criada** pelo
 sync, a diferença vai para `opening_balance_minor` — que é o que essa coluna significa — em
 vez de virar transação de ajuste inventada.
 
-É recalculado em **todo** sync, não uma vez só. A primeira versão resolvia uma vez e isso
-estava errado: qualquer coisa que depois mude o conteúdo da janela — um lançamento que
-chega atrasado, uma releitura, um pagamento de fatura que vira transferência — deixa a
-diferença antiga congelada e a conta passa a contar aquele dinheiro duas vezes. Foi
-exatamente o que aconteceu quando o pareamento entrou: o saldo do cartão ficou **positivo**
-e a tela de cartões mostrou limite todo disponível num cartão que devia R$ 10 mil.
+É resolvido **uma vez**, no primeiro sync da conta (`opening_balance_derived_at`), ou de novo
+quando uma migração limpa esse marcador porque o sync mudou o ledger por inteiro (a 0021 fez
+isso ao passar a espelhar a janela). Já foi recalculado em todo sync: mantinha o saldo certo e
+escondia todo erro — cobrança perdida, parcela duplicada, crédito descartado iam para o saldo
+de abertura em silêncio, e os relatórios seguiam somando o errado.
 
-O provedor informa o saldo verdadeiro a cada run, então a correção está sempre disponível;
-não aplicá-la é a única forma de divergir. Cada correção fica registrada em
-`stats.openingBalanceCorrections` do run.
+Agora cada run grava `stats.balanceGaps` (saldo do banco − ledger) das contas que leu. Zero é o
+normal. Diferença logo depois de um sync costuma ser o Pluggy publicando saldo e transações em
+momentos diferentes e fecha no run seguinte; a que passa de 48 h aparece em Contas e no
+`get_statement_check` (`getBalanceGaps`).
 
 **Nunca** roda em conta que já era sua: reescrever o saldo inicial de alguém reescreve o
-histórico dela. Nessas, a diferença é reportada como drift e nada é tocado.
+histórico dela. Nessas, a diferença é reportada e nada é tocado.
 
 ### Contas duplicadas
 
@@ -164,6 +186,20 @@ Como a parcela é reconhecida, por que uma parcela relida pela janela nunca abre
 a extensão do plano para trás quando uma parcela anterior chega depois, e a fusão de planos
 duplicados que roda a cada sync (`repairInstallmentPlans`, contada em `installmentPlansMerged`
 e `installmentParcelsLinked` nas stats do run): DOMAIN.md, "Parcelas".
+
+Quando o emissor manda `creditCardMetadata.purchaseDate` (gravado em
+`open_finance.purchase_date`), a compra é identificada por **data da compra + número de
+parcelas + descrição do banco**, sem depender da data de cada parcela nem do valor. As datas
+das parcelas não servem: o Inter lista parcelas futuras adiantadas (todas no dia da compra, ou
+todas numa fatura quando antecipadas), e o Pix parcelado cobra valor diferente a cada mês. A
+data é lida como o emissor escreveu, sem converter fuso: a parcela 1 vem com hora e as outras
+com meia-noite UTC, e converter jogava as outras para o dia anterior. A descrição separa a
+compra dos juros dela (`JUROS PARCELADO` tem a mesma data e o mesmo prazo do Pix parcelado).
+`billForecastDate` (gravado em `open_finance.bill_month`) diz em que fatura uma parcela listada
+cedo cai, e é ele que decide o ciclo derivado e o vencimento da parcela. Uma parcela cuja
+linha some do banco volta a `projected`. Parcela ainda por vir custa o valor da última que o
+emissor cobrou (não o total dividido na abertura do plano), e o sufixo "2/6" que alguns emissores
+põem na descrição é ignorado ao identificar a compra.
 
 ### Dias do cartão
 

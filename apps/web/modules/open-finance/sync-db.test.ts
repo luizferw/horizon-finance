@@ -268,8 +268,15 @@ describe("credit cards", () => {
           "prov-card": [
             // Positive on a card is a purchase.
             tx({ id: "c1", accountId: "prov-card", amount: 80, description: "Mercado" }),
-            // Negative is the cardholder settling the bill (PRD R4).
-            tx({ id: "c2", accountId: "prov-card", amount: -500, description: "Pagamento" }),
+            // Negative is the cardholder settling the bill (PRD R4). Yesterday:
+            // still inside the wait for the paying outflow, so nothing books.
+            tx({
+              id: "c2",
+              accountId: "prov-card",
+              amount: -500,
+              description: "Pagamento",
+              date: "2026-03-09T12:00:00.000Z",
+            }),
           ],
         },
       }),
@@ -290,6 +297,178 @@ describe("credit cards", () => {
     // A card's open bill is a debt, so the balance is negative in Horizon even
     // though Pluggy reports it as a positive amount owed.
     expect(account?.currentBalanceMinor).toBe(-25000);
+  });
+});
+
+describe("card credits no paying account explains", () => {
+  it("are booked on the card as income once the wait is over", async () => {
+    const connectionId = await freshConnection();
+    const summary = await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({
+        accounts: [cardAccount()],
+        transactions: {
+          "prov-card": [
+            tx({ id: "k1", accountId: "prov-card", amount: 80, description: "Mercado" }),
+            // A refund, or a bill paid from an account Horizon does not see.
+            tx({ id: "k2", accountId: "prov-card", amount: -30, description: "Estorno Mercado", date: "2026-03-01T12:00:00.000Z" }),
+          ],
+        },
+      }),
+      now: NOW,
+    });
+
+    const rows = await db
+      .select({ type: transactions.type, amountMinor: transactions.amountMinor, description: transactions.description })
+      .from(transactions)
+      .where(eq(transactions.userId, userId));
+    expect(rows).toContainEqual({ type: "income", amountMinor: 3000, description: "Estorno Mercado" });
+    const [run] = await db.select({ stats: openFinanceSyncRuns.stats }).from(openFinanceSyncRuns).where(eq(openFinanceSyncRuns.id, summary.runId!));
+    expect(run!.stats.cardCreditsBooked).toBe(1);
+    // Booked or not, the card still lands on the bank's figure.
+    expect((await accountFor("prov-card"))?.currentBalanceMinor).toBe(-25000);
+  });
+
+  it("give way to the transfer when the paying outflow turns up later", async () => {
+    const connectionId = await freshConnection();
+    const credit = tx({ id: "k3", accountId: "prov-card", amount: -500, description: "Pagamento recebido", date: "2026-03-01T12:00:00.000Z" });
+    await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({ accounts: [cardAccount()], transactions: { "prov-card": [credit] } }),
+      now: NOW,
+    });
+    // A payment from an account Horizon does not see moves the balance, not income.
+    expect(
+      await db.select({ id: transactions.id }).from(transactions).where(and(eq(transactions.userId, userId), eq(transactions.type, "adjustment"))),
+    ).toHaveLength(1);
+
+    await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({
+        accounts: [bankAccount(), cardAccount()],
+        transactions: {
+          "prov-card": [credit],
+          "prov-bank": [tx({ id: "k4", amount: -500, description: "PAGAMENTO DE FATURA CARTAO", date: "2026-03-01T12:00:00.000Z" })],
+        },
+      }),
+      now: NOW,
+    });
+
+    const rows = await db
+      .select({ type: transactions.type, amountMinor: transactions.amountMinor })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), isNull(transactions.deletedAt)));
+    expect(rows).toEqual([{ type: "transfer", amountMinor: -50000 }]);
+  });
+});
+
+describe("installment plans keyed on the issuer's purchase date", () => {
+  const parcel = (id: string, number: number, date: string, description: string, amount = 50) =>
+    tx({
+      id,
+      accountId: "prov-card",
+      amount,
+      description,
+      date,
+      creditCardMetadata: {
+        installmentNumber: number,
+        totalInstallments: 4,
+        totalAmount: null,
+        cardNumber: "4321",
+        billId: null,
+        purchaseDate: "2026-02-20T14:31:00.000Z",
+      },
+    });
+
+  it("keeps one purchase in one plan however its parcels are dated, and two purchases apart", async () => {
+    const connectionId = await freshConnection();
+    await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({
+        accounts: [cardAccount()],
+        transactions: {
+          "prov-card": [
+            // Parcel 1 posted with the purchase; 2-4 anticipated onto a later
+            // bill, all at once, at midnight UTC.
+            parcel("p1", 1, "2026-02-20T14:31:00.000Z", "Loja X"),
+            parcel("p2", 2, "2026-03-03T00:00:00.000Z", "Loja X"),
+            parcel("p3", 3, "2026-03-03T00:00:00.000Z", "Loja X"),
+            parcel("p4", 4, "2026-03-03T00:00:00.000Z", "Loja X"),
+            // Same day, same term, another charge: interest on the instalments.
+            parcel("j1", 1, "2026-02-20T00:00:00.000Z", "JUROS PARCELADO", 5),
+          ],
+        },
+      }),
+      now: NOW,
+    });
+
+    const plans = await db
+      .select({
+        description: transactions.description,
+        status: installments.status,
+      })
+      .from(installmentPlans)
+      .innerJoin(creditCardPurchases, eq(creditCardPurchases.id, installmentPlans.creditCardPurchaseId))
+      .innerJoin(transactions, eq(transactions.id, creditCardPurchases.transactionId))
+      .innerJoin(installments, eq(installments.installmentPlanId, installmentPlans.id))
+      .where(eq(transactions.userId, userId));
+    const shop = plans.filter((row) => row.description === "Loja X");
+    expect(shop.map((row) => row.status).sort()).toEqual(["billed", "billed", "billed", "billed"]);
+    const interest = plans.filter((row) => row.description === "JUROS PARCELADO");
+    expect(interest.filter((row) => row.status === "billed")).toHaveLength(1);
+    expect(interest.filter((row) => row.status === "projected")).toHaveLength(3);
+  });
+});
+
+describe("mirroring the bank's window", () => {
+  it("removes a row the bank stopped returning", async () => {
+    const connectionId = await freshConnection();
+    const kept = tx({ id: "m1", description: "Padaria" });
+    await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({
+        accounts: [bankAccount()],
+        transactions: { "prov-bank": [kept, tx({ id: "m2", description: "Autorização que caiu", amount: -99 })] },
+      }),
+      now: NOW,
+    });
+    const summary = await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({ accounts: [bankAccount()], transactions: { "prov-bank": [kept] } }),
+      now: NOW,
+    });
+
+    const rows = await db
+      .select({ externalId: transactions.externalId })
+      .from(transactions)
+      .where(eq(transactions.userId, userId));
+    expect(rows).toEqual([{ externalId: "m1" }]);
+    const [run] = await db.select({ stats: openFinanceSyncRuns.stats }).from(openFinanceSyncRuns).where(eq(openFinanceSyncRuns.id, summary.runId!));
+    expect(run!.stats.vanishedRemoved).toBe(1);
+  });
+
+  it("anchors the opening balance once, then reports what the ledger does not explain", async () => {
+    const connectionId = await freshConnection();
+    const rows = { "prov-bank": [tx({ id: "g1", amount: -25.5 })] };
+    await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({ accounts: [bankAccount()], transactions: rows }),
+      now: NOW,
+    });
+    const anchored = await accountFor("prov-bank");
+
+    // The bank now says R$ 100,50 less, and no transaction explains it.
+    const summary = await syncConnection(userId, connectionId, {
+      trigger: "manual",
+      client: stubClient({ accounts: [bankAccount({ balance: 1400 })], transactions: rows }),
+      now: NOW,
+    });
+
+    const after = await accountFor("prov-bank");
+    expect(after?.openingBalanceMinor).toBe(anchored?.openingBalanceMinor);
+    expect(after?.currentBalanceMinor).toBe(150050);
+    const [run] = await db.select({ stats: openFinanceSyncRuns.stats }).from(openFinanceSyncRuns).where(eq(openFinanceSyncRuns.id, summary.runId!));
+    expect(run!.stats.balanceGaps).toContainEqual({ accountId: after!.id, gapMinor: -10050 });
   });
 });
 

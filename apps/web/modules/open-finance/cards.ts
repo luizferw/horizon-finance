@@ -367,6 +367,9 @@ export async function registerSyncedPurchase(
         amountMinor: totalAmountMinor,
         number: row.installment.number,
         total: row.installment.total,
+        purchaseDate: row.installment.purchaseDate,
+        billMonth: row.billForecastMonth,
+        description: row.description,
       },
     });
     if (joined) return { plansWritten: 0 };
@@ -377,7 +380,9 @@ export async function registerSyncedPurchase(
     .values({
       creditCardId: args.creditCardId,
       transactionId: args.transactionId,
-      purchaseDate: row.date,
+      // The issuer's purchase date when it gives one: the parcel seen first may
+      // have been posted months after the goods were bought.
+      purchaseDate: row.installment?.purchaseDate ?? row.date,
       merchant: row.merchant,
       totalAmountMinor: row.installment?.totalAmountMinor ?? totalAmountMinor,
     })
@@ -444,6 +449,33 @@ interface ParcelFact {
   amountMinor: number;
   number: number;
   total: number;
+  /** The issuer's purchase date, when it reports one: the purchase's identity. */
+  purchaseDate?: string | null;
+  /** `YYYY-MM` due month of the bill the issuer expects the parcel on. */
+  billMonth?: string | null;
+  /** The bank's description, which tells two purchases made the same day apart. */
+  description?: string | null;
+}
+
+/** A bank description reduced to what stays the same across a purchase's parcels. */
+function purchaseName(description: string | null | undefined): string | null {
+  if (!description) return null;
+  return description
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    // Some issuers write the parcel into the description ("LOJA 2/6").
+    .replace(/\s*(parc(ela)?\s*)?\d{1,2}\s*\/\s*\d{1,2}$/, "");
+}
+
+/** The due date of the statement a parcel is charged on. */
+function parcelDueAt(parcel: ParcelFact, closingDay: number, dueDay: number): string {
+  if (parcel.billMonth) {
+    const [year, month] = parcel.billMonth.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(year!, month!, 0)).getUTCDate();
+    return `${parcel.billMonth}-${String(Math.min(dueDay, lastDay)).padStart(2, "0")}`;
+  }
+  return nominalCycleFor(parcel.date, closingDay, dueDay).dueAt;
 }
 
 interface StoredPlan {
@@ -453,6 +485,10 @@ interface StoredPlan {
   categoryId: string | null;
   totalInstallments: number;
   firstInstallmentNumber: number;
+  /** The issuer's purchase date, read from the plan's own charges; null for older rows. */
+  issuerPurchaseDate: string | null;
+  /** The bank's description of the purchase, lower-cased, from the same charges. */
+  issuerDescription: string | null;
   parcels: {
     id: string;
     number: number;
@@ -521,6 +557,7 @@ async function loadCardPlans(
       expectedAt: installments.expectedAt,
       status: installments.status,
       transactionId: installments.transactionId,
+      purchaseTransactionId: creditCardPurchases.transactionId,
     })
     .from(installmentPlans)
     .innerJoin(
@@ -538,6 +575,7 @@ async function loadCardPlans(
     );
 
   const byPlan = new Map<string, StoredPlan>();
+  const chargesOf = new Map<string, Set<string>>();
   for (const row of rows) {
     let plan = byPlan.get(row.planId);
     if (!plan) {
@@ -548,10 +586,14 @@ async function loadCardPlans(
         categoryId: row.categoryId,
         totalInstallments: row.totalInstallments,
         firstInstallmentNumber: row.firstInstallmentNumber,
+        issuerPurchaseDate: null,
+        issuerDescription: null,
         parcels: [],
       };
       byPlan.set(row.planId, plan);
+      chargesOf.set(row.planId, new Set([row.purchaseTransactionId]));
     }
+    if (row.transactionId) chargesOf.get(row.planId)!.add(row.transactionId);
     plan.parcels.push({
       id: row.parcelId,
       number: row.number,
@@ -560,6 +602,39 @@ async function loadCardPlans(
       status: row.status,
       transactionId: row.transactionId,
     });
+  }
+  // The issuer's purchase date, as recorded on any of the plan's charges.
+  const charges = [...new Set([...chargesOf.values()].flatMap((set) => [...set]))];
+  if (charges.length > 0) {
+    const facts = await trx
+      .select({
+        transactionId: transactionMetadata.transactionId,
+        key: transactionMetadata.key,
+        value: transactionMetadata.value,
+      })
+      .from(transactionMetadata)
+      .where(
+        and(
+          inArray(transactionMetadata.transactionId, charges),
+          inArray(transactionMetadata.key, ["open_finance.purchase_date", "open_finance.description"]),
+        ),
+      );
+    const dateOf = new Map<string, string>();
+    const nameOf = new Map<string, string>();
+    for (const fact of facts) {
+      if (fact.key === "open_finance.purchase_date") dateOf.set(fact.transactionId, fact.value);
+      else nameOf.set(fact.transactionId, fact.value);
+    }
+    for (const [planId, set] of chargesOf) {
+      const plan = byPlan.get(planId)!;
+      for (const charge of set) {
+        const date = dateOf.get(charge);
+        if (!date) continue;
+        plan.issuerPurchaseDate = date;
+        plan.issuerDescription = purchaseName(nameOf.get(charge));
+        break;
+      }
+    }
   }
   return [...byPlan.values()];
 }
@@ -593,10 +668,42 @@ async function joinExistingPlan(
   args: { creditCardId: string; closingDay: number; dueDay: number; parcel: ParcelFact },
 ): Promise<boolean> {
   const { parcel } = args;
-  const dueAt = nominalCycleFor(parcel.date, args.closingDay, args.dueDay).dueAt;
+  const dueAt = parcelDueAt(parcel, args.closingDay, args.dueDay);
   const anchor = parcelOneDueMonth(dueAt, parcel.number);
 
-  const candidates = (await loadCardPlans(trx, args.creditCardId, parcel.total))
+  const plans = await loadCardPlans(trx, args.creditCardId, parcel.total);
+
+  // With the issuer's purchase date the purchase is known outright: every
+  // parcel carries it, whatever date the parcel itself was posted with and
+  // whatever it costs (a Pix in instalments charges more each month).
+  if (parcel.purchaseDate) {
+    const name = purchaseName(parcel.description);
+    const same = plans.filter(
+      (plan) =>
+        plan.issuerPurchaseDate === parcel.purchaseDate &&
+        (!name || !plan.issuerDescription || plan.issuerDescription === name),
+    );
+    for (const plan of same) {
+      const waiting = plan.parcels.find(
+        (one) => one.number === parcel.number && one.status === "projected",
+      );
+      if (waiting) {
+        await trx
+          .update(installments)
+          .set({ status: "billed", amountMinor: parcel.amountMinor, transactionId: parcel.transactionId, expectedAt: dueAt })
+          .where(eq(installments.id, waiting.id));
+        return true;
+      }
+      if (parcel.number < plan.firstInstallmentNumber && !plan.parcels.some((one) => one.number === parcel.number)) {
+        await prependParcel(trx, plan, parcel, dueAt);
+        return true;
+      }
+    }
+    if (same.length > 0) return false;
+  }
+
+  const candidates = plans
+    .filter((plan) => !parcel.purchaseDate || !plan.issuerPurchaseDate)
     .map((plan) => {
       const planMonth = planAnchor(plan);
       const amount = planParcelAmount(plan);
@@ -709,9 +816,62 @@ export async function repairInstallmentPlans(
     columns: { id: true, accountId: true, defaultClosingDay: true, defaultDueDay: true },
   });
 
+  if (cards.length > 0) {
+    // A parcel billed by a charge that no longer exists — the provider
+    // withdrew or re-issued it, and the row went — is owed again. Older syncs
+    // left these `billed` with nothing behind them; joining below then finds
+    // the re-issued charge for them.
+    await trx
+      .update(installments)
+      .set({ status: "projected" })
+      .where(
+        and(
+          eq(installments.status, "billed"),
+          isNull(installments.transactionId),
+          inArray(
+            installments.installmentPlanId,
+            trx
+              .select({ id: installmentPlans.id })
+              .from(installmentPlans)
+              .innerJoin(creditCardPurchases, eq(creditCardPurchases.id, installmentPlans.creditCardPurchaseId))
+              .where(
+                inArray(
+                  creditCardPurchases.creditCardId,
+                  cards.map((card) => card.id),
+                ),
+              ),
+          ),
+        ),
+      );
+  }
+
   for (const card of cards) {
     result.plansMerged += await mergeDuplicatePlans(trx, card.id);
     result.parcelsLinked += await linkOrphanParcels(trx, card);
+  }
+
+  if (cards.length > 0) {
+    // A parcel still to come costs what the issuer charged for the latest one,
+    // not the total split evenly when the plan was opened: the two differ by
+    // the issuer's rounding, and a Pix in instalments charges more each month.
+    // It is also the figure the card's balance counts (`recomputeAccountBalances`),
+    // so the forecast and the balance agree on what is still owed.
+    await trx.execute(sql`
+      UPDATE ${installments} i
+      SET amount_minor = latest.amount_minor
+      FROM (
+        SELECT DISTINCT ON (b.installment_plan_id) b.installment_plan_id, b.amount_minor
+        FROM ${installments} b
+        JOIN ${installmentPlans} ip ON ip.id = b.installment_plan_id
+        JOIN ${creditCardPurchases} p ON p.id = ip.credit_card_purchase_id
+        WHERE b.status = 'billed' AND b.transaction_id IS NOT NULL
+          AND p.credit_card_id = ANY(${sql.param(cards.map((card) => card.id))}::uuid[])
+        ORDER BY b.installment_plan_id, b.number DESC
+      ) latest
+      WHERE i.installment_plan_id = latest.installment_plan_id
+        AND i.status = 'projected'
+        AND i.amount_minor <> latest.amount_minor
+    `);
   }
 
   if (cards.length > 0) {
@@ -763,6 +923,16 @@ async function mergeDuplicatePlans(trx: Trx, creditCardId: string): Promise<numb
 
 function isSamePurchase(keeper: StoredPlan, other: StoredPlan): boolean {
   if (keeper.totalInstallments !== other.totalInstallments) return false;
+  if (keeper.issuerPurchaseDate && other.issuerPurchaseDate) {
+    // The issuer says when each was bought; that settles it, provided no
+    // parcel number was charged twice (two identical purchases the same day).
+    if (keeper.issuerPurchaseDate !== other.issuerPurchaseDate) return false;
+    // A Pix in instalments and its interest share a purchase date and a term.
+    if (keeper.issuerDescription && other.issuerDescription && keeper.issuerDescription !== other.issuerDescription) {
+      return false;
+    }
+    return !conflictingCharges(keeper, other);
+  }
   const keeperAmount = planParcelAmount(keeper);
   const otherAmount = planParcelAmount(other);
   if (keeperAmount === null || otherAmount === null) return false;
@@ -790,6 +960,14 @@ function isSamePurchase(keeper: StoredPlan, other: StoredPlan): boolean {
   }
 
   return sharesCharge || planAnchor(keeper) === planAnchor(other);
+}
+
+function conflictingCharges(keeper: StoredPlan, other: StoredPlan): boolean {
+  const keeperByNumber = new Map(keeper.parcels.map((parcel) => [parcel.number, parcel]));
+  return other.parcels.some((parcel) => {
+    const mine = keeperByNumber.get(parcel.number);
+    return !!(mine?.transactionId && parcel.transactionId && mine.transactionId !== parcel.transactionId);
+  });
 }
 
 async function foldPlanInto(trx: Trx, keeper: StoredPlan, other: StoredPlan): Promise<void> {
@@ -867,6 +1045,8 @@ async function linkOrphanParcels(
       date: transactions.date,
       amountMinor: transactions.amountMinor,
       installment: transactionMetadata.value,
+      purchaseDate: sql<string | null>`(select m.value from ${transactionMetadata} m where m.transaction_id = ${transactions.id} and m.key = 'open_finance.purchase_date')`,
+      description: sql<string | null>`(select m.value from ${transactionMetadata} m where m.transaction_id = ${transactions.id} and m.key = 'open_finance.description')`,
     })
     .from(transactions)
     .innerJoin(
@@ -904,6 +1084,8 @@ async function linkOrphanParcels(
         amountMinor: Math.abs(orphan.amountMinor),
         number,
         total,
+        purchaseDate: orphan.purchaseDate,
+        description: orphan.description,
       },
     });
     if (joined) linked += 1;

@@ -225,6 +225,13 @@ export interface NormalizedInstallment {
   number: number;
   total: number;
   totalAmountMinor: number | null;
+  /**
+   * The day the purchase was made, as the issuer reports it on every parcel.
+   * It is what identifies the purchase: a parcel's own date is when it was
+   * posted, and issuers post future parcels early (Inter, when anticipated) or
+   * each in its own month (a Pix in instalments).
+   */
+  purchaseDate: string | null;
 }
 
 export interface NormalizedTransaction {
@@ -249,6 +256,13 @@ export interface NormalizedTransaction {
   providerCategory: string | null;
   /** The bill (fatura) this charge will settle in, when Pluggy links one. */
   billExternalId: string | null;
+  /**
+   * `YYYY-MM`, the due month of the bill the issuer expects this charge on.
+   * Set for a parcel listed ahead of its own bill (Inter lists all four parcels
+   * of a 4x purchase the day it is made); its posting date says nothing about
+   * which statement it lands on.
+   */
+  billForecastMonth: string | null;
   installment: NormalizedInstallment | null;
   /**
    * A bank outflow that looks like a credit-card bill payment. Recorded as a
@@ -263,6 +277,8 @@ export interface SkippedTransaction {
   externalId: string;
   reason: "card_payment_leg" | "zero_amount";
   date: string;
+  /** What the bank called it, for a card credit that ends up booked on its own. */
+  description?: string | null;
   /**
    * Positive magnitude. A skipped bill payment is not booked on the card, but it
    * has to be remembered: it is the evidence that lets the matching bank outflow
@@ -288,6 +304,16 @@ const CARD_PAYMENT_HINTS = [
 
 function stripDiacritics(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+/**
+ * Does a credit on a card read as the bill being paid ("Pagamento recebido",
+ * "PAGAMENTO ON LINE", "DEB. AUTOM. DE FATURA EM C/C"), rather than money
+ * coming back (a refund, cashback, points redeemed, an IOF reversal)?
+ */
+export function looksLikeCardCreditPayment(description: string): boolean {
+  const normalized = stripDiacritics(description.toLowerCase()).replace(/\s+/g, " ").trim();
+  return /\b(pagamento|pagamentos|pagto|pgto)\b/.test(normalized) || /\bfatura\b/.test(normalized);
 }
 
 export function looksLikeCardBillPayment(description: string): boolean {
@@ -334,6 +360,13 @@ function installmentOf(
     number,
     total,
     totalAmountMinor: optionalAmountToMinor(metadata?.totalAmount, exponent),
+    // The date as the issuer wrote it, not shifted to Brazil's clock: issuers
+    // stamp parcel 1 with the purchase time and the others with midnight UTC,
+    // so converting moved the later parcels to the day before and split one
+    // purchase in two.
+    purchaseDate: /^\d{4}-\d{2}-\d{2}/.test(metadata?.purchaseDate ?? "")
+      ? metadata!.purchaseDate!.slice(0, 10)
+      : null,
   };
 }
 
@@ -349,10 +382,25 @@ export function normalizeTransaction(
   transaction: PluggyTransaction,
   accountKind: NormalizedAccountKind,
   context: NormalizeContext,
+  /** The account's currency; defaults to the context's. */
+  accountCurrencyCode: string = context.defaultCurrencyCode,
 ): NormalizedTransactionResult {
-  const currencyCode = (transaction.currencyCode ?? context.defaultCurrencyCode).toUpperCase();
+  // A charge in another currency is booked at what the account paid for it:
+  // `amount` is in the original currency (USD 47.88) and `amountInAccountCurrency`
+  // in the account's (BRL 258.03). Booking the first in a BRL ledger understated
+  // the charge five times over.
+  const foreign =
+    transaction.amountInAccountCurrency !== null &&
+    transaction.amountInAccountCurrency !== undefined &&
+    (transaction.currencyCode ?? accountCurrencyCode).toUpperCase() !== accountCurrencyCode.toUpperCase();
+  const currencyCode = foreign
+    ? accountCurrencyCode.toUpperCase()
+    : (transaction.currencyCode ?? context.defaultCurrencyCode).toUpperCase();
   const exponent = context.minorUnitExponent(currencyCode);
-  const signedMinor = amountToMinor(transaction.amount, exponent);
+  const signedMinor = amountToMinor(
+    foreign ? transaction.amountInAccountCurrency! : transaction.amount,
+    exponent,
+  );
 
   const date = brazilianCalendarDay(transaction.date, context.utcOffsetMinutes);
 
@@ -376,6 +424,8 @@ export function normalizeTransaction(
       reason: "card_payment_leg",
       date,
       amountMinor: Math.abs(signedMinor),
+      description:
+        transaction.description?.trim() || transaction.descriptionRaw?.trim() || null,
     };
   }
 
@@ -396,6 +446,9 @@ export function normalizeTransaction(
     merchant: transaction.merchantName?.trim() || null,
     providerCategory: transaction.category ?? null,
     billExternalId: transaction.creditCardMetadata?.billId ?? null,
+    billForecastMonth: /^\d{4}-\d{2}$/.test(transaction.creditCardMetadata?.billForecastDate ?? "")
+      ? transaction.creditCardMetadata!.billForecastDate!
+      : null,
     installment: installmentOf(transaction, exponent),
     // The description is only half the evidence. A bill paid by Pix or boleto
     // names the issuer and never the word fatura, so the phrase list cannot see
@@ -435,7 +488,26 @@ export function normalizeBill(bill: PluggyBill, context: NormalizeContext): Norm
   const currencyCode = (bill.totalAmountCurrencyCode ?? context.defaultCurrencyCode).toUpperCase();
   const exponent = context.minorUnitExponent(currencyCode);
   const dueAt = brazilianCalendarDay(bill.dueDate, context.utcOffsetMinutes);
-  const payments = bill.payments;
+  const closedAt = bill.billClosingDate
+    ? brazilianCalendarDay(bill.billClosingDate, context.utcOffsetMinutes)
+    : null;
+  const totalMinor = amountToMinor(bill.totalAmount, exponent);
+  // A bill's `payments` lists what was paid during its period, which includes
+  // the payment of the *previous* statement: Santander's December bill carried
+  // November's payment and was taken as settled the day it closed, so its
+  // R$ 682 vanished from the forecast. Only money paid once this bill closed
+  // can settle it, and only when it covers the total.
+  const payments = bill.payments.filter((payment) => {
+    if (!closedAt || !payment.paymentDate) return true;
+    return brazilianCalendarDay(payment.paymentDate, context.utcOffsetMinutes) >= closedAt;
+  });
+  const paidMinor = payments.reduce(
+    (sum, payment) => sum + (payment.amount === null ? 0 : amountToMinor(Math.abs(payment.amount), exponent)),
+    0,
+  );
+  // A payment without an amount can't be weighed; trust it, as before.
+  const amountUnknown = payments.some((payment) => payment.amount === null);
+  const isPaid = payments.length > 0 && (amountUnknown || paidMinor >= totalMinor);
   const lastPaymentDate = payments
     .map((payment) => payment.paymentDate)
     .filter((date): date is string => Boolean(date))
@@ -445,13 +517,11 @@ export function normalizeBill(bill: PluggyBill, context: NormalizeContext): Norm
 
   return {
     externalId: bill.id,
-    closedAt: bill.billClosingDate
-      ? brazilianCalendarDay(bill.billClosingDate, context.utcOffsetMinutes)
-      : null,
+    closedAt,
     dueAt,
-    totalMinor: amountToMinor(bill.totalAmount, exponent),
+    totalMinor,
     minimumPaymentMinor: optionalAmountToMinor(bill.minimumPaymentAmount, exponent),
-    paidAt: lastPaymentDate ?? null,
-    isPaid: payments.length > 0,
+    paidAt: isPaid ? (lastPaymentDate ?? null) : null,
+    isPaid,
   };
 }

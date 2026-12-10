@@ -461,11 +461,12 @@ describe("repairing duplicate plans an older sync left behind", () => {
     expect(repaired.parcelsLinked).toBe(1);
 
     const [only] = (await plansOf(card.id)).filter((one) => one.id === plan);
+    // The parcels still owed now cost what the issuer last charged.
     expect(only!.parcels.map((one) => [one.number, one.status, one.amountMinor])).toEqual([
       [1, "billed", 2500],
-      [2, "projected", 2500],
+      [2, "projected", 2530],
       [3, "billed", 2530],
-      [4, "projected", 2500],
+      [4, "projected", 2530],
     ]);
     expect(only!.parcels[2]!.transactionId).toBe(third);
   });

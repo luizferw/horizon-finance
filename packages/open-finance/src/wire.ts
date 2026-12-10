@@ -129,6 +129,13 @@ export interface PluggyCreditCardMetadata {
   cardNumber: string | null;
   /** Links the charge to the bill (fatura) that will settle it. */
   billId: string | null;
+  /**
+   * When the goods were bought — the same on every parcel of one purchase,
+   * whatever date each parcel is posted with. ISO8601 in UTC.
+   */
+  purchaseDate?: string | null;
+  /** `YYYY-MM`: the month of the bill the charge is expected on (its due month). */
+  billForecastDate?: string | null;
 }
 
 export interface PluggyTransaction {
@@ -138,6 +145,12 @@ export interface PluggyTransaction {
   descriptionRaw: string | null;
   currencyCode: string | null;
   amount: number;
+  /**
+   * The amount in the account's own currency, sent when the transaction was in
+   * another one (a USD subscription on a BRL card). `amount` is then in
+   * `currencyCode`, which is not what the account was charged.
+   */
+  amountInAccountCurrency?: number | null;
   /** ISO8601 in UTC. */
   date: string;
   category: string | null;
@@ -238,6 +251,7 @@ export function parseTransaction(payload: unknown, index: number): PluggyTransac
     descriptionRaw: optionalString(root, "descriptionRaw"),
     currencyCode: optionalString(root, "currencyCode"),
     amount: requiredNumber(root, "amount", path),
+    amountInAccountCurrency: optionalNumber(root, "amountInAccountCurrency"),
     date: requiredString(root, "date", path),
     category: optionalString(root, "category"),
     type: optionalString(root, "type"),
@@ -253,6 +267,8 @@ export function parseTransaction(payload: unknown, index: number): PluggyTransac
           totalAmount: optionalNumber(metadata, "totalAmount"),
           cardNumber: optionalString(metadata, "cardNumber"),
           billId: optionalString(metadata, "billId"),
+          purchaseDate: optionalString(metadata, "purchaseDate"),
+          billForecastDate: optionalString(metadata, "billForecastDate"),
         }
       : null,
   };

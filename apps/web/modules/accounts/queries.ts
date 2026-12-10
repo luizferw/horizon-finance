@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { accountBalances, accounts, db, transactions } from "@horizon/db";
+import { accountBalances, accounts, db, transactionMetadata, transactions } from "@horizon/db";
 import { addMonthsClamped, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 
@@ -10,6 +10,18 @@ export async function listAccounts(userId: string): Promise<AccountRow[]> {
   return db.query.accounts.findMany({
     where: and(eq(accounts.userId, userId)),
     orderBy: [asc(accounts.isArchived), asc(accounts.type), asc(accounts.name)],
+  });
+}
+
+/**
+ * The accounts the screens show and offer in pickers. Archived accounts are
+ * kept for history (and the MCP tools still find them by name), but no screen
+ * lists them.
+ */
+export async function listActiveAccounts(userId: string): Promise<AccountRow[]> {
+  return db.query.accounts.findMany({
+    where: and(eq(accounts.userId, userId), eq(accounts.isArchived, false)),
+    orderBy: [asc(accounts.type), asc(accounts.name)],
   });
 }
 
@@ -127,6 +139,41 @@ export async function recomputeAccountBalances(
             AND t.status::text IN (${ledger})
             AND t.deleted_at IS NULL
         ), 0)
+      -- A card owes the parcels still to come too, and the bank counts them in
+      -- its balance ("limite usado"): a purchase in 21x adds all 21 the day it
+      -- is made. Some issuers list every parcel at once (Inter), others one per
+      -- statement (Santander), so what is still missing is read from the rows
+      -- themselves: per purchase — the bank's description, its parcel count and
+      -- the issuer's purchase date — the parcels after the highest one listed,
+      -- at that parcel's amount.
+      -- Installment plans are not used: they are a forecast model, and a plan
+      -- split or duplicated by an older sync would count parcels twice.
+      - CASE WHEN a.type = 'credit_card' THEN COALESCE((
+          SELECT SUM((g.total - g.listed) * g.parcel)
+          FROM (
+            SELECT
+              split_part(inst.value, '/', 2)::int AS total,
+              max(split_part(inst.value, '/', 1)::int) AS listed,
+              (array_agg(-t.amount_minor ORDER BY split_part(inst.value, '/', 1)::int DESC, t.amount_minor, t.id))[1] AS parcel
+            FROM ${transactions} t
+            JOIN ${transactionMetadata} inst
+              ON inst.transaction_id = t.id AND inst.key = 'open_finance.installment'
+            LEFT JOIN ${transactionMetadata} name
+              ON name.transaction_id = t.id AND name.key = 'open_finance.description'
+            LEFT JOIN ${transactionMetadata} bought
+              ON bought.transaction_id = t.id AND bought.key = 'open_finance.purchase_date'
+            WHERE t.account_id = a.id
+              AND t.status::text IN (${ledger})
+              AND t.deleted_at IS NULL
+            -- Two purchases at one shop on the same terms are told apart by
+            -- the day they were made, which the issuer puts on every parcel.
+            -- Some issuers write the parcel into the description ("LOJA 2/6");
+            -- without it every parcel would read as a purchase of its own.
+            GROUP BY regexp_replace(lower(trim(coalesce(name.value, t.raw_description, t.description))), '\\s*(parc(ela)?\\s*)?\\d{1,2}\\s*/\\s*\\d{1,2}$', ''),
+              split_part(inst.value, '/', 2), coalesce(bought.value, '')
+          ) g
+          WHERE g.total > g.listed
+        ), 0) ELSE 0 END
     WHERE a.id = ANY(${sql.param(accountIds)}::uuid[])
   `);
 
