@@ -32,6 +32,10 @@ function SelectValue({
   return <SelectPrimitive.Value data-slot="select-value" {...props} />
 }
 
+/** The trigger's look, shared with fields that open something other than a Select. */
+const selectTriggerClassName =
+  "flex w-fit max-w-full min-w-0 items-center justify-between gap-1.5 rounded-[14px] border-0 bg-raised px-4 py-1.5 text-[15px] text-ink whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-[52px] data-[size=sm]:h-[42px] data-[size=sm]:rounded-full *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
+
 function SelectTrigger({
   className,
   size = "default",
@@ -45,7 +49,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit max-w-full min-w-0 items-center justify-between gap-1.5 rounded-[14px] border-0 bg-raised px-4 py-1.5 text-[15px] text-ink whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-[52px] data-[size=sm]:h-[42px] data-[size=sm]:rounded-full *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        selectTriggerClassName,
         className
       )}
       {...props}
@@ -181,6 +185,7 @@ function SelectScrollDownButton({
 }
 
 export {
+  selectTriggerClassName,
   Select,
   SelectContent,
   SelectGroup,

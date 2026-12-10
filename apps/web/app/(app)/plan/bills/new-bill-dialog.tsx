@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { CategorySelect } from "@/components/transactions/category-select";
 import { chipClass } from "@/components/horizon/kit";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -248,27 +249,7 @@ export function NewBillDialog({
               control={form.control}
               name="categoryId"
               render={({ field }) => (
-                <Field>
-                  <FieldLabel>Category</FieldLabel>
-                  <Select
-                    value={field.value ?? "none"}
-                    onValueChange={(value) =>
-                      field.onChange(value === "none" ? null : value)
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Optional" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">No category</SelectItem>
-                      {categories.map((category) => (
-                        <SelectItem key={category.id} value={category.id}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
+                <CategorySelect categories={categories} value={field.value} onChange={field.onChange} />
               )}
             />
 

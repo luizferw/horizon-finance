@@ -21,14 +21,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
+import { CategoryMultiSelect } from "@/components/transactions/category-select";
 import { PaidWithField, type PaymentCardOption } from "./paid-with-field";
 
 export function NewBudgetDialog({
@@ -115,48 +114,13 @@ export function NewBudgetDialog({
               control={form.control}
               name="categoryIds"
               render={({ field }) => (
-                <Field data-invalid={!!errors.categoryIds}>
-                  <FieldLabel>Categories</FieldLabel>
-                  <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
-                    {categories.map((category) => {
-                      const selected = field.value.includes(category.id);
-                      return (
-                        <button
-                          key={category.id}
-                          type="button"
-                          onClick={() =>
-                            field.onChange(
-                              selected
-                                ? field.value.filter((id: string) => id !== category.id)
-                                : [...field.value, category.id],
-                            )
-                          }
-                          className={cn(
-                            "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
-                            selected
-                              ? "border-primary bg-primary/10 text-primary"
-                              : "text-muted-foreground hover:bg-accent",
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className="size-1.5 rounded-full"
-                            style={{
-                              background: category.color ?? "var(--muted-foreground)",
-                            }}
-                          />
-                          {category.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <FieldDescription>
-                    Spending in these categories counts against this budget.
-                  </FieldDescription>
-                  {errors.categoryIds && (
-                    <FieldError>{errors.categoryIds.message as string}</FieldError>
-                  )}
-                </Field>
+                <CategoryMultiSelect
+                  categories={categories}
+                  value={field.value}
+                  onChange={field.onChange}
+                  description="Spending in these categories counts against this budget."
+                  error={errors.categoryIds?.message as string | undefined}
+                />
               )}
             />
 

@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { CategorySelect } from "@/components/transactions/category-select";
 
 const CONDITION_OPTIONS = [
   { value: "description_contains", label: "Description contains" },
@@ -490,22 +491,13 @@ function ActionValueField({
 
   if (type === "set_category") {
     return (
-      <Field data-invalid={!!error}>
-        <FieldLabel>Category</FieldLabel>
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Pick category" />
-          </SelectTrigger>
-          <SelectContent>
-            {categories.map((category) => (
-              <SelectItem key={category.id} value={category.id}>
-                {category.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {error && <FieldError>{error}</FieldError>}
-      </Field>
+      <CategorySelect
+        categories={categories}
+        value={value || null}
+        onChange={(next) => onChange(next ?? "")}
+        optional={false}
+        error={error}
+      />
     );
   }
 
