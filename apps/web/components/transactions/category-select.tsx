@@ -62,7 +62,8 @@ export function CategorySelect({
         <SelectTrigger className="w-full" aria-invalid={!!error}>
           <SelectValue placeholder={placeholder ?? (optional ? "Optional" : "Pick category")} />
         </SelectTrigger>
-        <SelectContent>
+        {/* Opens under the field at a fixed height, like the multi-category list, instead of covering the screen. */}
+        <SelectContent position="popper" align="start" className="max-h-72 w-(--radix-select-trigger-width)">
           {optional && <SelectItem value={NONE}>No category</SelectItem>}
           {categories.map((category) => (
             <SelectItem key={category.id} value={category.id}>
