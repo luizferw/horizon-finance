@@ -3,6 +3,9 @@ import { requireUser } from "@/lib/session";
 import { listOpenInstallmentPlans } from "@/modules/finance/queries";
 import { EmptyState } from "@/components/horizon/kit";
 import { InstallmentList } from "./installment-list";
+import { CommitmentPanel } from "./commitment-panel";
+import { getInstallmentCommitment } from "@/modules/finance/installment-commitment";
+import { getUserSettings } from "@/modules/settings/queries";
 
 export const metadata: Metadata = { title: "Installments" };
 
@@ -13,7 +16,11 @@ export const metadata: Metadata = { title: "Installments" };
  */
 export default async function InstallmentsPage() {
   const user = await requireUser();
-  const plans = await listOpenInstallmentPlans(user.id);
+  const [plans, commitment, settings] = await Promise.all([
+    listOpenInstallmentPlans(user.id),
+    getInstallmentCommitment(user.id),
+    getUserSettings(user.id),
+  ]);
 
   if (plans.length === 0) {
     return (
@@ -22,5 +29,10 @@ export default async function InstallmentsPage() {
       </EmptyState>
     );
   }
-  return <InstallmentList plans={plans} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <CommitmentPanel commitment={commitment} locale={settings.locale} />
+      <InstallmentList plans={plans} />
+    </div>
+  );
 }

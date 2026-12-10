@@ -2025,6 +2025,8 @@ export async function listOpenInstallmentPlans(userId: string) {
           nextExpectedAt: next?.expectedAt ?? null,
           lastExpectedAt: remaining[remaining.length - 1]?.expectedAt ?? null,
           remainingTotalMinor: remaining.reduce((total, one) => total + one.amountMinor, 0),
+          /** Each parcel still ahead, by the due date of the statement that collects it. */
+          remainingParcels: remaining.map((one) => ({ number: one.number, amountMinor: one.amountMinor, expectedAt: one.expectedAt })),
         };
       }),
     )

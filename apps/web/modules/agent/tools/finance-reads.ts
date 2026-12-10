@@ -22,6 +22,7 @@ import {
 import { getFutureView } from "@/modules/future/queries";
 import type { ReadTool } from "../types";
 import { DECISION_COST_NOTE, isoDateSchema, read } from "./shared";
+import { getInstallmentCommitment } from "@/modules/finance/installment-commitment";
 
 /* ── helpers (name lookups only; every figure is passed through untouched) ── */
 
@@ -628,7 +629,7 @@ export const financeReadsTools: ReadTool[] = [
     name: "get_open_installment_plans",
     title: "Open instalment plans",
     description:
-      "Card purchases still being paid off (the 'Installments' list on the recurring screen), soonest next instalment first. Per plan: card, description, merchant, totalInstallments, remainingCount = parcels still ahead (status projected or billed AND expected date — the due date of the statement billing it — today or later; once that date passes the statement collected it), paidInstallments = total − remaining (parcels behind you, including those billed before the plan was first seen), lapsedCount = projected parcels whose due date passed with no charge ever matched (not remaining, not known to be paid; included in paidInstallments), nextNumber/nextAmountMinor/nextExpectedAt = the earliest remaining one, lastExpectedAt = the latest remaining one, remainingTotalMinor = sum of the remaining. Plans with nothing remaining are not listed. The UI badge reads '(paid+1)/total'. These are already in the forecast through each card's statement; they are not recurrences and are not counted again.",
+      "Card purchases still being paid off (the 'Installments' list on the recurring screen), soonest next instalment first. Per plan: card, description, merchant, totalInstallments, remainingCount = parcels still ahead (status projected or billed AND expected date — the due date of the statement billing it — today or later; once that date passes the statement collected it), paidInstallments = total − remaining (parcels behind you, including those billed before the plan was first seen), lapsedCount = projected parcels whose due date passed with no charge ever matched (not remaining, not known to be paid; included in paidInstallments), nextNumber/nextAmountMinor/nextExpectedAt = the earliest remaining one, lastExpectedAt = the latest remaining one, remainingTotalMinor = sum of the remaining, remainingParcels = each remaining parcel (number, amountMinor, expectedAt = its statement's due date). Plans with nothing remaining are not listed. For the month-by-month total against income use get_installment_commitment. The UI badge reads '(paid+1)/total'. These are already in the forecast through each card's statement; they are not recurrences and are not counted again.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
@@ -638,6 +639,21 @@ export const financeReadsTools: ReadTool[] = [
           plans: plans.map((plan) => ({ ...plan, currency: plan.currencyCode })),
         },
       };
+    },
+  }),
+
+  read({
+    name: "get_installment_commitment",
+    title: "Committed instalments, next 12 months",
+    description:
+      "The 'Committed' panel on Plan → Installments: card instalments already committed over the next months (default 12, the current month included), computed by the engine (installmentCommitment in @horizon/planning). " +
+      "Parcels: every remaining parcel of get_open_installment_plans in the default currency (status projected or billed, statement due today or later), counted in the month of the due date of the statement that collects it. months[] = per month totalMinor (those parcels summed), planCount (plans with a parcel that month), incomeMinor and shareBps = round(total × 10000 ÷ income), 2500 = 25% (null without income). " +
+      "Income has the same basis as a purchase's decisionCost (incomeBasis): 'projected' = the forecast's inflows per whole month (bills to receive, recurring income), the current month adding income already received; 'history' = the average monthly income of the last 6 complete months for every month when nothing is projected; 'none' = no income known. " +
+      "drop = the largest month-to-month fall in totalMinor inside the window — the month the commitment lets go (month = first month at the lower level, fromMinor, toMinor, dropMinor, endingPlans = plans whose last parcel is in the month before, largest first); null if it never falls. endingPlans = every plan ending inside the window, by month. beyondWindowMinor = parcels after the window. These parcels are already in the forecast through each card's statement (R4); nothing here adds to it.",
+    requiredScope: "finance:read",
+    input: z.object({ months: z.number().int().min(1).max(36).default(12) }),
+    async execute(ctx, args) {
+      return { forModel: await getInstallmentCommitment(ctx.userId, args.months) };
     },
   }),
 
