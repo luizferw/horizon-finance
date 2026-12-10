@@ -75,6 +75,8 @@ export interface DueRow {
   overdue: boolean;
   /** Where the row is managed. */
   href: string;
+  /** The bill's category, for the row's avatar; null for a statement. */
+  category: { name: string; color: string | null } | null;
 }
 
 /** A card statement's engine label is "Fatura <card>"; the app speaks English. */
@@ -101,16 +103,19 @@ export function dueThisMonth({
   labels,
   today,
   currencyCode,
+  until,
 }: {
   bills: BillView[];
   forecast: UserForecast["forecast"];
   labels: UserForecast["labels"];
   today: string;
   currencyCode: string;
+  /** Last day included; the end of this month unless given. */
+  until?: string;
 }): DueRow[] {
-  const monthEnd = monthRange(today).end;
+  const monthEnd = until ?? monthRange(today).end;
   const late: DueRow[] = orderBills(bills)
-    .filter((view) => view.state === "overdue")
+    .filter((view) => view.state === "overdue" && view.bill.direction !== "receivable")
     .map(({ bill }) => ({
       key: `late:${bill.id}:${bill.nextDueDate}`,
       title: bill.name,
@@ -120,7 +125,11 @@ export function dueThisMonth({
       currencyCode: bill.currencyCode,
       overdue: true,
       href: "/plan/bills",
+      category: bill.category ? { name: bill.category.name, color: bill.category.color } : null,
     }));
+  const categoryOfBill = new Map(
+    bills.map(({ bill }) => [bill.id, bill.category ? { name: bill.category.name, color: bill.category.color } : null]),
+  );
   const ahead: DueRow[] = forecast.events
     .filter(
       (event) =>
@@ -138,8 +147,10 @@ export function dueThisMonth({
             : event.sourceType.startsWith("recurring")
               ? "recurring"
               : "other";
-      // "statement:<cardId>:<month>" — the card the statement belongs to.
+      // "statement:<cardId>:<month>" — the card the statement belongs to;
+      // "recurring:bill:<billId>:<date>" — the bill.
       const cardId = kind === "statement" ? event.logicalKey.split(":")[1] : undefined;
+      const billId = kind === "bill" ? event.logicalKey.split(":")[2] : undefined;
       return {
         key: event.logicalKey,
         title: eventLabel(labels.get(event.logicalKey), event.sourceType),
@@ -151,9 +162,8 @@ export function dueThisMonth({
         href:
           kind === "statement" && cardId
             ? `/plan/cards/${cardId}`
-            : kind === "recurring"
-              ? "/plan/recurring"
-              : "/plan/bills",
+            : "/plan/bills",
+        category: (billId && categoryOfBill.get(billId)) || null,
       };
     });
   return [...late, ...ahead];

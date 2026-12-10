@@ -43,7 +43,7 @@ function Figure({ label, value }: { label: string; value: string }) {
  * naming which accounts fed the calculation with an older balance, and how
  * old, so the figure above is never a black box.
  */
-function Freshness({ position }: { position: FinancePosition }) {
+export function Freshness({ position }: { position: FinancePosition }) {
   if (position.staleAccountNames.length === 0) return null;
   const stale = position.accounts.filter((account) => account.isStale);
 

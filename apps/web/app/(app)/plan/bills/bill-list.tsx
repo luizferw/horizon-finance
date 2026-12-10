@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Dot } from "@/components/horizon/kit";
+import { CategoryAvatar } from "@/components/horizon/kit";
 import {
   ListCard,
   ListItem,
@@ -35,6 +35,7 @@ import { MarkBillPaidDialog } from "./mark-bill-paid-dialog";
 export interface BillRow {
   id: string;
   name: string;
+  direction: "payable" | "receivable";
   expectedAmountMinor: number;
   currencyCode: string;
   recurrence: "weekly" | "monthly" | "quarterly" | "yearly";
@@ -98,10 +99,11 @@ export function BillList({
       const late = -bill.daysUntilDue;
       return `${late} ${late === 1 ? "day" : "days"} late · ${formatDayMonth(bill.nextDueDate)}`;
     }
+    const receivable = bill.direction === "receivable";
     if (bill.lastPaidDate && bill.lastPaidDate.slice(0, 7) === today.slice(0, 7)) {
-      return `Paid ${formatDayMonth(bill.lastPaidDate)}${bill.accountName ? ` · ${bill.accountName}` : ""}`;
+      return `${receivable ? "Received" : "Paid"} ${formatDayMonth(bill.lastPaidDate)}${bill.accountName ? ` · ${bill.accountName}` : ""}`;
     }
-    return `Due ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}${bill.autoPayText ? " · auto-pay" : ""}`;
+    return `${receivable ? "Expected" : "Due"} ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}${bill.autoPayText ? " · auto" : ""}`;
   }
 
   return (
@@ -112,12 +114,19 @@ export function BillList({
             bill.state !== "overdue" &&
             !!bill.lastPaidDate &&
             bill.lastPaidDate.slice(0, 7) === today.slice(0, 7);
-          const note = paid ? "Paid" : bill.amountStrategy === "variable" ? "Varies" : undefined;
+          const receivable = bill.direction === "receivable";
+          const note = paid
+            ? receivable
+              ? "Received"
+              : "Paid"
+            : bill.amountStrategy === "variable"
+              ? "Varies"
+              : undefined;
           return (
             <ListItem key={bill.id} muted={!bill.isActive}>
               {bill.category && (
                 <ListItemLeading>
-                  <Dot color={bill.category.color} seed={bill.category.name} />
+                  <CategoryAvatar color={bill.category.color} seed={bill.category.name} />
                 </ListItemLeading>
               )}
               <ListItemContent>
@@ -127,7 +136,10 @@ export function BillList({
                 </ListItemDescription>
               </ListItemContent>
               <ListItemTrailing>
-                <ListItemValue>{formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}</ListItemValue>
+                <ListItemValue>
+                  {receivable ? "+" : ""}
+                  {formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}
+                </ListItemValue>
                 {note && <ListItemNote>{note}</ListItemNote>}
               </ListItemTrailing>
               <ListItemActions>
@@ -141,7 +153,7 @@ export function BillList({
                   {bill.isActive && (
                     <DropdownMenuItem onClick={() => markPaid(bill)}>
                       <HugeiconsIcon icon={Tick02Icon} />
-                      Mark paid…
+                      {bill.direction === "receivable" ? "Mark received…" : "Mark paid…"}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onClick={() => setEditingBill(bill)}>

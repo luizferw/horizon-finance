@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { chipClass } from "@/components/horizon/kit";
 import { Textarea } from "@/components/ui/textarea";
 
 const RECURRENCES = [
@@ -61,6 +62,7 @@ export function NewBillDialog({
     resolver: zodResolver(createBillSchema),
     defaultValues: {
       name: "",
+      direction: "payable",
       expectedAmount: undefined as unknown as number,
       currencyCode: defaultCurrency,
       recurrence: "monthly",
@@ -106,6 +108,29 @@ export function NewBillDialog({
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate>
           <FieldGroup>
+            <Controller
+              control={form.control}
+              name="direction"
+              render={({ field }) => (
+                <div role="radiogroup" aria-label="Money in or out" className="flex gap-2">
+                  {[
+                    { value: "payable", label: "To pay" },
+                    { value: "receivable", label: "To receive" },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={field.value === option.value}
+                      onClick={() => field.onChange(option.value)}
+                      className={chipClass(field.value === option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            />
             <Field data-invalid={!!errors.name}>
               <FieldLabel htmlFor="bill-name">Name</FieldLabel>
               <Input

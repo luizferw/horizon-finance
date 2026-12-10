@@ -61,7 +61,7 @@ export default async function PlanPage() {
         </Panel>
 
         <Panel>
-          <PanelLabel aside={overdue > 0 ? `${overdue} late` : "All bills"} href="/plan/bills">
+          <PanelLabel aside={overdue > 0 ? `${overdue} late` : "Commitments"} href="/plan/commitments">
             Due this month
           </PanelLabel>
           {due.length === 0 ? (

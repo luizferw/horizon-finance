@@ -39,6 +39,7 @@ beforeAll(async () => {
 
   const bill = await createBillCore(userId, {
     name: `Autopay test ${Date.now()}`,
+    direction: "payable",
     expectedAmount: Math.abs(row.amountMinor) / 100,
     currencyCode: row.currencyCode,
     recurrence: "monthly",

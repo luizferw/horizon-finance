@@ -155,6 +155,13 @@
       "when": 1796861922333,
       "tag": "0021_card_credit_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796867731152,
+      "tag": "0022_bill_direction",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ export const PRIMARY_NAV: NavItem[] = [
  */
 export const MORE_NAV: NavItem[] = [
   { title: "Accounts", href: "/accounts" },
-  { title: "Recurring", href: "/plan/recurring" },
+  { title: "Installments", href: "/plan/installments" },
   { title: "Commitments", href: "/plan/commitments" },
   { title: "Purchases", href: "/plan/purchases" },
   { title: "Reserves", href: "/plan/reserves" },

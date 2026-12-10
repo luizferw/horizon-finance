@@ -320,7 +320,7 @@ const readTools: ReadTool[] = [
           : { label: "Track bills", detail: "Upcoming commitments need bill dates and amounts.", href: "/plan/bills" },
         recurring.length > 0
           ? null
-          : { label: "Add recurring items", detail: "Recurring-spend answers need tracked schedules.", href: "/plan/recurring" },
+          : { label: "Add bills", detail: "Recurring-spend answers need tracked bills.", href: "/plan/bills" },
         goals.length > 0
           ? null
           : { label: "Add a savings goal", detail: "Goal progress needs a target.", href: "/plan/goals" },

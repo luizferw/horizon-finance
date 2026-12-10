@@ -49,7 +49,10 @@ export interface FutureView {
   /** Recurring + bills normalised to a monthly outflow. */
   committedMonthlyMinor: number;
   recurringMonthlyMinor: number;
+  /** Bills to pay, normalized to a month. */
   billsMonthlyMinor: number;
+  /** Bills to receive (a salary, invoices), normalized to a month. */
+  billsIncomeMonthlyMinor: number;
   committedCount: number;
   /** Bills due (or overdue) in the next ~6 weeks, soonest first. */
   upcomingBills: BillWithState[];
@@ -147,7 +150,16 @@ export async function getFutureView(userId: string): Promise<FutureView> {
   );
 
   const activeBills = bills.filter(
-    (b) => b.bill.isActive && b.bill.currencyCode === settings.currencyCode,
+    (b) => b.bill.isActive && b.bill.currencyCode === settings.currencyCode && b.bill.direction === "payable",
+  );
+  const receivableBills = bills.filter(
+    (b) => b.bill.isActive && b.bill.currencyCode === settings.currencyCode && b.bill.direction === "receivable",
+  );
+  const billsIncomeMonthlyMinor = Math.round(
+    receivableBills.reduce(
+      (s, b) => s + Math.abs(b.bill.expectedAmountMinor) * (MONTHLY_FACTOR[b.bill.recurrence] ?? 1),
+      0,
+    ),
   );
   const allActiveBills = bills.filter((b) => b.bill.isActive);
   const billsMonthlyMinor = Math.round(
@@ -176,6 +188,7 @@ export async function getFutureView(userId: string): Promise<FutureView> {
     committedMonthlyMinor: recurringMonthlyMinor + billsMonthlyMinor,
     recurringMonthlyMinor,
     billsMonthlyMinor,
+    billsIncomeMonthlyMinor,
     committedCount:
       recurring.filter(
         (r) =>

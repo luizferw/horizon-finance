@@ -183,7 +183,7 @@ export default async function TodayPage() {
 
         <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
           <Panel className="row-in" aria-label={`Still due in ${monthName}`} style={{ "--i": 1 } as React.CSSProperties}>
-            <PanelLabel aside="Bills" href="/plan/bills">
+            <PanelLabel aside="Commitments" href="/plan/commitments">
               Still due in {monthName}
             </PanelLabel>
             {upcoming.length === 0 ? (

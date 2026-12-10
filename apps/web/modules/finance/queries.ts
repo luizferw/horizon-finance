@@ -509,7 +509,8 @@ export async function buildUserForecastDetailed(
     return {
       id: `bill:${bill.id}`,
       sourceType: "bill",
-      amountMinor: -amountMinor,
+      // Money to receive (a salary, an invoice) is an inflow on its date.
+      amountMinor: bill.direction === "receivable" ? amountMinor : -amountMinor,
       interval: toRecurrenceInterval(bill.recurrence),
       startDate: bill.nextDueDate,
       confidence,
@@ -524,19 +525,20 @@ export async function buildUserForecastDetailed(
   // Every bill is incurred on its due date wherever it is paid from, so for a
   // budget a card bill counts in the month it is charged, not when it settles.
   for (const bill of activeBills) {
-    if (!bill.categoryId) continue;
+    // Only spending draws on a budget.
+    if (!bill.categoryId || bill.direction === "receivable") continue;
     for (const occurrence of projectRecurrences([ruleForBill(bill)], commitmentRange)) {
       commitments.push({
         categoryId: bill.categoryId,
         date: occurrence.expectedAt,
-        amountMinor: -occurrence.amountMinor,
+        amountMinor: Math.abs(occurrence.amountMinor),
         source: { kind: "bill", id: bill.id, label: bill.name },
       });
     }
   }
 
   const cardBills = activeBills.filter(
-    (bill) => bill.accountId !== null && cardByAccountId.has(bill.accountId),
+    (bill) => bill.direction === "payable" && bill.accountId !== null && cardByAccountId.has(bill.accountId),
   );
   const cashBills = activeBills.filter((bill) => !cardBills.includes(bill));
 

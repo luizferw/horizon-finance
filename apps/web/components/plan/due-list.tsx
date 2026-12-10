@@ -5,12 +5,14 @@ import {
   ListItem,
   ListItemContent,
   ListItemDescription,
+  ListItemLeading,
   ListItemLink,
   ListItemNote,
   ListItemTitle,
   ListItemTrailing,
   ListItemValue,
 } from "@/components/horizon/list";
+import { CategoryAvatar } from "@/components/horizon/kit";
 import type { DueRow } from "@/app/(app)/plan/plan-data";
 
 const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
@@ -40,6 +42,9 @@ export function DueList({
         return (
           <ListItem key={row.key}>
             <ListItemLink href={row.href}>
+              <ListItemLeading>
+                <CategoryAvatar color={row.category?.color} seed={row.category?.name} />
+              </ListItemLeading>
               <ListItemContent>
                 <ListItemTitle>{row.title}</ListItemTitle>
                 <ListItemDescription className={row.overdue ? "text-ink" : undefined}>

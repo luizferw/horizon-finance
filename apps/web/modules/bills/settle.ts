@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { bills, db, transactions } from "@horizon/db";
 import { billPaymentWindow, todayIso } from "@horizon/domain";
 import { LEDGER_STATUSES } from "@/modules/transactions/queries";
@@ -11,7 +11,7 @@ import { markBillPaidCore } from "./mutations";
  *
  * A rule only says "these rows are this bill's"; which occurrence each one
  * pays is decided here, the same way every time: the earliest matched row that
- * is still unlinked, money out, in the ledger, in the bill's currency, on its
+ * is still unlinked, money out (in, for money to receive), in the ledger, in the bill's currency, on its
  * account (when it has one) and inside the current occurrence's window
  * (`billPaymentWindow`) pays that occurrence through `markBillPaidCore` — the
  * one write path the "Mark paid" dialog uses, so nothing is ever inserted into
@@ -46,7 +46,7 @@ export async function settleBillFromRowsCore(
         isNull(transactions.deletedAt),
         isNull(transactions.billId),
         inArray(transactions.status, [...LEDGER_STATUSES]),
-        lt(transactions.amountMinor, 0),
+        bill.direction === "receivable" ? gt(transactions.amountMinor, 0) : lt(transactions.amountMinor, 0),
         eq(transactions.currencyCode, bill.currencyCode),
         gte(transactions.date, window.from),
         lte(transactions.date, window.to),

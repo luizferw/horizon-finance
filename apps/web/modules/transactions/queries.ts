@@ -31,12 +31,17 @@ export const LEDGER_STATUSES = ["imported", "reviewed", "posted"] as const;
  * ledger statuses are offered: a pending or rejected row is not money that
  * left the account, so it can't be the payment that settled a bill.
  */
-export async function listUnlinkedExpenseCandidates(userId: string, accountId: string | null, limit = 15) {
+export async function listUnlinkedExpenseCandidates(
+  userId: string,
+  accountId: string | null,
+  limit = 15,
+  type: "expense" | "income" = "expense",
+) {
   return db.query.transactions.findMany({
     where: and(
       baseWhere(userId),
       accountId ? eq(transactions.accountId, accountId) : undefined,
-      eq(transactions.type, "expense"),
+      eq(transactions.type, type),
       inArray(transactions.status, [...LEDGER_STATUSES]),
       isNull(transactions.billId),
     ),

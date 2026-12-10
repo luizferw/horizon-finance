@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { GoalTrajectory } from "@/modules/future/queries";
 import { formatDayMonth, formatMoney, formatMonthYear, formatWeekdayDay } from "@/lib/format";
-import { Bar, BigNumber, Dot, ItemRow, KeyValue, Panel, Rule } from "@/components/horizon/kit";
+import { Bar, BigNumber, CategoryAvatar, ItemRow, KeyValue, Panel, Rule } from "@/components/horizon/kit";
 import {
   ListItemContent,
   ListItemDescription,
@@ -111,7 +111,7 @@ export function BudgetRow({ budget, money }: { budget: BudgetRowData; money: Mon
   return (
     <>
       <ListItemLeading>
-        <Dot color={color ?? (seed ? null : "ink")} seed={seed} />
+        <CategoryAvatar color={color} seed={seed} />
       </ListItemLeading>
       <ListItemContent className="gap-1.5">
         <ListItemTitle>{budget.name}</ListItemTitle>
@@ -156,7 +156,7 @@ export function GoalRow({ goal, money }: { goal: GoalTrajectory; money: Money })
   return (
     <>
       <ListItemLeading>
-        <Dot color="ink" />
+        <CategoryAvatar />
       </ListItemLeading>
       <ListItemContent className="gap-1.5">
         <ListItemTitle>{goal.name}</ListItemTitle>

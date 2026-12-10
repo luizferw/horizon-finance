@@ -235,19 +235,18 @@ async function main() {
     { id: randomUUID(), userId, accountId: interId, amountMinor: majorToMinor(3_000, CURRENCY), observedAt: today, source: "manual" },
   ]);
 
-  // --- salary (recurring income) --------------------------------------------
-  await db.insert(schema.recurringTransactions).values({
+  // --- salary: money to receive ---------------------------------------------
+  await db.insert(schema.bills).values({
     id: randomUUID(),
     userId,
     name: "Salário",
-    type: "income",
-    accountId: interId,
-    amountMinor: majorToMinor(7_500, CURRENCY),
+    direction: "receivable",
+    expectedAmountMinor: majorToMinor(7_500, CURRENCY),
     currencyCode: CURRENCY,
-    description: "Salário mensal",
-    interval: "monthly",
-    nextRunDate: `${today.slice(0, 7)}-25`,
-    isActive: true,
+    recurrence: "monthly",
+    dueDay: 25,
+    nextDueDate: `${today.slice(0, 7)}-25`,
+    accountId: interId,
   });
 
   // --- bills: aluguel (fixed), internet (fixed), energia (variable estimate) -

@@ -36,6 +36,7 @@ export async function createBillCore(userId: string, input: CreateBillInput) {
     .values({
       userId,
       name: data.name,
+      direction: data.direction,
       expectedAmountMinor: majorToMinor(data.expectedAmount, data.currencyCode),
       currencyCode: data.currencyCode,
       recurrence: data.recurrence,
@@ -79,6 +80,7 @@ export async function updateBillCore(userId: string, billId: string, input: Upda
     .update(bills)
     .set({
       name: data.name ?? existing.name,
+      direction: data.direction ?? existing.direction,
       expectedAmountMinor:
         data.expectedAmount !== undefined
           ? majorToMinor(data.expectedAmount, currency)
@@ -169,8 +171,14 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
         `That transaction is ${tx.status}, so it doesn't count in your balances yet; approve it first.`,
       );
     }
-    if (tx.amountMinor >= 0) {
-      throw new ApiError(422, "not_a_payment", "A bill is paid by money going out; that transaction is incoming.");
+    if (bill.direction === "receivable" ? tx.amountMinor <= 0 : tx.amountMinor >= 0) {
+      throw new ApiError(
+        422,
+        "not_a_payment",
+        bill.direction === "receivable"
+          ? "Money to receive is settled by money coming in; that transaction is outgoing."
+          : "A bill is paid by money going out; that transaction is incoming.",
+      );
     }
     if (tx.currencyCode !== bill.currencyCode) {
       throw new ApiError(
@@ -234,7 +242,7 @@ export async function listBillPaymentCandidates(billId: string, limit = 30) {
     where: and(eq(bills.id, billId), eq(bills.userId, user.id)),
   });
   if (!bill) throw new ApiError(404, "not_found", "Bill not found.");
-  return listUnlinkedExpenseCandidates(user.id, bill.accountId, limit);
+  return listUnlinkedExpenseCandidates(user.id, bill.accountId, limit, bill.direction === "receivable" ? "income" : "expense");
 }
 
 export async function deleteBillCore(userId: string, billId: string) {

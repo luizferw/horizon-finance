@@ -1,5 +1,4 @@
 import { formatDate, formatMoney } from "@/lib/format";
-import { SectionHeader } from "@/components/horizon/kit";
 import {
   ListCard,
   ListItem,
@@ -41,11 +40,10 @@ export function InstallmentList({ plans }: { plans: InstallmentPlanRow[] }) {
   if (plans.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-4">
-      <SectionHeader
-        title="Installments"
-        description="Card purchases still being paid off. Already counted in your forecast through each card's statement — shown here so you can see what they commit you to."
-      />
+    <section className="flex flex-col gap-3">
+      <p className="max-w-prose text-[15px] leading-snug text-ink-2">
+        Card purchases still being paid off. Already counted in your forecast through each card&apos;s statement.
+      </p>
       <ListCard>
         {plans.map((plan) => (
           <ListItem key={plan.id}>

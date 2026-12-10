@@ -453,12 +453,13 @@ const billTools: WriteTool[] = [
     name: "create_bill",
     title: "Add bill",
     description:
-      "Create a repeating bill (the Bills screen's 'New bill'). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly (default monthly); amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
+      "Create a repeating bill (the Bills screen's 'New bill'). direction: payable (money out, default: rent, a subscription) or receivable (money in: a salary, a freelance invoice — projected as income, settled by an incoming row). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly (default monthly); amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
     input: z.object({
       name: z.string().min(1).max(120),
+      direction: z.enum(["payable", "receivable"]).default("payable"),
       amount: z.number().positive().describe("expected amount, major units"),
       currencyCode: currencyCodeInput.optional(),
       recurrence: recurrenceInput.default("monthly"),
@@ -477,6 +478,7 @@ const billTools: WriteTool[] = [
       const nextDueDate = args.nextDueDate ?? todayIso();
       const payload: CreateBillInput = {
         name: args.name,
+        direction: args.direction,
         expectedAmount: args.amount,
         currencyCode,
         recurrence: args.recurrence,
@@ -492,6 +494,7 @@ const billTools: WriteTool[] = [
         summary: args.name,
         fields: compact([
           { label: "Name", value: args.name },
+          { label: "Direction", value: args.direction === "receivable" ? "To receive" : "To pay" },
           { label: "Amount", value: `${formatMajor(args.amount, currencyCode)} (${args.amountStrategy})` },
           { label: "Repeats", value: args.recurrence },
           { label: "Next due", value: nextDueDate },
@@ -520,13 +523,14 @@ const billTools: WriteTool[] = [
     name: "update_bill",
     title: "Edit bill",
     description:
-      "Change a bill by id (from get_upcoming_commitments or the bills list): name, amount (major units, in the bill's currency), recurrence, amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, autoPayText (the text the paying transaction's description contains — rewrites the bill's auto-pay rule and runs it once; null or empty turns auto-pay off), and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
+      "Change a bill by id (from get_upcoming_commitments or the bills list): name, direction (payable|receivable), amount (major units, in the bill's currency), recurrence, amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, autoPayText (the text the paying transaction's description contains — rewrites the bill's auto-pay rule and runs it once; null or empty turns auto-pay off), and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
     input: z.object({
       id: z.string().uuid(),
       name: z.string().min(1).max(120).optional(),
+      direction: z.enum(["payable", "receivable"]).optional(),
       amount: z.number().positive().optional().describe("major units"),
       recurrence: recurrenceInput.optional(),
       amountStrategy: amountStrategyInput.optional(),
@@ -545,6 +549,7 @@ const billTools: WriteTool[] = [
         args.category == null ? args.category : await resolveNamedCategory(ctx.userId, args.category);
       const changes: UpdateBillInput = {};
       if (args.name !== undefined) changes.name = args.name;
+      if (args.direction !== undefined) changes.direction = args.direction;
       if (args.amount !== undefined) changes.expectedAmount = args.amount;
       if (args.recurrence !== undefined) changes.recurrence = args.recurrence;
       if (args.amountStrategy !== undefined) changes.amountStrategy = args.amountStrategy;
@@ -678,7 +683,7 @@ const recurringTools: WriteTool[] = [
     name: "create_recurring",
     title: "Add recurring transaction",
     description:
-      "Create a recurring income, expense or transfer (the Recurring screen's 'New'). account (name) is where it posts; a transfer also needs transferAccount (destination account name). amount is positive, in major units — the sign comes from type. currencyCode defaults to your default currency, interval weekly|monthly|quarterly|yearly (default monthly), nextRunDate defaults to today, description defaults to name, category is a category name. " +
+      "Create a recurring transfer between two of your accounts. Recurring income and expenses are bills now (create_bill with direction receivable or payable): this tool refuses them. account (name) is where it posts; a transfer also needs transferAccount (destination account name). amount is positive, in major units — the sign comes from type. currencyCode defaults to your default currency, interval weekly|monthly|quarterly|yearly (default monthly), nextRunDate defaults to today, description defaults to name, category is a category name. " +
       RECURRING_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -695,6 +700,9 @@ const recurringTools: WriteTool[] = [
       nextRunDate: isoDateSchema.optional(),
     }),
     async prepare(ctx, args) {
+      if (args.type !== "transfer") {
+        throw new Error("Recurring income and expenses are bills now: use create_bill with direction receivable or payable.");
+      }
       const account = await resolveNamedAccount(ctx.userId, args.account);
       if (args.type === "transfer" && !args.transferAccount) throw new Error("A transfer needs transferAccount.");
       const transferAccount =

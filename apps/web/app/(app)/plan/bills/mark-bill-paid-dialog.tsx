@@ -35,6 +35,7 @@ export interface PayableBill {
   expectedAmountMinor: number;
   currencyCode: string;
   accountId: string | null;
+  direction?: "payable" | "receivable";
 }
 
 type Candidate = {
@@ -87,7 +88,7 @@ export function MarkBillPaidDialog({
     setSubmitting(true);
     try {
       await markBillPaid({ billId: bill.id, transactionIds: selected });
-      toast.success(`${bill.name} marked paid`);
+      toast.success(`${bill.name} marked ${bill.direction === "receivable" ? "received" : "paid"}`);
       onOpenChange(false);
       router.refresh();
     } catch (err) {
@@ -101,9 +102,11 @@ export function MarkBillPaidDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="lg:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Mark &quot;{bill.name}&quot; paid</DialogTitle>
+          <DialogTitle>
+            Mark &quot;{bill.name}&quot; {bill.direction === "receivable" ? "received" : "paid"}
+          </DialogTitle>
           <DialogDescription>
-            Pick the transaction(s) that paid it — expected{" "}
+            Pick the transaction(s) that {bill.direction === "receivable" ? "brought it in" : "paid it"} — expected{" "}
             {formatAbsAmount(bill.expectedAmountMinor, bill.currencyCode)}. Transactions
             come only from Open Finance; if the payment hasn&apos;t synced yet, leave the
             bill open until it does.
@@ -115,7 +118,7 @@ export function MarkBillPaidDialog({
           )}
           {!loadingCandidates && candidates.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              No unlinked outgoing transaction{bill.accountId ? " on this bill's account" : ""}{" "}
+              No unlinked {bill.direction === "receivable" ? "incoming" : "outgoing"} transaction{bill.accountId ? " on this bill's account" : ""}{" "}
               yet. The bill stays open until its payment arrives from Open Finance.
             </p>
           )}
@@ -161,7 +164,7 @@ export function MarkBillPaidDialog({
 
           <Button type="submit" disabled={submitting || selected.length === 0}>
             {submitting && <Spinner />}
-            Mark paid
+            {bill.direction === "receivable" ? "Mark received" : "Mark paid"}
           </Button>
         </form>
       </DialogContent>

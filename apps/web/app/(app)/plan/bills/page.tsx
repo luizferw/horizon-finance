@@ -47,8 +47,13 @@ export default async function BillsPage() {
   return (
     <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start lg:gap-4">
       <Panel className="gap-3">
-        <PanelLabel>Bills, per month</PanelLabel>
+        <PanelLabel>To pay per month</PanelLabel>
         <BigNumber>{money(future.billsMonthlyMinor, settings.currencyCode)}</BigNumber>
+        {future.billsIncomeMonthlyMinor > 0 && (
+          <p className="text-[13px] font-medium text-ink-3">
+            {money(future.billsIncomeMonthlyMinor, settings.currencyCode)} to receive per month
+          </p>
+        )}
         <p className="text-base text-ink-2">
           {overdue.length > 0
             ? `${overdue.length} late. `
@@ -65,6 +70,7 @@ export default async function BillsPage() {
         bills={orderBills(bills).map(({ bill, state, daysUntilDue }) => ({
           id: bill.id,
           name: bill.name,
+          direction: bill.direction === "receivable" ? "receivable" : "payable",
           expectedAmountMinor: bill.expectedAmountMinor,
           currencyCode: bill.currencyCode,
           recurrence: bill.recurrence,

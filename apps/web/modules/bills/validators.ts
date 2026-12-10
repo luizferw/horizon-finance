@@ -2,9 +2,12 @@ import { z } from "zod";
 
 export const recurrenceSchema = z.enum(["weekly", "monthly", "quarterly", "yearly"]);
 export const amountStrategySchema = z.enum(["fixed", "variable"]);
+/** `payable`: money out (rent). `receivable`: money in (a salary, a freelance invoice). */
+export const billDirectionSchema = z.enum(["payable", "receivable"]);
 
 export const createBillSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
+  direction: billDirectionSchema.default("payable"),
   /** Major units. */
   expectedAmount: z.coerce.number().positive("Amount must be positive"),
   currencyCode: z.string().length(3).default("BRL"),

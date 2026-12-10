@@ -117,12 +117,19 @@ export const bills = pgTable(
      * because transactions are declared after bills.
      */
     lastPaidTransactionId: uuid("last_paid_transaction_id"),
+    /**
+     * `payable`: money out on the due date (rent, a subscription). `receivable`:
+     * money expected in (a salary, a freelance invoice), settled by an
+     * incoming row the same way a payable one is by an outgoing one.
+     */
+    direction: text("direction").notNull().default("payable"),
     notes: encryptedText("notes"),
     ...timestamps,
   },
   (t) => [
     check("bills_currency_code_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
     check("bills_expected_amount_positive_check", sql`${t.expectedAmountMinor} > 0`),
+    check("bills_direction_check", sql`${t.direction} IN ('payable', 'receivable')`),
     check("bills_due_day_check", sql`${t.dueDay} IS NULL OR (${t.dueDay} >= 1 AND ${t.dueDay} <= 31)`),
     index("bills_user_id_idx").on(t.userId),
     index("bills_next_due_date_idx").on(t.nextDueDate),
