@@ -39,7 +39,7 @@ export interface BillRow {
   direction: "payable" | "receivable";
   expectedAmountMinor: number;
   currencyCode: string;
-  recurrence: "weekly" | "monthly" | "quarterly" | "yearly";
+  recurrence: "weekly" | "monthly" | "quarterly" | "yearly" | "once";
   nextDueDate: string;
   lastPaidDate: string | null;
   isActive: boolean;
@@ -104,7 +104,8 @@ export function BillList({
     if (bill.lastPaidDate && bill.lastPaidDate.slice(0, 7) === today.slice(0, 7)) {
       return `${receivable ? "Received" : "Paid"} ${formatDayMonth(bill.lastPaidDate)}${bill.accountName ? ` · ${bill.accountName}` : ""}`;
     }
-    return `${receivable ? "Expected" : "Due"} ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}${bill.autoPayText ? " · auto" : ""}`;
+    const cadence = bill.recurrence === "once" ? "one-off" : bill.recurrence;
+    return `${receivable ? "Expected" : "Due"} ${formatWeekdayDay(bill.nextDueDate)} · ${cadence}${bill.autoPayText ? " · auto" : ""}`;
   }
 
   return (

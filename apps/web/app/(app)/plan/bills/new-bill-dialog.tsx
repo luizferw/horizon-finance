@@ -39,6 +39,8 @@ const RECURRENCES = [
   { value: "monthly", label: "Monthly" },
   { value: "quarterly", label: "Quarterly" },
   { value: "yearly", label: "Yearly" },
+  // A one-off payment: projected on its date, gone from the list once paid.
+  { value: "once", label: "Just once" },
 ] as const;
 
 const AMOUNT_STRATEGIES = [

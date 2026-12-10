@@ -6,9 +6,15 @@ import {
   type RecurrenceInterval,
 } from "../shared/dates";
 
+/**
+ * A bill repeats on one of the ledger's intervals, or is `once`: a one-off
+ * payment due on a single date, done when it is paid.
+ */
+export type BillRecurrence = RecurrenceInterval | "once";
+
 export interface BillLike {
   nextDueDate: string;
-  recurrence: RecurrenceInterval;
+  recurrence: BillRecurrence;
   isActive: boolean;
 }
 
@@ -23,6 +29,8 @@ export function billState(bill: BillLike, today = todayIso()): BillState {
 
 /** Roll the due date forward until it is >= today (used after marking paid). */
 export function rollDueDateForward(bill: BillLike, today = todayIso()): string {
+  // A one-off bill has no later date to roll to.
+  if (bill.recurrence === "once") return bill.nextDueDate;
   let next = bill.nextDueDate;
   while (next < today) {
     next = addInterval(next, bill.recurrence);
@@ -30,8 +38,12 @@ export function rollDueDateForward(bill: BillLike, today = todayIso()): string {
   return next;
 }
 
-/** Advance exactly one period (used when the current cycle is paid). */
+/**
+ * Advance exactly one period (used when the current cycle is paid). A one-off
+ * bill keeps its date: paying it completes it instead of rolling it forward.
+ */
 export function advanceOnePeriod(bill: BillLike): string {
+  if (bill.recurrence === "once") return bill.nextDueDate;
   return addInterval(bill.nextDueDate, bill.recurrence);
 }
 
@@ -59,6 +71,8 @@ const HALF_PERIOD_DAYS: Record<BillLike["recurrence"], number> = {
   monthly: 15,
   quarterly: 45,
   yearly: 180,
+  // No period to halve; a one-off charge a couple of weeks early is still it.
+  once: 15,
 };
 
 /**

@@ -11,6 +11,8 @@ const MONTHLY_FACTOR: Record<string, number> = {
   monthly: 1,
   quarterly: 1 / 3,
   yearly: 1 / 12,
+  // A one-off bill is no monthly cost.
+  once: 0,
 };
 
 const DAYS_PER_MONTH = 30.44;

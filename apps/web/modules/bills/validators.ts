@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const recurrenceSchema = z.enum(["weekly", "monthly", "quarterly", "yearly"]);
+/** `once`: a one-off payment due on `nextDueDate`, completed when it is paid. */
+export const recurrenceSchema = z.enum(["weekly", "monthly", "quarterly", "yearly", "once"]);
 export const amountStrategySchema = z.enum(["fixed", "variable"]);
 /** `payable`: money out (rent). `receivable`: money in (a salary, a freelance invoice). */
 export const billDirectionSchema = z.enum(["payable", "receivable"]);

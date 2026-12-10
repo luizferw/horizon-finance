@@ -511,8 +511,10 @@ export async function buildUserForecastDetailed(
       sourceType: "bill",
       // Money to receive (a salary, an invoice) is an inflow on its date.
       amountMinor: bill.direction === "receivable" ? amountMinor : -amountMinor,
-      interval: toRecurrenceInterval(bill.recurrence),
+      // A one-off bill is a single occurrence: any cadence, ending where it starts.
+      interval: bill.recurrence === "once" ? "monthly" : toRecurrenceInterval(bill.recurrence),
       startDate: bill.nextDueDate,
+      ...(bill.recurrence === "once" ? { endDate: bill.nextDueDate } : {}),
       confidence,
     };
   };
@@ -867,7 +869,8 @@ export async function buildUserForecastDetailed(
 
   // Each source already excludes what has settled: a persisted event carries
   // its own `resolvedByTransactionId`, a paid billing cycle is filtered out
-  // above, and Horizon rolls a bill's `nextDueDate` forward once it is paid. So
+  // above, and Horizon rolls a bill's `nextDueDate` forward once it is paid (a
+  // one-off bill is deactivated instead, so it leaves `activeBills`). So
   // there is no separate fact list to reconcile against here; matching a
   // *derived* projection to an arbitrary transaction is reconciliation proper
   // (PRD §29), which needs a preview-and-confirm flow rather than a silent join.

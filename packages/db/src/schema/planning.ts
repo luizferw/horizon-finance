@@ -131,6 +131,13 @@ export const bills = pgTable(
      */
     lastPaidTransactionId: uuid("last_paid_transaction_id"),
     /**
+     * Set when a one-off bill (`recurrence = 'once'`) is paid: the date of the
+     * row that paid it. A completed bill is done for good — out of the forecast,
+     * off the Bills list, never due again. The row stays so the payment keeps
+     * pointing at something.
+     */
+    completedAt: date("completed_at", { mode: "string" }),
+    /**
      * `payable`: money out on the due date (rent, a subscription). `receivable`:
      * money expected in (a salary, a freelance invoice), settled by an
      * incoming row the same way a payable one is by an outgoing one.

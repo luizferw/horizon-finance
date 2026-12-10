@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { automationRuleActions, automationRuleConditions, automationRules, bills, db } from "@horizon/db";
 import { billState, daysBetween, todayIso, type BillState } from "@horizon/domain";
 
@@ -12,9 +12,10 @@ export interface BillWithState {
   daysUntilDue: number;
 }
 
+/** Every bill still in play. A completed one-off bill (paid) is left out for good. */
 export async function listBills(userId: string): Promise<BillWithState[]> {
   const rows = await db.query.bills.findMany({
-    where: eq(bills.userId, userId),
+    where: and(eq(bills.userId, userId), isNull(bills.completedAt)),
     with: {
       account: { columns: { id: true, name: true } },
       category: { columns: { id: true, name: true, color: true } },

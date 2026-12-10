@@ -31,6 +31,11 @@ describe("due date math", () => {
       ),
     ).toBe("2026-07-10");
   });
+  it("keeps a one-off bill on its date: there is no next period", () => {
+    const once = { nextDueDate: "2026-12-11", recurrence: "once" as const, isActive: true };
+    expect(advanceOnePeriod(once)).toBe("2026-12-11");
+    expect(rollDueDateForward(once, "2027-03-01")).toBe("2026-12-11");
+  });
 });
 
 describe("matchesBillPayment", () => {

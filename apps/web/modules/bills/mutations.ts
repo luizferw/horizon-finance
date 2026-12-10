@@ -72,6 +72,10 @@ export async function updateBillCore(userId: string, billId: string, input: Upda
     where: and(eq(bills.id, billId), eq(bills.userId, userId)),
   });
   if (!existing) throw new ApiError(404, "not_found", "Bill not found.");
+  // Done for good: resuming or rescheduling it would project a payment already made.
+  if (existing.completedAt) {
+    throw new ApiError(409, "bill_completed", "That one-off bill was already paid; create a new one instead.");
+  }
   if (data.accountId !== undefined) await assertAccountsOwned(userId, [data.accountId]);
   if (data.categoryId !== undefined) await assertCategoriesOwned(userId, [data.categoryId]);
 
@@ -116,7 +120,8 @@ export async function updateBill(billId: string, input: UpdateBillInput) {
 
 /**
  * Mark the current due date paid by pointing at the ledger rows that paid it,
- * then advance the due date one period. One or more rows: a bill can be settled
+ * then advance the due date one period — or, for a one-off bill, complete it:
+ * it leaves the forecast and the Bills list for good. One or more rows: a bill can be settled
  * in parts. Nothing is ever inserted into `transactions` — only the Open Finance
  * sync creates them (PRD R10) — so a bill whose payment hasn't arrived from the
  * bank yet simply stays open.
@@ -152,6 +157,9 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
   });
   if (existing.length === rows.length && existing.every((p) => p.billId === bill.id)) {
     return;
+  }
+  if (bill.completedAt) {
+    throw new ApiError(409, "bill_completed", "That one-off bill was already paid.");
   }
   if (existing.length > 0) {
     throw new ApiError(
@@ -194,6 +202,7 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
 
   // The latest row stands for the payment: its date is when the bill was paid.
   const latest = [...rows].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0]!;
+  const oneOff = bill.recurrence === "once";
 
   await db.transaction(async (trx) => {
     await trx.insert(billPayments).values(
@@ -214,13 +223,16 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
         lastPaidDate: latest.date,
         lastPaidTransactionId: latest.id,
         nextDueDate: advanceOnePeriod(bill),
+        // A one-off bill is done once paid: inactive keeps it out of every
+        // projection and job, completedAt off the list.
+        ...(oneOff ? { isActive: false, completedAt: latest.date } : {}),
       })
       .where(eq(bills.id, bill.id));
   });
 
   await logAudit({
     userId,
-    action: "bill.paid",
+    action: oneOff ? "bill.completed" : "bill.paid",
     entityType: "bill",
     entityId: bill.id,
     data: { dueDate: bill.nextDueDate, transactionIds: data.transactionIds },

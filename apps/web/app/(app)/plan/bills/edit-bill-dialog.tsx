@@ -36,6 +36,8 @@ const RECURRENCES = [
   { value: "monthly", label: "Monthly" },
   { value: "quarterly", label: "Quarterly" },
   { value: "yearly", label: "Yearly" },
+  // A one-off payment: projected on its date, gone from the list once paid.
+  { value: "once", label: "Just once" },
 ] as const;
 
 const AMOUNT_STRATEGIES = [
@@ -49,7 +51,7 @@ export interface EditableBill {
   direction: "payable" | "receivable";
   expectedAmountMinor: number;
   currencyCode: string;
-  recurrence: "weekly" | "monthly" | "quarterly" | "yearly";
+  recurrence: "weekly" | "monthly" | "quarterly" | "yearly" | "once";
   amountStrategy: "fixed" | "variable";
   nextDueDate: string;
   accountId: string | null;

@@ -39,11 +39,17 @@ export const transactionStatusEnum = pgEnum("transaction_status", [
   "rejected",
 ]);
 
+/**
+ * `once` is a bill's only: a one-off payment (a purchase due on a known day)
+ * that is projected on its date and done once paid. Recurring rules share the
+ * enum but never take it; their validators leave it out.
+ */
 export const recurrenceIntervalEnum = pgEnum("recurrence_interval", [
   "weekly",
   "monthly",
   "quarterly",
   "yearly",
+  "once",
 ]);
 
 /**

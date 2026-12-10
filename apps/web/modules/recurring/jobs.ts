@@ -26,6 +26,8 @@ export async function generateDueRecurringTransactions(): Promise<number> {
 
   let advanced = 0;
   for (const template of due) {
+    // `once` is a bill's cadence; the shared enum allows it, recurring validators never write it.
+    if (template.interval === "once") continue;
     let runDate = template.nextRunDate;
     let guard = 0;
     while (runDate <= today && guard < 24) {

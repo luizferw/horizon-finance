@@ -171,6 +171,8 @@ function currencyNotice(currency: string, defaultCurrency: string, what: string)
 }
 
 const recurrenceInput = z.enum(["weekly", "monthly", "quarterly", "yearly"]);
+/** A bill may also be `once`: a one-off payment. Recurring rules never take it. */
+const billRecurrenceInput = z.enum(["weekly", "monthly", "quarterly", "yearly", "once"]);
 const amountStrategyInput = z.enum(["fixed", "variable"]);
 const recurringTypeInput = z.enum(["income", "expense", "transfer"]);
 const reserveKindInput = z.enum(["hard", "soft"]);
@@ -445,7 +447,7 @@ const cardTools: WriteTool[] = [
 /* ── bills ──────────────────────────────────────────────────────────────── */
 
 const BILL_FORECAST_NOTE =
-  "Forecast effect: an active bill in your default currency is projected from nextDueDate, repeating every recurrence period. A fixed bill always projects at its amount (HIGH confidence); a variable one projects at the amount of the latest transaction linked to it (MEDIUM) and falls back to the typed amount until such a payment exists (LOW). " +
+  "Forecast effect: an active bill in your default currency is projected from nextDueDate, repeating every recurrence period; a one-off bill (recurrence once) is projected on nextDueDate only. A fixed bill always projects at its amount (HIGH confidence); a variable one projects at the amount of the latest transaction linked to it (MEDIUM) and falls back to the typed amount until such a payment exists (LOW). " +
   "If its account is a tracked credit card's account, it is not a cash event on its due date: it is charged to that card and leaves cash only when the card's statement settles. With a category, its occurrences count as committed spending of any budget covering that category, which lowers that budget's remaining estimate.";
 
 const billTools: WriteTool[] = [
@@ -453,7 +455,7 @@ const billTools: WriteTool[] = [
     name: "create_bill",
     title: "Add bill",
     description:
-      "Create a repeating bill (the Bills screen's 'New bill'). direction: payable (money out, default: rent, a subscription) or receivable (money in: a salary, a freelance invoice — projected as income, settled by an incoming row). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly (default monthly); amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
+      "Create a bill (the Bills screen's 'New bill'), repeating or one-off. direction: payable (money out, default: rent, a subscription) or receivable (money in: a salary, a freelance invoice — projected as income, settled by an incoming row). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly|once (default monthly) — once is a one-off payment due on nextDueDate (a purchase you know you will pay that day): once marked paid it is completed for good, leaves the forecast and the bills list, and can no longer be edited; amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -462,7 +464,7 @@ const billTools: WriteTool[] = [
       direction: z.enum(["payable", "receivable"]).default("payable"),
       amount: z.number().positive().describe("expected amount, major units"),
       currencyCode: currencyCodeInput.optional(),
-      recurrence: recurrenceInput.default("monthly"),
+      recurrence: billRecurrenceInput.default("monthly"),
       amountStrategy: amountStrategyInput.default("fixed"),
       nextDueDate: isoDateSchema.optional().describe("yyyy-MM-dd, defaults to today"),
       account: z.string().min(1).optional().describe("account name it is paid from"),
@@ -532,7 +534,7 @@ const billTools: WriteTool[] = [
       name: z.string().min(1).max(120).optional(),
       direction: z.enum(["payable", "receivable"]).optional(),
       amount: z.number().positive().optional().describe("major units"),
-      recurrence: recurrenceInput.optional(),
+      recurrence: billRecurrenceInput.optional(),
       amountStrategy: amountStrategyInput.optional(),
       nextDueDate: isoDateSchema.optional(),
       account: z.string().min(1).nullable().optional().describe("account name, or null to clear"),
@@ -631,7 +633,7 @@ const billTools: WriteTool[] = [
       "Mark a bill's current occurrence paid (the Bills screen's 'Mark paid') by pointing at the ledger transaction(s) that paid it — one or more, since a bill can be paid in parts (candidates from get_bill_payment_candidates). " +
       "Nothing is created: only the Open Finance sync creates transactions (PRD R10), so a bill whose payment hasn't synced yet must stay open — never mark it paid without the bank rows. " +
       "Each transaction must be yours, in the ledger (imported, reviewed or posted; pending and rejected are refused), money out, in the bill's currency, and not already a payment of any bill. " +
-      "Effects: the rows are recorded as the payment of the current nextDueDate and linked to the bill; lastPaidDate becomes the latest row's date and lastPaidTransactionId that row; nextDueDate advances one recurrence period (shown in the confirmation), so this occurrence leaves the forecast. A variable bill then projects at the sum of the rows of its latest payment. Re-sending rows that already paid this bill is a no-op.",
+      "Effects: the rows are recorded as the payment of the current nextDueDate and linked to the bill; lastPaidDate becomes the latest row's date and lastPaidTransactionId that row; nextDueDate advances one recurrence period (shown in the confirmation), so this occurrence leaves the forecast. A one-off bill (recurrence once) is completed instead: it goes inactive, leaves the forecast and the bills list for good, and refuses further payments or edits. A variable bill then projects at the sum of the rows of its latest payment. Re-sending rows that already paid this bill is a no-op.",
     risk: "write",
     requiredScope: "plans:write",
     input: z.object({
@@ -660,7 +662,9 @@ const billTools: WriteTool[] = [
             value: `${tx!.description} · ${tx!.date} · ${formatMoney(Math.abs(tx!.amountMinor), tx!.currencyCode)}`,
           })),
           { label: "Paid on", value: latestDate },
-          { label: "Next due", value: `${bill.nextDueDate} → ${advanceOnePeriod(bill)}` },
+          bill.recurrence === "once"
+            ? { label: "Next due", value: "None — one-off bill, completed once paid" }
+            : { label: "Next due", value: `${bill.nextDueDate} → ${advanceOnePeriod(bill)}` },
         ],
         undoable: false,
       };
