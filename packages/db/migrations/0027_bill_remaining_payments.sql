@@ -1,0 +1,2 @@
+ALTER TABLE "bills" ADD COLUMN "remaining_payments" smallint;--> statement-breakpoint
+ALTER TABLE "bills" ADD CONSTRAINT "bills_remaining_payments_check" CHECK ("bills"."remaining_payments" IS NULL OR "bills"."remaining_payments" >= 1);

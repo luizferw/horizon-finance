@@ -78,6 +78,7 @@ export default async function BillsPage() {
           lastPaidDate: bill.lastPaidDate,
           isActive: bill.isActive,
           amountStrategy: bill.amountStrategy,
+          remainingPayments: bill.remainingPayments,
           accountId: bill.accountId,
           accountName: bill.account?.name ?? null,
           categoryId: bill.categoryId,

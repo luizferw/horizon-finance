@@ -70,6 +70,7 @@ export function NewBillDialog({
       currencyCode: defaultCurrency,
       recurrence: "monthly",
       amountStrategy: "fixed",
+      remainingPayments: null,
       nextDueDate: todayIso(),
       accountId: null,
       categoryId: null,
@@ -244,6 +245,23 @@ export function NewBillDialog({
                 )}
               />
             </div>
+
+            {form.watch("recurrence") !== "once" && (
+              <Field data-invalid={!!errors.remainingPayments}>
+                <FieldLabel htmlFor="bill-times">How many times</FieldLabel>
+                <Input
+                  id="bill-times"
+                  type="number"
+                  step="1"
+                  min="1"
+                  inputMode="numeric"
+                  placeholder="No end"
+                  {...form.register("remainingPayments")}
+                />
+                <FieldDescription>Optional. The bill is removed after the last payment.</FieldDescription>
+                {errors.remainingPayments && <FieldError>{errors.remainingPayments.message}</FieldError>}
+              </Field>
+            )}
 
             <Controller
               control={form.control}

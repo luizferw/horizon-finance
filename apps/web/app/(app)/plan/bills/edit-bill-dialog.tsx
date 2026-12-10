@@ -54,6 +54,7 @@ export interface EditableBill {
   currencyCode: string;
   recurrence: "weekly" | "monthly" | "quarterly" | "yearly" | "once";
   amountStrategy: "fixed" | "variable";
+  remainingPayments: number | null;
   nextDueDate: string;
   accountId: string | null;
   categoryId: string | null;
@@ -84,6 +85,7 @@ export function EditBillDialog({
       expectedAmount: minorToMajor(bill.expectedAmountMinor, bill.currencyCode),
       recurrence: bill.recurrence,
       amountStrategy: bill.amountStrategy,
+      remainingPayments: bill.remainingPayments,
       nextDueDate: bill.nextDueDate,
       accountId: bill.accountId,
       categoryId: bill.categoryId,
@@ -101,6 +103,7 @@ export function EditBillDialog({
         expectedAmount: minorToMajor(bill.expectedAmountMinor, bill.currencyCode),
         recurrence: bill.recurrence,
         amountStrategy: bill.amountStrategy,
+        remainingPayments: bill.remainingPayments,
         nextDueDate: bill.nextDueDate,
         accountId: bill.accountId,
         categoryId: bill.categoryId,
@@ -277,6 +280,23 @@ export function EditBillDialog({
                 )}
               />
             </div>
+
+            {form.watch("recurrence") !== "once" && (
+              <Field data-invalid={!!errors.remainingPayments}>
+                <FieldLabel htmlFor="edit-bill-times">Payments left</FieldLabel>
+                <Input
+                  id="edit-bill-times"
+                  type="number"
+                  step="1"
+                  min="1"
+                  inputMode="numeric"
+                  placeholder="No end"
+                  {...form.register("remainingPayments")}
+                />
+                <FieldDescription>Optional. The bill is removed after the last payment.</FieldDescription>
+                {errors.remainingPayments && <FieldError>{errors.remainingPayments.message}</FieldError>}
+              </Field>
+            )}
 
             <Controller
               control={form.control}

@@ -447,7 +447,7 @@ const cardTools: WriteTool[] = [
 /* ── bills ──────────────────────────────────────────────────────────────── */
 
 const BILL_FORECAST_NOTE =
-  "Forecast effect: an active bill in your default currency is projected from nextDueDate, repeating every recurrence period; a one-off bill (recurrence once) is projected on nextDueDate only. A fixed bill always projects at its amount (HIGH confidence); a variable one projects at the amount of the latest transaction linked to it (MEDIUM) and falls back to the typed amount until such a payment exists (LOW). " +
+  "Forecast effect: an active bill in your default currency is projected from nextDueDate, repeating every recurrence period; a one-off bill (recurrence once) is projected on nextDueDate only, and a bill with remainingPayments only that many times. A fixed bill always projects at its amount (HIGH confidence); a variable one projects at the amount of the latest transaction linked to it (MEDIUM) and falls back to the typed amount until such a payment exists (LOW). " +
   "If its account is a tracked credit card's account, it is not a cash event on its due date: it is charged to that card and leaves cash only when the card's statement settles. With a category, its occurrences count as committed spending of any budget covering that category, which lowers that budget's remaining estimate.";
 
 const billTools: WriteTool[] = [
@@ -455,7 +455,7 @@ const billTools: WriteTool[] = [
     name: "create_bill",
     title: "Add bill",
     description:
-      "Create a bill (the Bills screen's 'New bill'), repeating or one-off. direction: payable (money out, default: rent, a subscription) or receivable (money in: a salary, a freelance invoice — projected as income, settled by an incoming row). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly|once (default monthly) — once is a one-off payment due on nextDueDate (a purchase you know you will pay that day): once marked paid it is completed for good, leaves the forecast and the bills list, and can no longer be edited; amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
+      "Create a bill (the Bills screen's 'New bill'), repeating or one-off. direction: payable (money out, default: rent, a subscription) or receivable (money in: a salary, a freelance invoice — projected as income, settled by an incoming row). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly|once (default monthly) — once is a one-off payment due on nextDueDate (a purchase you know you will pay that day): once marked paid it is completed for good, leaves the forecast and the bills list, and can no longer be edited; remainingPayments optional — for a repeating bill that ends (e.g. monthly 5 times): how many payments are left, nextDueDate's included; each mark-paid takes one off and the last completes the bill the same way; omitted = no end; amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -466,6 +466,7 @@ const billTools: WriteTool[] = [
       currencyCode: currencyCodeInput.optional(),
       recurrence: billRecurrenceInput.default("monthly"),
       amountStrategy: amountStrategyInput.default("fixed"),
+      remainingPayments: z.number().int().min(1).max(600).optional().describe("how many payments are left; omit for no end"),
       nextDueDate: isoDateSchema.optional().describe("yyyy-MM-dd, defaults to today"),
       account: z.string().min(1).optional().describe("account name it is paid from"),
       category: z.string().min(1).optional().describe("category name"),
@@ -485,6 +486,7 @@ const billTools: WriteTool[] = [
         currencyCode,
         recurrence: args.recurrence,
         amountStrategy: args.amountStrategy,
+        remainingPayments: args.remainingPayments,
         nextDueDate,
         accountId: account?.id ?? null,
         categoryId: category?.id ?? null,
@@ -499,6 +501,7 @@ const billTools: WriteTool[] = [
           { label: "Direction", value: args.direction === "receivable" ? "To receive" : "To pay" },
           { label: "Amount", value: `${formatMajor(args.amount, currencyCode)} (${args.amountStrategy})` },
           { label: "Repeats", value: args.recurrence },
+          args.remainingPayments ? { label: "Times", value: String(args.remainingPayments) } : null,
           { label: "Next due", value: nextDueDate },
           { label: "Account", value: account?.name ?? "Not set" },
           card ? { label: "Settles via", value: `${card.name} statement` } : null,
@@ -525,7 +528,7 @@ const billTools: WriteTool[] = [
     name: "update_bill",
     title: "Edit bill",
     description:
-      "Change a bill by id (from get_upcoming_commitments or the bills list): name, direction (payable|receivable), amount (major units, in the bill's currency), recurrence, amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, autoPayText (the text the paying transaction's description contains — rewrites the bill's auto-pay rule and runs it once; null or empty turns auto-pay off), and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
+      "Change a bill by id (from get_upcoming_commitments or the bills list): name, direction (payable|receivable), amount (major units, in the bill's currency), recurrence, remainingPayments (payments left, nextDueDate's included; null = no end), amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, autoPayText (the text the paying transaction's description contains — rewrites the bill's auto-pay rule and runs it once; null or empty turns auto-pay off), and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -536,6 +539,7 @@ const billTools: WriteTool[] = [
       amount: z.number().positive().optional().describe("major units"),
       recurrence: billRecurrenceInput.optional(),
       amountStrategy: amountStrategyInput.optional(),
+      remainingPayments: z.number().int().min(1).max(600).nullable().optional().describe("payments left, or null for no end"),
       nextDueDate: isoDateSchema.optional(),
       account: z.string().min(1).nullable().optional().describe("account name, or null to clear"),
       category: z.string().min(1).nullable().optional().describe("category name, or null to clear"),
@@ -556,6 +560,7 @@ const billTools: WriteTool[] = [
       if (args.recurrence !== undefined) changes.recurrence = args.recurrence;
       if (args.amountStrategy !== undefined) changes.amountStrategy = args.amountStrategy;
       if (args.nextDueDate !== undefined) changes.nextDueDate = args.nextDueDate;
+      if (args.remainingPayments !== undefined) changes.remainingPayments = args.remainingPayments;
       if (account !== undefined) changes.accountId = account?.id ?? null;
       if (category !== undefined) changes.categoryId = category?.id ?? null;
       if (args.notes !== undefined) changes.notes = args.notes;
@@ -574,6 +579,7 @@ const billTools: WriteTool[] = [
           },
           changes.recurrence !== undefined && { label: "Repeats", value: changes.recurrence },
           changes.amountStrategy !== undefined && { label: "Amount strategy", value: changes.amountStrategy },
+          args.remainingPayments !== undefined && { label: "Payments left", value: String(args.remainingPayments ?? "No end") },
           changes.nextDueDate !== undefined && { label: "Next due", value: changes.nextDueDate },
           account !== undefined && { label: "Account", value: account?.name ?? "Not set" },
           card ? { label: "Settles via", value: `${card.name} statement` } : null,
@@ -664,7 +670,9 @@ const billTools: WriteTool[] = [
           { label: "Paid on", value: latestDate },
           bill.recurrence === "once"
             ? { label: "Next due", value: "None — one-off bill, completed once paid" }
-            : { label: "Next due", value: `${bill.nextDueDate} → ${advanceOnePeriod(bill)}` },
+            : bill.remainingPayments === 1
+              ? { label: "Next due", value: "None — last payment, the bill is completed" }
+              : { label: "Next due", value: `${bill.nextDueDate} → ${advanceOnePeriod(bill)}` },
         ],
         undoable: false,
       };

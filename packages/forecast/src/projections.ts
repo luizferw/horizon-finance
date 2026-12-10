@@ -43,6 +43,8 @@ export interface RecurrenceRule {
   startDate: DateString;
   /** Inclusive last date the rule may produce an occurrence on. */
   endDate?: DateString;
+  /** How many occurrences there are, counted from `startDate`. */
+  occurrences?: number;
   confidence: Confidence;
 }
 
@@ -74,7 +76,7 @@ export function projectRecurrences(rules: RecurrenceRule[], range: DateRange): F
     let date = rule.startDate;
     // Bounded by the range: a rule starting far in the past is fast-forwarded.
     let guard = 0;
-    while (date <= last && guard < 10_000) {
+    while (date <= last && guard < (rule.occurrences ?? 10_000)) {
       guard += 1;
       if (date >= range.from) {
         events.push({

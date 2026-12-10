@@ -522,10 +522,10 @@ export async function buildUserForecastDetailed(
       sourceType: "bill",
       // Money to receive (a salary, an invoice) is an inflow on its date.
       amountMinor: bill.direction === "receivable" ? amountMinor : -amountMinor,
-      // A one-off bill is a single occurrence: any cadence, ending where it starts.
+      // A one-off bill is a single occurrence of any cadence.
       interval: bill.recurrence === "once" ? "monthly" : toRecurrenceInterval(bill.recurrence),
       startDate: bill.nextDueDate,
-      ...(bill.recurrence === "once" ? { endDate: bill.nextDueDate } : {}),
+      occurrences: bill.recurrence === "once" ? 1 : (bill.remainingPayments ?? undefined),
       confidence,
     };
   };

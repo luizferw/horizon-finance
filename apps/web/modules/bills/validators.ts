@@ -20,12 +20,29 @@ export const createBillSchema = z.object({
    */
   amountStrategy: amountStrategySchema.default("fixed"),
   nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd"),
+  /**
+   * How many payments are left, `nextDueDate`'s included; the bill is done
+   * after the last. Empty: no end. Ignored for `once`.
+   */
+  remainingPayments: z.preprocess(
+    (value) => (value === "" ? null : value),
+    z.coerce.number().int("Use a whole number").min(1, "At least 1").max(600, "At most 600").nullable().optional(),
+  ),
   accountId: z.string().uuid().nullish(),
   categoryId: z.string().uuid().nullish(),
   notes: z.string().max(2000).optional(),
 });
 
+/**
+ * An update changes only what it is given. The fields with a default on create
+ * are restated without it: `partial()` keeps the default, so pausing a bill
+ * would also reset it to a monthly BRL payable.
+ */
 export const updateBillSchema = createBillSchema.partial().extend({
+  direction: billDirectionSchema.optional(),
+  currencyCode: z.string().length(3).optional(),
+  recurrence: recurrenceSchema.optional(),
+  amountStrategy: amountStrategySchema.optional(),
   isActive: z.coerce.boolean().optional(),
 });
 

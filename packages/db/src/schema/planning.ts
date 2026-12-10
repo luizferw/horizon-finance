@@ -131,7 +131,13 @@ export const bills = pgTable(
      */
     lastPaidTransactionId: uuid("last_paid_transaction_id"),
     /**
-     * Set when a one-off bill (`recurrence = 'once'`) is paid: the date of the
+     * Payments still to go, the one due on `nextDueDate` included, for a bill
+     * that repeats a set number of times. Null: it repeats with no end.
+     */
+    remainingPayments: smallint("remaining_payments"),
+    /**
+     * Set when a one-off bill (`recurrence = 'once'`) or the last of a set
+     * number of payments is paid: the date of the
      * row that paid it. A completed bill is done for good — out of the forecast,
      * off the Bills list, never due again. The row stays so the payment keeps
      * pointing at something.
@@ -149,6 +155,7 @@ export const bills = pgTable(
   (t) => [
     check("bills_currency_code_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
     check("bills_expected_amount_positive_check", sql`${t.expectedAmountMinor} > 0`),
+    check("bills_remaining_payments_check", sql`${t.remainingPayments} IS NULL OR ${t.remainingPayments} >= 1`),
     check("bills_direction_check", sql`${t.direction} IN ('payable', 'receivable')`),
     check("bills_due_day_check", sql`${t.dueDay} IS NULL OR (${t.dueDay} >= 1 AND ${t.dueDay} <= 31)`),
     index("bills_user_id_idx").on(t.userId),

@@ -41,6 +41,7 @@ export async function createBillCore(userId: string, input: CreateBillInput) {
       currencyCode: data.currencyCode,
       recurrence: data.recurrence,
       amountStrategy: data.amountStrategy,
+      remainingPayments: data.recurrence === "once" ? null : (data.remainingPayments ?? null),
       dueDay: Number(data.nextDueDate.slice(8, 10)),
       nextDueDate: data.nextDueDate,
       accountId: data.accountId ?? null,
@@ -74,7 +75,7 @@ export async function updateBillCore(userId: string, billId: string, input: Upda
   if (!existing) throw new ApiError(404, "not_found", "Bill not found.");
   // Done for good: resuming or rescheduling it would project a payment already made.
   if (existing.completedAt) {
-    throw new ApiError(409, "bill_completed", "That one-off bill was already paid; create a new one instead.");
+    throw new ApiError(409, "bill_completed", "That bill was already paid off; create a new one instead.");
   }
   if (data.accountId !== undefined) await assertAccountsOwned(userId, [data.accountId]);
   if (data.categoryId !== undefined) await assertCategoriesOwned(userId, [data.categoryId]);
@@ -91,6 +92,12 @@ export async function updateBillCore(userId: string, billId: string, input: Upda
           : existing.expectedAmountMinor,
       recurrence: data.recurrence ?? existing.recurrence,
       amountStrategy: data.amountStrategy ?? existing.amountStrategy,
+      remainingPayments:
+        (data.recurrence ?? existing.recurrence) === "once"
+          ? null
+          : data.remainingPayments === undefined
+            ? existing.remainingPayments
+            : data.remainingPayments,
       nextDueDate: data.nextDueDate ?? existing.nextDueDate,
       dueDay: data.nextDueDate
         ? Number(data.nextDueDate.slice(8, 10))
@@ -120,7 +127,8 @@ export async function updateBill(billId: string, input: UpdateBillInput) {
 
 /**
  * Mark the current due date paid by pointing at the ledger rows that paid it,
- * then advance the due date one period — or, for a one-off bill, complete it:
+ * then advance the due date one period — or, for a one-off bill and for the
+ * last of a set number of payments, complete it:
  * it leaves the forecast and the Bills list for good. One or more rows: a bill can be settled
  * in parts. Nothing is ever inserted into `transactions` — only the Open Finance
  * sync creates them (PRD R10) — so a bill whose payment hasn't arrived from the
@@ -159,7 +167,7 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
     return;
   }
   if (bill.completedAt) {
-    throw new ApiError(409, "bill_completed", "That one-off bill was already paid.");
+    throw new ApiError(409, "bill_completed", "That bill was already paid off.");
   }
   if (existing.length > 0) {
     throw new ApiError(
@@ -202,7 +210,7 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
 
   // The latest row stands for the payment: its date is when the bill was paid.
   const latest = [...rows].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0]!;
-  const oneOff = bill.recurrence === "once";
+  const last = bill.recurrence === "once" || bill.remainingPayments === 1;
 
   await db.transaction(async (trx) => {
     await trx.insert(billPayments).values(
@@ -222,17 +230,21 @@ export async function markBillPaidCore(userId: string, input: MarkBillPaidInput)
       .set({
         lastPaidDate: latest.date,
         lastPaidTransactionId: latest.id,
-        nextDueDate: advanceOnePeriod(bill),
-        // A one-off bill is done once paid: inactive keeps it out of every
-        // projection and job, completedAt off the list.
-        ...(oneOff ? { isActive: false, completedAt: latest.date } : {}),
+        // The last payment keeps its date and completes the bill: inactive
+        // keeps it out of every projection and job, completedAt off the list.
+        ...(last
+          ? { isActive: false, completedAt: latest.date }
+          : {
+              nextDueDate: advanceOnePeriod(bill),
+              remainingPayments: bill.remainingPayments === null ? null : bill.remainingPayments - 1,
+            }),
       })
       .where(eq(bills.id, bill.id));
   });
 
   await logAudit({
     userId,
-    action: oneOff ? "bill.completed" : "bill.paid",
+    action: last ? "bill.completed" : "bill.paid",
     entityType: "bill",
     entityId: bill.id,
     data: { dueDate: bill.nextDueDate, transactionIds: data.transactionIds },
