@@ -3,7 +3,9 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Where the balance lands over the next few months, one column per month.
+ * Where the balance lands over the next few months: one row per month on a
+ * phone, where half the width cuts the figures off, and one column per month
+ * from `lg` up.
  *
  * Two figures each, because they answer different questions. The closing
  * balance says how the month ends; the low says whether it can be lived
@@ -31,11 +33,14 @@ export function MonthlyOutlook({
   return (
     <div>
       <dl
-        className="grid gap-x-8 gap-y-6 grid-cols-2 sm:grid-cols-4"
+        className="grid divide-y divide-border lg:grid-cols-4 lg:gap-x-8 lg:divide-y-0"
         aria-label="Projected balance by month"
       >
         {months.map((month) => (
-          <div key={month.month} className="min-w-0">
+          <div
+            key={month.month}
+            className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 py-3 first:pt-0 last:pb-0 lg:block lg:py-0"
+          >
             <dt className="micro-label flex items-center gap-1.5">
               {monthLabel(month.month, locale)}
               {month.isCurrentMonth && (
@@ -46,18 +51,18 @@ export function MonthlyOutlook({
             </dt>
             <dd
               className={cn(
-                "mt-1.5 truncate font-amount text-2xl font-medium tracking-tight tabular-nums",
+                "font-amount text-xl font-medium tracking-tight tabular-nums lg:mt-1.5 lg:truncate lg:text-2xl",
                 month.closingBalanceMinor < 0 ? "text-destructive" : "text-foreground",
               )}
             >
               {formatMoney(month.closingBalanceMinor, currency, { locale })}
             </dd>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
+            <p className="col-span-2 mt-1 text-xs text-muted-foreground">
               low {formatMoney(month.lowMinor, currency, { locale })} ·{" "}
               {dayLabel(month.lowDate, locale)}
             </p>
             {month.estimatedVariableMinor > 0 && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <p className="col-span-2 mt-0.5 text-xs text-muted-foreground">
                 incl. {formatMoney(month.estimatedVariableMinor, currency, { locale })} of budgets paid this month
               </p>
             )}
