@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { addDays, monthRange, todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { formatDayHeading, formatMoney, formatMonthName, formatMonthYear } from "@/lib/format";
+import { formatDayHeading, formatMonthName, formatMonthYear } from "@/lib/format";
 import { buildUserForecastDetailed } from "@/modules/finance/queries";
 import { listBills } from "@/modules/bills/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import { CategoryAvatar } from "@/components/horizon/kit";
+import { CategoryAvatar, ChipLink, ChipRow } from "@/components/horizon/kit";
 import { DueList } from "@/components/plan/due-list";
 import {
   List,
@@ -20,7 +20,7 @@ import {
 } from "@/components/horizon/list";
 import { FlowAmount } from "@/components/horizon/flow-amount";
 import { budgetEstimatesIn, dueThisMonth, type DueRow } from "../plan-data";
-import { MonthSummaryPanel, type MonthSummary } from "./month-summary";
+import { MonthSummaryCard, type MonthSummary } from "./month-summary";
 
 export const metadata: Metadata = { title: "Commitments" };
 
@@ -36,8 +36,8 @@ function addMonths(month: string, count: number): string {
 /**
  * Commitments, laid out like Activity: the next six months one under the
  * other, each grouped by day — late bills, bills, card statements and
- * recurring payments, from one forecast run. Beside them, the totals of the
- * month being read stay in view. Budget estimates are not owed, so they only
+ * recurring payments, from one forecast run — with its own totals card beside
+ * it. Budget estimates are not owed, so they only
  * join the lists and the totals when asked for (`?budgets=1`).
  */
 export default async function CommitmentsPage({
@@ -98,29 +98,26 @@ export default async function CommitmentsPage({
   });
 
   return (
-    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-4">
-      <div className="min-w-0 lg:sticky lg:top-6 lg:order-2">
-        <MonthSummaryPanel
-          summaries={sections.map((section) => section.summary)}
-          withBudgets={withBudgets}
-          budgetsHref={withBudgets ? "/plan/commitments" : "/plan/commitments?budgets=1"}
-          currency={currency}
-          locale={settings.locale}
-        />
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-6 lg:order-1">
-        {sections.map(({ month, groups, budgets, summary }) => (
-          <section key={month} data-commitments-month={month} aria-label={summary.monthName} className="flex flex-col gap-2 scroll-mt-6">
-            <div className="flex items-baseline justify-between gap-3 px-1 lg:px-0">
-              <h2 className="text-heading text-ink">
-                {summary.isThisMonth ? summary.monthName : formatMonthYear(`${month}-01`)}
-              </h2>
-              {/* On a phone the totals panel does not follow the scroll, so each month carries its own. */}
-              <span className="font-amount text-base font-semibold tabular-nums text-ink-2 lg:hidden">
-                {formatMoney(summary.totalMinor, currency, { locale: settings.locale })}
-              </span>
-            </div>
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <ChipRow label="Budget estimates" className="-mx-4 pb-0 lg:mx-0">
+        <ChipLink href={withBudgets ? "/plan/commitments" : "/plan/commitments?budgets=1"} selected={withBudgets} replace>
+          Include budgets
+        </ChipLink>
+      </ChipRow>
+      {sections.map(({ month, groups, budgets, summary }) => (
+        <section
+          key={month}
+          aria-label={summary.monthName}
+          className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-x-4 lg:gap-y-2"
+        >
+          <h2 className="px-1 text-heading text-ink lg:col-span-2 lg:px-0">
+            {summary.isThisMonth ? summary.monthName : formatMonthYear(`${month}-01`)}
+          </h2>
+          {/* Sticky inside this month's row only: it stays beside the month while it is read, then leaves with it. */}
+          <div className="min-w-0 lg:sticky lg:top-6 lg:order-2">
+            <MonthSummaryCard summary={summary} withBudgets={withBudgets} currency={currency} locale={settings.locale} />
+          </div>
+          <div className="min-w-0 lg:order-1">
             {groups.size === 0 && budgets.length === 0 ? (
               <p className="rounded-[24px] bg-card p-[18px] text-base text-ink-2">
                 No bill or statement is expected in {summary.monthName}.
@@ -168,9 +165,9 @@ export default async function CommitmentsPage({
                 )}
               </div>
             )}
-          </section>
-        ))}
-      </div>
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
