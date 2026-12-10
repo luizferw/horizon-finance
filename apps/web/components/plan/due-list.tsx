@@ -23,7 +23,7 @@ const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
 };
 
 /**
- * What is still to pay (and, on Commitments, to receive), as `dueThisMonth` decided it — the same
+ * What is still to pay or receive, as `dueThisMonth` decided it — the same
  * rows on Today, Plan and Forecast. Each goes to where it is managed.
  */
 export function DueList({

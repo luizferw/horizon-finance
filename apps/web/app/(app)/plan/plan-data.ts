@@ -63,7 +63,7 @@ export function orderBills(bills: BillView[]): BillView[] {
   );
 }
 
-/** One thing still to pay this month: a bill, a card statement or a recurring expense. */
+/** One thing still to pay or receive this month: a bill, a card statement or a recurring expense. */
 export interface DueRow {
   key: string;
   title: string;
@@ -88,8 +88,9 @@ export function eventLabel(label: string | undefined, sourceType: string): strin
 }
 
 /**
- * Everything still to pay before the month ends, one list for Today, Plan and
- * Forecast so they can never disagree: bills already late (the forecast starts
+ * Everything still to pay — and every bill still to receive — before the month
+ * ends, one list for Today, Plan, Forecast and Commitments so they can never
+ * disagree: bills already late (the forecast starts
  * today, so a missed due date is not in it) and then every outflow the
  * forecast run carries up to the last day of the month — bills, card
  * statements and recurring expenses. Budget estimates are an assumption, not
@@ -106,7 +107,6 @@ export function dueThisMonth({
   today,
   currencyCode,
   until,
-  includeIncoming = false,
 }: {
   bills: BillView[];
   forecast: UserForecast["forecast"];
@@ -115,14 +115,10 @@ export function dueThisMonth({
   currencyCode: string;
   /** Last day included; the end of this month unless given. */
   until?: string;
-  /** Also list bills to receive, marked `incoming` (Commitments only). */
-  includeIncoming?: boolean;
 }): DueRow[] {
   const monthEnd = until ?? monthRange(today).end;
   const late: DueRow[] = orderBills(bills)
-    .filter(
-      (view) => view.state === "overdue" && (includeIncoming || view.bill.direction !== "receivable"),
-    )
+    .filter((view) => view.state === "overdue")
     .map(({ bill }) => ({
       key: `late:${bill.id}:${bill.nextDueDate}`,
       title: bill.name,
@@ -142,7 +138,7 @@ export function dueThisMonth({
     .filter(
       (event) =>
         event.expectedAt <= monthEnd &&
-        (event.amountMinor < 0 || (includeIncoming && event.sourceType === "bill")) &&
+        (event.amountMinor < 0 || event.sourceType === "bill") &&
         event.sourceType !== BUDGET_ESTIMATE_SOURCE &&
         event.sourceType !== "transfer",
     )

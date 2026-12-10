@@ -55,7 +55,6 @@ export default async function CommitmentsPage({
     today,
     currencyCode: currency,
     until: horizonEnd,
-    includeIncoming: true,
   });
   // Late bills belong to the month in front of you.
   const inMonth = (row: DueRow) => (row.overdue ? thisMonth : row.dueDate.slice(0, 7)) === month;
