@@ -26,6 +26,7 @@ import {
   type RuleTransaction,
 } from "@horizon/domain";
 import { logAudit } from "@/modules/shared/audit";
+import { settleBillFromRowsCore } from "@/modules/bills/settle";
 
 export interface RuleDefinition {
   conditions: RuleCondition[];
@@ -212,9 +213,9 @@ function columnChanges(
   if (diff.renameMerchant && diff.renameMerchant !== tx.merchant) {
     update.merchant = diff.renameMerchant;
   }
-  if (diff.linkBillId && diff.linkBillId !== tx.billId) {
-    update.billId = diff.linkBillId;
-  }
+  // `link_bill` is not a column write: a bill is paid through
+  // `settleBillFromRowsCore`, which records the payment and advances the due
+  // date. Setting `billId` alone left the bill unpaid with its row taken.
   return update;
 }
 
@@ -231,7 +232,9 @@ export async function previewRuleDefinition(
   for await (const tx of candidateTransactions(userId, ruleFilter(definition))) {
     if (!matchesRule(toRuleTransaction(tx), definition)) continue;
     matchedCount += 1;
-    const columnsChange = Object.keys(columnChanges(tx, diff)).length > 0;
+    const columnsChange =
+      Object.keys(columnChanges(tx, diff)).length > 0 ||
+      (!!diff.linkBillId && tx.billId !== diff.linkBillId);
     if (!columnsChange) alreadyInTargetCount += 1;
     if (sample.length < 8) {
       sample.push({
@@ -306,11 +309,15 @@ export async function executeStoredRule(
   const startedAt = new Date();
   let matched = 0;
   let applied = 0;
+  const forBill: string[] = [];
   for await (const tx of candidates) {
     if (!matchesRule(toRuleTransaction(tx), definition)) continue;
     matched += 1;
     if (await applyDiff(tx, diff)) applied += 1;
+    if (diff.linkBillId && !tx.billId) forBill.push(tx.id);
   }
+  // Each occurrence the matched rows settle counts as one change.
+  if (diff.linkBillId) applied += await settleBillFromRowsCore(userId, diff.linkBillId, forBill);
 
   await db.insert(automationRuns).values({
     ruleId: rule.id,

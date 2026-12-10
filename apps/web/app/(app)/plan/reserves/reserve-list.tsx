@@ -7,10 +7,19 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { deleteFinancialReserve, updateFinancialReserve } from "@/modules/finance/mutations";
 import { formatMoney } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  ListCard,
+  ListItem,
+  ListItemActions,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
 import { EditReserveDialog } from "./edit-reserve-dialog";
 
 export interface ReserveRow {
@@ -63,54 +72,50 @@ export function ReserveList({ reserves }: { reserves: ReserveRow[] }) {
   }
 
   return (
-    <ul className="divide-y divide-dashed">
-      {reserves.map((reserve) => (
-        <li
-          key={reserve.id}
-          className={cn(
-            "flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0",
-            !reserve.isActive && "opacity-60",
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Switch
-              checked={reserve.isActive}
-              disabled={isPending && busyId === reserve.id}
-              onCheckedChange={() => toggleActive(reserve)}
-              aria-label={`${reserve.isActive ? "Deactivate" : "Activate"} ${reserve.name}`}
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{reserve.name}</p>
-              <Badge variant={reserve.kind === "hard" ? "outline" : "secondary"} className="mt-0.5 text-[10px]">
+    <>
+      <ListCard>
+        {reserves.map((reserve) => (
+          <ListItem key={reserve.id} muted={!reserve.isActive}>
+            <ListItemLeading>
+              <Switch
+                checked={reserve.isActive}
+                disabled={isPending && busyId === reserve.id}
+                onCheckedChange={() => toggleActive(reserve)}
+                aria-label={`${reserve.isActive ? "Deactivate" : "Activate"} ${reserve.name}`}
+              />
+            </ListItemLeading>
+            <ListItemContent>
+              <ListItemTitle>{reserve.name}</ListItemTitle>
+              <ListItemDescription>
                 {reserve.kind === "hard" ? "Hard — never violated" : "Soft — warns only"}
-              </Badge>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="font-amount text-sm tabular-nums">
-              {formatMoney(reserve.amountMinor, reserve.currencyCode)}
-            </span>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={isPending && busyId === reserve.id}
-              onClick={() => setEditingReserve(reserve)}
-              aria-label={`Edit ${reserve.name}`}
-            >
-              <HugeiconsIcon icon={PencilEdit02Icon} className="size-4 text-muted-foreground" />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={isPending && busyId === reserve.id}
-              onClick={() => remove(reserve)}
-              aria-label={`Delete ${reserve.name}`}
-            >
-              <HugeiconsIcon icon={Delete02Icon} className="size-4 text-muted-foreground" />
-            </Button>
-          </div>
-        </li>
-      ))}
+              </ListItemDescription>
+            </ListItemContent>
+            <ListItemTrailing>
+              <ListItemValue>{formatMoney(reserve.amountMinor, reserve.currencyCode)}</ListItemValue>
+            </ListItemTrailing>
+            <ListItemActions>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={isPending && busyId === reserve.id}
+                onClick={() => setEditingReserve(reserve)}
+                aria-label={`Edit ${reserve.name}`}
+              >
+                <HugeiconsIcon icon={PencilEdit02Icon} className="size-4 text-ink-3" />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={isPending && busyId === reserve.id}
+                onClick={() => remove(reserve)}
+                aria-label={`Delete ${reserve.name}`}
+              >
+                <HugeiconsIcon icon={Delete02Icon} className="size-4 text-ink-3" />
+              </Button>
+            </ListItemActions>
+          </ListItem>
+        ))}
+      </ListCard>
       {editingReserve && (
         <EditReserveDialog
           reserve={editingReserve}
@@ -120,6 +125,6 @@ export function ReserveList({ reserves }: { reserves: ReserveRow[] }) {
           }}
         />
       )}
-    </ul>
+    </>
   );
 }

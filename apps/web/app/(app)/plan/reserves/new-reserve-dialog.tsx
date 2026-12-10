@@ -69,7 +69,7 @@ export function NewReserveDialog({ defaultCurrency }: { defaultCurrency: string 
           Add reserve
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Add a protected reserve</DialogTitle>
           <DialogDescription>

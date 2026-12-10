@@ -217,7 +217,7 @@ export function EditRuleDialog({
           <HugeiconsIcon icon={PencilEdit02Icon} />
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit automation rule</DialogTitle>
           <DialogDescription>

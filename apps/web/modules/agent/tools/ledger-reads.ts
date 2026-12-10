@@ -26,7 +26,7 @@ import {
 } from "@/modules/transactions/validators";
 import { getRuleSuggestions, listRuleRuns, listRules } from "@/modules/rules/queries";
 import { getPatternsView } from "@/modules/patterns/queries";
-import { listBills } from "@/modules/bills/queries";
+import { listBillAutoPayTexts, listBills } from "@/modules/bills/queries";
 import { listRecurring } from "@/modules/recurring/queries";
 import { loadRecurringReconciliation } from "@/modules/recurring/reconcile";
 import { listGoals } from "@/modules/goals/queries";
@@ -648,11 +648,11 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_bills",
     title: "Bills",
     description:
-      "The Bills page: every tracked bill, active and inactive, ordered by next due date. Each has name, expected amount (integer minor units, positive) and currency, recurrence, amountStrategy (fixed: the forecast projects the typed amount; variable: it prefers the sum of the transactions linked as the bill's latest payment and falls back to the typed amount), due day, next due date, lastPaidDate and lastPaidTransactionId, active flag, account, category, notes, state and daysUntilDue (next due date − today; negative when late). state: inactive when paused; overdue when the next due date is before today; due_soon within 7 days; otherwise upcoming. lastPaidDate is written only by 'Mark paid' (mark_bill_paid) and records when the last occurrence was paid: the date of the latest ledger row linked as its payment (lastPaidTransactionId is that row). Since PRD R10 a bill can only be marked paid by linking the transaction(s) that paid it; paidEvidence is transaction then, and marked_only for bills marked paid without a row before that rule (null when never paid). It is not proof a payment left an account unless paidEvidence is transaction. Nothing else (no job, no Open Finance sync) changes it. For the forecast's view of what is still to pay see get_projected_commitments.",
+      "The Bills page: every tracked bill, active and inactive, ordered by next due date. Each has name, expected amount (integer minor units, positive) and currency, recurrence, amountStrategy (fixed: the forecast projects the typed amount; variable: it prefers the sum of the transactions linked as the bill's latest payment and falls back to the typed amount), due day, next due date, lastPaidDate and lastPaidTransactionId, active flag, account, category, notes, state and daysUntilDue (next due date − today; negative when late). state: inactive when paused; overdue when the next due date is before today; due_soon within 7 days; otherwise upcoming. autoPayText is the bill's auto-pay (null when off): an automation rule (description contains <text> → link_bill) that runs on every Open Finance import and marks the occurrence paid with the matching row (see list_rules). lastPaidDate is written only when an occurrence is marked paid — by 'Mark paid' (mark_bill_paid) or by a link_bill rule — and records the date of the latest ledger row linked as its payment (lastPaidTransactionId is that row). Since PRD R10 a bill can only be marked paid by linking the transaction(s) that paid it; paidEvidence is transaction then, and marked_only for bills marked paid without a row before that rule (null when never paid). It is not proof a payment left an account unless paidEvidence is transaction. Nothing else changes it. For the forecast's view of what is still to pay see get_projected_commitments.",
     requiredScope: "finance:read",
     input: z.object({}),
     async execute(ctx) {
-      const bills = await listBills(ctx.userId);
+      const [bills, autoPay] = await Promise.all([listBills(ctx.userId), listBillAutoPayTexts(ctx.userId)]);
       const rows = bills.map(({ bill, state, daysUntilDue }) => ({
         id: bill.id,
         name: bill.name,
@@ -668,6 +668,7 @@ export const ledgerReadsTools: ReadTool[] = [
         isActive: bill.isActive,
         account: bill.account ? { id: bill.account.id, name: bill.account.name } : null,
         category: bill.category ? { id: bill.category.id, name: bill.category.name } : null,
+        autoPayText: autoPay.get(bill.id) ?? null,
         notes: bill.notes,
         state,
         daysUntilDue,

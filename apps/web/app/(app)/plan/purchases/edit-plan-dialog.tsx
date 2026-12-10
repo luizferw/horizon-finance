@@ -98,7 +98,7 @@ export function EditPurchasePlanDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit plan</DialogTitle>
           <DialogDescription>

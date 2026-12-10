@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { listArchivedBudgets, listBudgetsWithProgress } from "@/modules/budgets/queries";
-import { restoreBudget } from "@/modules/budgets/mutations";
+import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { formatMoney, formatMonthName } from "@/lib/format";
 import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
-import { ArchivedList } from "@/components/shared/archived-list";
 import { BudgetList } from "./budget-list";
 import { NewBudgetDialog } from "./new-budget-dialog";
 import { BRAND_SHORT } from "@/lib/brand";
@@ -21,11 +19,10 @@ export default async function BudgetsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const [budgets, categories, settings, archivedBudgets] = await Promise.all([
+  const [budgets, categories, settings] = await Promise.all([
     listBudgetsWithProgress(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
-    listArchivedBudgets(user.id),
   ]);
 
   const totalPlanned = budgets.reduce((acc, b) => acc + b.plannedMinor, 0);
@@ -69,13 +66,6 @@ export default async function BudgetsPage({
         </>
       )}
 
-      <div className="lg:col-span-2">
-        <ArchivedList
-          rows={archivedBudgets.map((budget) => ({ id: budget.id, name: budget.name }))}
-          label="budgets"
-          restore={restoreBudget}
-        />
-      </div>
     </div>
   );
 }

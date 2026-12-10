@@ -59,7 +59,7 @@ function CommandDialog({
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
+          "overflow-hidden p-0 pt-6 lg:top-1/3 lg:translate-y-0 lg:rounded-xl lg:p-0",
           className
         )}
         showCloseButton={showCloseButton}

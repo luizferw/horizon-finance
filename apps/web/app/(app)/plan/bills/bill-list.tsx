@@ -16,7 +16,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Dot, ItemRow, Panel, RuleList } from "@/components/horizon/kit";
+import { Dot } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemActions,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemNote,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { EditBillDialog } from "./edit-bill-dialog";
 import { MarkBillPaidDialog } from "./mark-bill-paid-dialog";
 
@@ -34,6 +46,7 @@ export interface BillRow {
   accountName: string | null;
   categoryId: string | null;
   category: { id: string; name: string; color: string | null } | null;
+  autoPayText: string | null;
   notes: string | null;
   state: BillState;
   daysUntilDue: number;
@@ -88,28 +101,36 @@ export function BillList({
     if (bill.lastPaidDate && bill.lastPaidDate.slice(0, 7) === today.slice(0, 7)) {
       return `Paid ${formatDayMonth(bill.lastPaidDate)}${bill.accountName ? ` · ${bill.accountName}` : ""}`;
     }
-    return `Due ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}`;
+    return `Due ${formatWeekdayDay(bill.nextDueDate)} · ${bill.recurrence}${bill.autoPayText ? " · auto-pay" : ""}`;
   }
 
   return (
-    <Panel className="gap-3.5">
-      <RuleList gap="gap-3.5">
+    <>
+      <ListCard>
         {bills.map((bill) => {
           const paid =
             bill.state !== "overdue" &&
             !!bill.lastPaidDate &&
             bill.lastPaidDate.slice(0, 7) === today.slice(0, 7);
+          const note = paid ? "Paid" : bill.amountStrategy === "variable" ? "Varies" : undefined;
           return (
-            <div key={bill.id} className="flex items-center gap-2">
-              <ItemRow
-                className="min-w-0 flex-1"
-                leading={bill.category ? <Dot color={bill.category.color} seed={bill.category.name} /> : undefined}
-                title={bill.name}
-                subtitle={<span className={bill.state === "overdue" ? "text-ink" : undefined}>{subtitle(bill)}</span>}
-                value={formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}
-                note={paid ? "Paid" : bill.amountStrategy === "variable" ? "Varies" : undefined}
-                muted={!bill.isActive}
-              />
+            <ListItem key={bill.id} muted={!bill.isActive}>
+              {bill.category && (
+                <ListItemLeading>
+                  <Dot color={bill.category.color} seed={bill.category.name} />
+                </ListItemLeading>
+              )}
+              <ListItemContent>
+                <ListItemTitle>{bill.name}</ListItemTitle>
+                <ListItemDescription className={bill.state === "overdue" ? "text-ink" : undefined}>
+                  {subtitle(bill)}
+                </ListItemDescription>
+              </ListItemContent>
+              <ListItemTrailing>
+                <ListItemValue>{formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}</ListItemValue>
+                {note && <ListItemNote>{note}</ListItemNote>}
+              </ListItemTrailing>
+              <ListItemActions>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${bill.name}`} disabled={isPending && busyId === bill.id}>
@@ -154,10 +175,11 @@ export function BillList({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
+              </ListItemActions>
+            </ListItem>
           );
         })}
-      </RuleList>
+      </ListCard>
       {editingBill && (
         <EditBillDialog
           bill={editingBill}
@@ -178,6 +200,6 @@ export function BillList({
           }}
         />
       )}
-    </Panel>
+    </>
   );
 }

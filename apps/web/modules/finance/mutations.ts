@@ -6,18 +6,15 @@ import {
   accounts,
   balanceSnapshots,
   creditCardBillingCycles,
-  creditCardPurchases,
   creditCards,
   db,
   financialReserves,
   installments,
   purchaseItems,
   purchasePlans,
-  transactions,
 } from "@horizon/db";
 import { majorToMinor } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { recomputeAccountBalances } from "@/modules/accounts/queries";
 import { ApiError } from "@/modules/shared/api";
 import { logAudit } from "@/modules/shared/audit";
 import { assertAccountsOwned } from "@/modules/shared/ownership";
@@ -497,52 +494,6 @@ export async function reconcileBillingCycle(cycleId: string, input: ReconcileBil
   const result = await reconcileBillingCycleCore(user.id, cycleId, input);
   revalidateFinance();
   return result;
-}
-
-// --- card purchases + installments --------------------------------------------------
-
-/**
- * Undoes a registration whole.
- *
- * The ledger soft-deletes transactions everywhere else, and that is wrong here:
- * a card purchase is one economic expense plus an installment plan that
- * projects into the forecast. Hiding the transaction behind `deletedAt` would
- * leave the plan and its installments alive, still landing on future statements
- * with nothing on screen to explain them. The purchase, its plan and its
- * installments all cascade from the transaction row, so deleting that row for
- * real is what actually reverses the registration.
- *
- * Billing cycles are deliberately left behind — they are shared by every
- * purchase on the card, and an empty one is harmless.
- */
-export async function deleteCardPurchaseCore(userId: string, purchaseId: string) {
-  const purchase = await db.query.creditCardPurchases.findFirst({
-    where: eq(creditCardPurchases.id, purchaseId),
-  });
-  if (!purchase) throw new ApiError(404, "not_found", "Card purchase not found.");
-  // 404 for another tenant's purchase too: loadOwnedCreditCard says "credit
-  // card not found", which would confirm the purchase id exists.
-  const card = await db.query.creditCards.findFirst({
-    where: and(eq(creditCards.id, purchase.creditCardId), eq(creditCards.userId, userId)),
-  });
-  if (!card) throw new ApiError(404, "not_found", "Card purchase not found.");
-
-  await db.delete(transactions).where(eq(transactions.id, purchase.transactionId));
-
-  await recomputeAccountBalances([card.accountId]);
-  await logAudit({
-    userId,
-    action: "credit_card_purchase.deleted",
-    entityType: "credit_card_purchase",
-    entityId: purchaseId,
-    data: { merchant: purchase.merchant, totalAmountMinor: purchase.totalAmountMinor },
-  });
-}
-
-export async function deleteCardPurchase(purchaseId: string) {
-  const user = await requireUser();
-  await deleteCardPurchaseCore(user.id, purchaseId);
-  revalidateFinance();
 }
 
 // --- purchase plans --------------------------------------------------------------

@@ -77,7 +77,7 @@ export function ReconcileCycleDialog({
           <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-4 text-muted-foreground" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="lg:max-w-sm">
         <DialogHeader>
           <DialogTitle>Reconcile statement</DialogTitle>
           <DialogDescription>

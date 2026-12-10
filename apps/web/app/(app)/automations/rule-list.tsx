@@ -6,8 +6,6 @@ import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon, PlayIcon } from "@hugeicons/core-free-icons";
 import { deleteRule, runRule, setRuleActive } from "@/modules/rules/mutations";
-import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,6 +13,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  ListCard,
+  ListItem,
+  ListItemActions,
+  ListItemContent,
+  ListItemDescription,
+  ListItemTitle,
+} from "@/components/horizon/list";
 import { EditRuleDialog } from "./edit-rule-dialog";
 
 export interface RuleRow {
@@ -38,13 +44,23 @@ export function RuleList({
   rules,
   accounts,
   categories,
+  bills,
   currencyCode,
 }: {
   rules: RuleRow[];
   accounts: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string }>;
+  /** To name the bill a `link_bill` (auto-pay) rule pays. */
+  bills: Array<{ id: string; name: string }>;
   currencyCode: string;
 }) {
+  const names = new Map([...categories, ...bills].map((row) => [row.id, row.name]));
+  const describeAction = (action: { type: string; value: string | null }) =>
+    action.type === "link_bill"
+      ? `mark "${(action.value && names.get(action.value)) ?? "a deleted bill"}" paid`
+      : action.type === "set_category"
+        ? `set category "${(action.value && names.get(action.value)) ?? action.value}"`
+        : formatAction(action);
   const router = useRouter();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
@@ -65,71 +81,43 @@ export function RuleList({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <ul className="divide-y divide-dashed">
-        {rules.map((rule) => (
-          <li
-            key={rule.id}
-            className={cn("flex items-center gap-3 px-4 py-3", !rule.isActive && "opacity-60")}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate font-medium">{rule.name}</p>
-                <Badge variant={rule.isActive ? "secondary" : "outline"}>
-                  {rule.isActive ? "Active" : "Paused"}
-                </Badge>
-                {rule.runOnImport && (
-                  <Badge className="bg-primary/10 text-primary">On import</Badge>
-                )}
-              </div>
-              {rule.description && (
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {rule.description}
-                </p>
-              )}
-              <p className="mt-1 truncate text-xs text-muted-foreground">
-                When{" "}
-                {rule.conditions
-                  .map(formatCondition)
-                  .join(rule.matchAll ? " and " : " or ")}{" "}
-                - then{" "}
-                {rule.actions.map(formatAction).join(", ")}
-              </p>
-              {rule.lastRun && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Last run: {rule.lastRun.matchedCount} matched,{" "}
-                  {rule.lastRun.appliedCount} changed
-                  {rule.lastRun.error && (
-                    <span className="text-destructive"> - {rule.lastRun.error}</span>
-                  )}
-                </p>
-              )}
-            </div>
+    <ListCard>
+      {rules.map((rule) => (
+        <ListItem key={rule.id} muted={!rule.isActive} className="items-start">
+          <ListItemContent>
+            <ListItemTitle badge={!rule.isActive ? "Paused" : rule.runOnImport ? "On import" : undefined}>
+              {rule.name}
+            </ListItemTitle>
+            {rule.description && <ListItemDescription>{rule.description}</ListItemDescription>}
+            <ListItemDescription className="whitespace-normal [overflow-wrap:anywhere]">
+              When {rule.conditions.map(formatCondition).join(rule.matchAll ? " and " : " or ")} — then{" "}
+              {rule.actions.map(describeAction).join(", ")}
+            </ListItemDescription>
+            {rule.lastRun && (
+              <ListItemDescription>
+                Last run: {rule.lastRun.matchedCount} matched, {rule.lastRun.appliedCount} changed
+                {rule.lastRun.error && <span className="text-destructive"> — {rule.lastRun.error}</span>}
+              </ListItemDescription>
+            )}
+          </ListItemContent>
+          <ListItemActions>
             <Button
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Run ${rule.name}`}
               disabled={isPending && busyId === rule.id}
-              onClick={() =>
-                act(rule.id, () => runRule(rule.id), `${rule.name} finished`)
-              }
+              onClick={() => act(rule.id, () => runRule(rule.id), `${rule.name} finished`)}
             >
               <HugeiconsIcon icon={PlayIcon} />
-              Run
             </Button>
-            <EditRuleDialog
-              rule={rule}
-              accounts={accounts}
-              categories={categories}
-              currencyCode={currencyCode}
-            />
+            {/* A bill's auto-pay rule is edited from the bill: the rule dialog
+                has no bill action and would drop it on save. */}
+            {!rule.actions.some((action) => action.type === "link_bill") && (
+              <EditRuleDialog rule={rule} accounts={accounts} categories={categories} currencyCode={currencyCode} />
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8"
-                  disabled={isPending && busyId === rule.id}
-                >
+                <Button variant="ghost" size="icon-sm" disabled={isPending && busyId === rule.id}>
                   <HugeiconsIcon icon={MoreVerticalIcon} />
                   <span className="sr-only">Rule actions</span>
                 </Button>
@@ -154,10 +142,10 @@ export function RuleList({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </li>
-        ))}
-      </ul>
-    </div>
+          </ListItemActions>
+        </ListItem>
+      ))}
+    </ListCard>
   );
 }
 

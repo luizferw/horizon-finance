@@ -18,6 +18,16 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemContent,
+  ListItemDescription,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 
 export interface PayableBill {
   id: string;
@@ -89,7 +99,7 @@ export function MarkBillPaidDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Mark &quot;{bill.name}&quot; paid</DialogTitle>
           <DialogDescription>
@@ -114,43 +124,38 @@ export function MarkBillPaidDialog({
               <FieldLabel>
                 Transactions{selected.length > 0 ? ` · ${selected.length} selected` : ""}
               </FieldLabel>
-              <ul className="max-h-72 divide-y divide-dashed overflow-y-auto rounded-lg border">
-                {candidates.map((candidate) => {
-                  const isSelected = selected.includes(candidate.id);
-                  return (
-                    <li key={candidate.id}>
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => toggle(candidate.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted",
-                          isSelected && "bg-muted",
-                        )}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate">
-                            {candidate.merchant || candidate.description}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {formatDate(candidate.date)}
-                          </span>
-                        </span>
-                        <span className="font-amount shrink-0 text-sm">
-                          {formatAbsAmount(candidate.amountMinor, bill.currencyCode)}
-                        </span>
-                        <HugeiconsIcon
-                          icon={Tick02Icon}
-                          className={cn(
-                            "size-4 shrink-0 text-primary",
-                            !isSelected && "invisible",
-                          )}
-                        />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="max-h-[min(18rem,45svh)] overflow-y-auto overscroll-contain rounded-[18px] bg-raised/40 px-3 py-2">
+                <List>
+                  {candidates.map((candidate) => {
+                    const isSelected = selected.includes(candidate.id);
+                    return (
+                      <ListItem key={candidate.id} selected={isSelected}>
+                        <ListItemButton
+                          aria-pressed={isSelected}
+                          onClick={() => toggle(candidate.id)}
+                          className={cn(isSelected && "bg-raised")}
+                        >
+                          <ListItemContent>
+                            <ListItemTitle className="text-[15px]">
+                              {candidate.merchant || candidate.description}
+                            </ListItemTitle>
+                            <ListItemDescription>{formatDate(candidate.date)}</ListItemDescription>
+                          </ListItemContent>
+                          <ListItemTrailing>
+                            <ListItemValue className="text-[15px]">
+                              {formatAbsAmount(candidate.amountMinor, bill.currencyCode)}
+                            </ListItemValue>
+                          </ListItemTrailing>
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            className={cn("size-4 shrink-0 text-ink", !isSelected && "invisible")}
+                          />
+                        </ListItemButton>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+              </div>
             </Field>
           )}
 

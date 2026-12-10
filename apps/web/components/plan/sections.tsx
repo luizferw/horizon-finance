@@ -2,7 +2,16 @@ import Link from "next/link";
 import type { GoalTrajectory } from "@/modules/future/queries";
 import { formatDayMonth, formatMoney, formatMonthYear, formatWeekdayDay } from "@/lib/format";
 import { Bar, BigNumber, Dot, ItemRow, KeyValue, Panel, Rule } from "@/components/horizon/kit";
-import type { BillView, BudgetView, CardView } from "@/app/(app)/plan/plan-data";
+import {
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemNote,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
+import type { CardView } from "@/app/(app)/plan/plan-data";
 
 /**
  * Plan's pieces, drawn the way frames 05–09 and D3 draw them. Every figure is
@@ -79,65 +88,50 @@ export function CardRow({ card, money }: { card: CardView; money: Money }) {
   );
 }
 
-function billSubtitle({ bill, state, daysUntilDue }: BillView, today: string): string {
-  if (state === "inactive") return "Paused";
-  if (state === "overdue") {
-    const late = -daysUntilDue;
-    return `${late} ${late === 1 ? "day" : "days"} late · ${formatDayMonth(bill.nextDueDate)}`;
-  }
-  // Paid this month and not due again yet: say when and from where.
-  if (bill.lastPaidDate && bill.lastPaidDate.slice(0, 7) === today.slice(0, 7)) {
-    return `Paid ${formatDayMonth(bill.lastPaidDate)}${bill.account ? ` · ${bill.account.name}` : ""}`;
-  }
-  return `Due ${formatWeekdayDay(bill.nextDueDate)}`;
+/** What a budget row needs; `listBudgetsWithProgress` rows and the Budgets list's both fit. */
+export interface BudgetRowData {
+  name: string;
+  plannedMinor: number;
+  spentMinor: number;
+  remainingMinor: number;
+  ratio: number;
+  isOver: boolean;
+  hasPeriod: boolean;
+  currencyCode: string;
+  categories: Array<{ name: string; color: string | null }>;
 }
 
-/** Frame 08's row. */
-export function BillRow({ view, today, money }: { view: BillView; today: string; money: Money }) {
-  const paidThisMonth =
-    view.state !== "overdue" && !!view.bill.lastPaidDate && view.bill.lastPaidDate.slice(0, 7) === today.slice(0, 7);
-  return (
-    <ItemRow
-      title={view.bill.name}
-      subtitle={
-        <span className={view.state === "overdue" ? "text-ink" : undefined}>{billSubtitle(view, today)}</span>
-      }
-      value={money(view.bill.expectedAmountMinor, view.bill.currencyCode)}
-      note={paidThisMonth ? "Paid" : undefined}
-      muted={view.state === "inactive"}
-    />
-  );
-}
-
-/** Frame 06's budget: dot, name, spent; the bar in the category's colour. */
-export function BudgetRow({ budget, money, compact = false }: { budget: BudgetView; money: Money; compact?: boolean }) {
+/**
+ * Frame 06's budget as list-row parts — dot, name over its bar, what was
+ * spent on the right — for a `ListItem` to hold, with or without actions.
+ */
+export function BudgetRow({ budget, money }: { budget: BudgetRowData; money: Money }) {
   const color = budget.categories[0]?.color ?? null;
   const seed = budget.categories[0]?.name ?? null;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2.5">
-          <Dot color={color ?? (seed ? null : "ink")} seed={seed} />
-          <span className="truncate text-base font-semibold text-ink">{budget.name}</span>
-        </span>
-        <span className="shrink-0 text-base font-semibold text-ink tnum">
-          {compact
-            ? `${money(budget.spentMinor, budget.currencyCode)} of ${money(budget.plannedMinor, budget.currencyCode)}`
-            : money(budget.spentMinor, budget.currencyCode)}
-        </span>
-      </div>
-      <Bar ratio={budget.ratio} color={color} seed={seed} label={`${budget.name}: ${Math.round(budget.ratio * 100)}% of the budget used`} />
-      <div className="flex items-center justify-between gap-3 text-[13px] font-medium">
-        {!compact && <span className="text-ink-3">of {money(budget.plannedMinor, budget.currencyCode)}</span>}
-        <span className={budget.isOver ? "shrink-0 whitespace-nowrap text-ink" : "shrink-0 whitespace-nowrap text-ink-3"}>
+    <>
+      <ListItemLeading>
+        <Dot color={color ?? (seed ? null : "ink")} seed={seed} />
+      </ListItemLeading>
+      <ListItemContent className="gap-1.5">
+        <ListItemTitle>{budget.name}</ListItemTitle>
+        <Bar ratio={budget.ratio} color={color} seed={seed} label={`${budget.name}: ${Math.round(budget.ratio * 100)}% of the budget used`} />
+        <ListItemDescription>
+          of {money(budget.plannedMinor, budget.currencyCode)}
+          {budget.categories.length > 1 ? ` · ${budget.categories.map((c) => c.name).join(", ")}` : ""}
+        </ListItemDescription>
+      </ListItemContent>
+      <ListItemTrailing>
+        <ListItemValue>{money(budget.spentMinor, budget.currencyCode)}</ListItemValue>
+        <ListItemNote className={budget.isOver ? "text-ink" : undefined}>
           {!budget.hasPeriod
-            ? "No plan set this month"
+            ? "No plan this month"
             : budget.isOver
               ? `${money(-budget.remainingMinor, budget.currencyCode)} over`
               : `${money(budget.remainingMinor, budget.currencyCode)} left`}
-        </span>
-      </div>
-    </div>
+        </ListItemNote>
+      </ListItemTrailing>
+    </>
   );
 }
 
@@ -156,31 +150,24 @@ function goalNote(goal: GoalTrajectory, money: Money): string {
   }
 }
 
-/** Frame 09's goal: ink bar, progress and pace. */
-export function GoalRow({ goal, money, compact = false }: { goal: GoalTrajectory; money: Money; compact?: boolean }) {
+/** Frame 09's goal as list-row parts: name over an ink bar, progress and pace under it, saved on the right. */
+export function GoalRow({ goal, money }: { goal: GoalTrajectory; money: Money }) {
   const pct = Math.round(goal.ratio * 100);
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2.5">
-          {compact && <Dot color="ink" />}
-          <span className="truncate text-base font-semibold text-ink">{goal.name}</span>
-        </span>
-        <span className="shrink-0 text-base font-semibold text-ink tnum">{money(goal.currentMinor, goal.currencyCode)}</span>
-      </div>
-      <Bar ratio={goal.ratio} label={`${goal.name}: ${pct}% of the target`} />
-      {compact ? (
-        <p className="text-[13px] font-medium text-ink-3">
-          of {money(goal.targetMinor, goal.currencyCode)} · {goalNote(goal, money).replace(/^./, (c) => c.toLowerCase())}
-        </p>
-      ) : (
-        <div className="flex items-center justify-between gap-3 text-[13px] font-medium text-ink-3">
-          <span>
-            of {money(goal.targetMinor, goal.currencyCode)} · {pct}%
-          </span>
-          <span className={goal.status === "behind" ? "text-ink" : undefined}>{goalNote(goal, money)}</span>
-        </div>
-      )}
-    </div>
+    <>
+      <ListItemLeading>
+        <Dot color="ink" />
+      </ListItemLeading>
+      <ListItemContent className="gap-1.5">
+        <ListItemTitle>{goal.name}</ListItemTitle>
+        <Bar ratio={goal.ratio} label={`${goal.name}: ${pct}% of the target`} />
+        <ListItemDescription className={goal.status === "behind" ? "text-ink" : undefined}>
+          of {money(goal.targetMinor, goal.currencyCode)} · {pct}% · {goalNote(goal, money).replace(/^./, (c) => c.toLowerCase())}
+        </ListItemDescription>
+      </ListItemContent>
+      <ListItemTrailing>
+        <ListItemValue>{money(goal.currentMinor, goal.currencyCode)}</ListItemValue>
+      </ListItemTrailing>
+    </>
   );
 }

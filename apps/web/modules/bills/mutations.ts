@@ -2,7 +2,7 @@
 
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { billPayments, bills, db, transactions } from "@horizon/db";
+import { automationRuleActions, automationRules, billPayments, bills, db, transactions } from "@horizon/db";
 import { advanceOnePeriod, majorToMinor } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { ApiError } from "@/modules/shared/api";
@@ -242,6 +242,21 @@ export async function deleteBillCore(userId: string, billId: string) {
     where: and(eq(bills.id, billId), eq(bills.userId, userId)),
   });
   if (!existing) throw new ApiError(404, "not_found", "Bill not found.");
+  // Its auto-pay rules would point at nothing; they go with it.
+  const autoPay = await db
+    .select({ id: automationRuleActions.ruleId })
+    .from(automationRuleActions)
+    .innerJoin(automationRules, eq(automationRules.id, automationRuleActions.ruleId))
+    .where(
+      and(
+        eq(automationRules.userId, userId),
+        eq(automationRuleActions.type, "link_bill"),
+        eq(automationRuleActions.value, billId),
+      ),
+    );
+  if (autoPay.length > 0) {
+    await db.delete(automationRules).where(inArray(automationRules.id, autoPay.map((row) => row.id)));
+  }
   await db.delete(bills).where(eq(bills.id, billId));
   await logAudit({
     userId,

@@ -8,7 +8,7 @@ import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { contributeToGoal, deleteGoal } from "@/modules/goals/mutations";
 import type { GoalTrajectory as GoalTrajectoryView } from "@/modules/future/queries";
 import { GoalRow as TrajectoryRow, moneyIn } from "@/components/plan/sections";
-import { Panel, RuleList } from "@/components/horizon/kit";
+import { ListCard, ListItem } from "@/components/horizon/list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -82,17 +82,18 @@ export function GoalList({
   }
 
   return (
-    <Panel className="gap-4">
-      <RuleList gap="gap-4">
+    <ListCard>
         {goals.map((goal) => {
           const trajectory = trajectories[goal.id];
           const busy = isPending && busyId === goal.id;
           return (
-            <div key={goal.id} className="flex flex-col gap-3">
+            <ListItem key={goal.id} className="flex-col items-stretch gap-3">
               {trajectory ? (
-                <TrajectoryRow goal={trajectory} money={money} />
+                <div className="flex min-w-0 items-center gap-3">
+                  <TrajectoryRow goal={trajectory} money={money} />
+                </div>
               ) : (
-                <p className="text-base font-semibold text-ink">{goal.name}</p>
+                <p className="truncate text-base font-semibold text-ink">{goal.name}</p>
               )}
               <div className="flex items-center gap-1.5">
                 <Input
@@ -128,10 +129,9 @@ export function GoalList({
                   <HugeiconsIcon icon={Delete02Icon} />
                 </Button>
               </div>
-            </div>
+            </ListItem>
           );
         })}
-      </RuleList>
-    </Panel>
+    </ListCard>
   );
 }

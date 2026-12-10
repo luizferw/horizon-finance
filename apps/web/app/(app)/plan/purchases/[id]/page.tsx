@@ -9,7 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { requireUser } from "@/lib/session";
 import { formatDate, formatMonth, formatMoney } from "@/lib/format";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { getPurchasePlanImpact } from "@/modules/finance/queries";
 import type {
   MonthlyOutlookEntry,
@@ -19,8 +19,8 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { SimulationBalanceChart } from "@/components/plan/simulation-balance-chart";
 import { cn } from "@/lib/utils";
-import { PurchaseItemActions } from "../item-actions";
-import { PurchaseItemActiveToggle } from "../item-active-toggle";
+import { PurchaseItemList } from "../item-list";
+import { Panel } from "@/components/horizon/kit";
 import { NewPurchaseItemDialog } from "./new-item-dialog";
 import { PurchasePlanActions } from "../plan-actions";
 import { PlanTotalsLine } from "../plan-totals";
@@ -53,7 +53,7 @@ export default async function PurchasePlanDetailPage({
 
   const [impact, accounts] = await Promise.all([
     getPurchasePlanImpact(user.id, id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
   ]);
   if (!impact) notFound();
 
@@ -63,7 +63,6 @@ export default async function PurchasePlanDetailPage({
     name: account.name,
     type: account.type,
   }));
-  const accountById = new Map(accountOptions.map((account) => [account.id, account]));
 
   // Both series come from the one forecast build `getPurchasePlanImpact` sized
   // to this plan, so they cannot disagree about "today" or about how far out
@@ -83,112 +82,56 @@ export default async function PurchasePlanDetailPage({
     : [];
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">{plan.name}</h2>
-          <p className="text-sm text-muted-foreground">
-            {plan.description ? `${plan.description} · ` : ""}
-            {plan.targetDate ? `Target ${formatDate(plan.targetDate)}` : "No target date"}
-          </p>
-          <PlanTotalsLine
-            className="mt-1"
-            totals={{
-              estimatedTotalMinor: plan.estimatedTotalMinor,
-              remainingEstimateMinor: plan.remainingEstimateMinor,
-              purchasedTotalMinor: plan.purchasedTotalMinor,
-              overBudgetMinor: plan.overBudgetMinor,
-              underBudgetMinor: plan.underBudgetMinor,
-              budgetMinor: plan.budgetMinor,
-              currencyCode: plan.currencyCode,
-            }}
-          />
+    <div className="flex flex-col gap-4">
+      <Panel>
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 className="truncate text-heading text-ink">{plan.name}</h2>
+            <p className="truncate text-[13px] font-medium text-ink-3">
+              {plan.description ? `${plan.description} · ` : ""}
+              {plan.targetDate ? `Target ${formatDate(plan.targetDate)}` : "No target date"}
+            </p>
+            <PlanTotalsLine
+              totals={{
+                estimatedTotalMinor: plan.estimatedTotalMinor,
+                remainingEstimateMinor: plan.remainingEstimateMinor,
+                purchasedTotalMinor: plan.purchasedTotalMinor,
+                overBudgetMinor: plan.overBudgetMinor,
+                underBudgetMinor: plan.underBudgetMinor,
+                budgetMinor: plan.budgetMinor,
+                currencyCode: plan.currencyCode,
+              }}
+            />
+          </div>
+          <div className="-mr-2 flex shrink-0 items-center gap-1">
+            <NewPurchaseItemDialog
+              purchasePlanId={plan.id}
+              currencyCode={plan.currencyCode}
+              accounts={accountOptions}
+            />
+            <PurchasePlanActions
+              plan={{
+                id: plan.id,
+                name: plan.name,
+                description: plan.description,
+                targetDate: plan.targetDate,
+                budgetMinor: plan.budgetMinor,
+                currencyCode: plan.currencyCode,
+                status: plan.status,
+              }}
+              redirectAfterDelete
+            />
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <NewPurchaseItemDialog
-            purchasePlanId={plan.id}
-            currencyCode={plan.currencyCode}
-            accounts={accountOptions}
-          />
-          <PurchasePlanActions
-            plan={{
-              id: plan.id,
-              name: plan.name,
-              description: plan.description,
-              targetDate: plan.targetDate,
-              budgetMinor: plan.budgetMinor,
-              currencyCode: plan.currencyCode,
-              status: plan.status,
-            }}
-            redirectAfterDelete
-          />
-        </div>
-      </div>
 
-      {plan.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
-          Nothing in this plan yet. Add what you intend to buy, when, and out of which account.
-        </div>
-      ) : (
-        <ul className="divide-y divide-dashed rounded-xl border border-border/60 bg-card px-4">
-          {plan.items.map((item) => {
-            const account = item.accountId ? accountById.get(item.accountId) : undefined;
-            return (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <PurchaseItemActiveToggle
-                    item={{ id: item.id, name: item.name, isActive: item.isActive }}
-                  />
-                  <span
-                    className={cn(
-                      "truncate text-sm",
-                      !item.isActive && "text-muted-foreground line-through",
-                    )}
-                  >
-                    {item.name}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {item.purchaseDate ? formatDate(item.purchaseDate) : "no date yet"}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-                  {account ? (
-                    <Badge variant="outline" className="text-[10px]">
-                      {account.name}
-                    </Badge>
-                  ) : (
-                    <span>no account yet</span>
-                  )}
-                  {item.installments > 1 && <span>{item.installments}×</span>}
-                  <span
-                    className={cn(
-                      "font-amount tabular-nums",
-                      item.isActive ? "text-foreground" : "line-through",
-                    )}
-                  >
-                    {formatMoney(item.estimatedPriceMinor, plan.currencyCode)}
-                  </span>
-                  <PurchaseItemActions
-                    item={{
-                      id: item.id,
-                      name: item.name,
-                      estimatedPriceMinor: item.estimatedPriceMinor,
-                      purchaseDate: item.purchaseDate,
-                      accountId: item.accountId,
-                      installments: item.installments,
-                    }}
-                    currencyCode={plan.currencyCode}
-                    accounts={accountOptions}
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+        {plan.items.length === 0 ? (
+          <p className="text-[13px] font-medium text-ink-3">
+            Nothing in this plan yet. Add what you intend to buy, when, and out of which account.
+          </p>
+        ) : (
+          <PurchaseItemList items={plan.items} currencyCode={plan.currencyCode} accounts={accountOptions} />
+        )}
+      </Panel>
 
       {unprojectedItems.length > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">

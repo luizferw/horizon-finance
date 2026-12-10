@@ -71,7 +71,7 @@ export function NewBudgetDialog({
           <HugeiconsIcon icon={PlusSignIcon} /> New budget
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>New budget</DialogTitle>
           <DialogDescription>

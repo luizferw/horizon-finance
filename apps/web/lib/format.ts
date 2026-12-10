@@ -148,6 +148,7 @@ export function formatRelativeDays(days: number): string {
 const dayFormats = {
   dayMonth: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }),
   weekdayDayMonth: new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }),
+  weekdayDayMonthYear: new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
   longWeekday: new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric" }),
   monthName: new Intl.DateTimeFormat("en-US", { month: "long" }),
   monthYear: new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }),
@@ -178,9 +179,13 @@ export function formatMonthYear(iso: string): string {
   return dayFormats.monthYear.format(fromIsoDate(iso));
 }
 
-/** "Today", "Yesterday", or "Wed, Dec 3" — for grouping a list by day. */
+/**
+ * "Today", "Yesterday", or "Wed, Dec 3, 2026" — for grouping a list by day.
+ * The year is always there: a ledger runs back across years, and a bare
+ * "Dec 3" can't say which one.
+ */
 export function formatDayHeading(iso: string, todayIso: string, yesterdayIso: string): string {
   if (iso === todayIso) return "Today";
   if (iso === yesterdayIso) return "Yesterday";
-  return formatWeekdayDay(iso);
+  return dayFormats.weekdayDayMonthYear.format(fromIsoDate(iso));
 }

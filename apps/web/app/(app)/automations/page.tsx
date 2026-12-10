@@ -4,7 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { MagicWand01Icon } from "@hugeicons/core-free-icons";
 import { requireUser } from "@/lib/session";
 import { getUserSettings } from "@/modules/settings/queries";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import {
   getRuleSuggestions,
@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { NewRuleDialog } from "./new-rule-dialog";
 import { RuleList } from "./rule-list";
+import { listBills } from "@/modules/bills/queries";
 
 export const metadata: Metadata = { title: "Automations" };
 
@@ -47,13 +48,15 @@ export default async function AutomationsPage({
     suggestions,
     accounts,
     categories,
+    bills,
   ] = await Promise.all([
     getUserSettings(user.id),
     listRules(user.id),
     listRuleRuns(user.id, 8),
     getRuleSuggestions(user.id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     listCategories(user.id),
+    listBills(user.id),
   ]);
   const contains = typeof params.contains === "string" ? params.contains : undefined;
   const category =
@@ -158,6 +161,7 @@ export default async function AutomationsPage({
               }))}
               accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
               categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+              bills={bills.map(({ bill }) => ({ id: bill.id, name: bill.name }))}
               currencyCode={settings.currencyCode}
             />
           )}

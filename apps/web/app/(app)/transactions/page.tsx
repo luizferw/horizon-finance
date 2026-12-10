@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { TransactionsClient } from "./transactions-client";
@@ -20,7 +20,7 @@ export default async function ActivityPage({
   const user = await requireUser();
   const params = await searchParams;
   const [accounts, categories, settings] = await Promise.all([
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
   ]);

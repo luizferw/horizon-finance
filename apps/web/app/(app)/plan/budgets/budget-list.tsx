@@ -16,8 +16,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Bar, Dot, Panel, RuleList } from "@/components/horizon/kit";
-import { cn } from "@/lib/utils";
+import { ListCard, ListItem, ListItemActions } from "@/components/horizon/list";
+import { BudgetRow as BudgetRowParts } from "@/components/plan/sections";
 import { EditBudgetDialog } from "./edit-budget-dialog";
 
 export interface BudgetRow {
@@ -69,55 +69,33 @@ export function BudgetList({
   }
 
   return (
-    <Panel className="gap-4">
-      <RuleList gap="gap-4">
+    <>
+      <ListCard>
         {budgets.map((budget) => {
-          const color = budget.categories[0]?.color ?? null;
-          const seed = budget.categories[0]?.name ?? null;
-          const money = (minor: number) => formatMoney(minor, budget.currencyCode, { locale });
+          const money = (minor: number, currency: string) => formatMoney(minor, currency, { locale });
           return (
-            <div key={budget.id} className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Dot color={color ?? (seed ? null : "ink")} seed={seed} />
-                  <span className="truncate text-base font-semibold text-ink">{budget.name}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1">
-                  <span className="text-base font-semibold text-ink tnum">{money(budget.spentMinor)}</span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${budget.name}`} disabled={isPending && busyId === budget.id}>
-                        <HugeiconsIcon icon={MoreVerticalIcon} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem onClick={() => setEditing(budget)}>Edit</DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => archive(budget)}>
-                        <HugeiconsIcon icon={Archive01Icon} />
-                        Archive
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </span>
-              </div>
-              <Bar ratio={budget.ratio} color={color} seed={seed} label={`${budget.name}: ${Math.round(budget.ratio * 100)}% used`} />
-              <div className="flex items-center justify-between gap-3 text-[13px] font-medium">
-                <span className="text-ink-3">
-                  of {money(budget.plannedMinor)}
-                  {budget.categories.length > 1 ? ` · ${budget.categories.map((c) => c.name).join(", ")}` : ""}
-                </span>
-                <span className={cn("shrink-0 whitespace-nowrap", budget.isOver ? "text-ink" : "text-ink-3")}>
-                  {!budget.hasPeriod
-                    ? "No plan this month"
-                    : budget.isOver
-                      ? `${money(-budget.remainingMinor)} over`
-                      : `${money(budget.remainingMinor)} left`}
-                </span>
-              </div>
-            </div>
+            <ListItem key={budget.id}>
+              <BudgetRowParts budget={budget} money={money} />
+              <ListItemActions>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${budget.name}`} disabled={isPending && busyId === budget.id}>
+                      <HugeiconsIcon icon={MoreVerticalIcon} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuItem onClick={() => setEditing(budget)}>Edit</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => archive(budget)}>
+                      <HugeiconsIcon icon={Archive01Icon} />
+                      Archive
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ListItemActions>
+            </ListItem>
           );
         })}
-      </RuleList>
+      </ListCard>
       {editing && (
         <EditBudgetDialog
           open
@@ -131,6 +109,6 @@ export function BudgetList({
           categories={categories}
         />
       )}
-    </Panel>
+    </>
   );
 }

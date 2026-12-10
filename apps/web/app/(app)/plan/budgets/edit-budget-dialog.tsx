@@ -89,7 +89,7 @@ export function EditBudgetDialog({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit budget</DialogTitle>
           <DialogDescription>

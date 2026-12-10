@@ -83,7 +83,7 @@ export function EditGoalDialog({
           <HugeiconsIcon icon={PencilEdit02Icon} />
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit goal</DialogTitle>
           <DialogDescription>

@@ -13,7 +13,7 @@ export const PRIMARY_NAV: NavItem[] = [
   { title: "Today", href: "/overview" },
   { title: "Activity", href: "/transactions" },
   { title: "Plan", href: "/plan" },
-  { title: "Accounts", href: "/accounts" },
+  { title: "Forecast", href: "/plan/forecast" },
 ];
 
 /**
@@ -21,7 +21,7 @@ export const PRIMARY_NAV: NavItem[] = [
  * quiet "More" group in the desktop sidebar, so no screen is orphaned.
  */
 export const MORE_NAV: NavItem[] = [
-  { title: "Forecast", href: "/plan/forecast" },
+  { title: "Accounts", href: "/accounts" },
   { title: "Recurring", href: "/plan/recurring" },
   { title: "Commitments", href: "/plan/commitments" },
   { title: "Purchases", href: "/plan/purchases" },

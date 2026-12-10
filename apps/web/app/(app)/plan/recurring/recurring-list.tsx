@@ -8,9 +8,7 @@ import { MoreVerticalIcon } from "@hugeicons/core-free-icons";
 import { deleteRecurring, setRecurringActive } from "@/modules/recurring/mutations";
 import { formatAbsAmount, formatDate, formatRelativeDays } from "@/lib/format";
 import { daysBetween, todayIso } from "@horizon/domain";
-import { cn } from "@/lib/utils";
 import type { CategoryOption } from "@/components/transactions/category-picker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,7 +16,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CategoryBadge } from "@/components/transactions/category-badge";
+import { Dot } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemActions,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemNote,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { EditRecurringDialog } from "./edit-recurring-dialog";
 
 export interface RecurringRow {
@@ -73,6 +83,8 @@ export function RecurringList({
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
   const today = todayIso();
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const editing = items.map(editableRecurring).find((row) => row?.id === editingId) ?? null;
 
   function act(id: string, action: () => Promise<unknown>, message: string) {
     setBusyId(id);
@@ -90,85 +102,50 @@ export function RecurringList({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <ul className="divide-y divide-dashed">
-        {items.map((item) => {
-          const days = daysBetween(today, item.nextRunDate);
-          const isDue = item.isActive && days <= 0;
-          const editable = editableRecurring(item);
-          return (
-            <li
-              key={item.id}
-              className={cn(
-                "flex items-center gap-3 px-4 py-3",
-                !item.isActive && "opacity-60",
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate font-medium">{item.name}</p>
-                  <Badge
-                    variant="secondary"
-                    className={
-                      item.type === "income"
-                        ? "bg-success/10 text-success"
-                        : item.type === "transfer"
-                          ? "bg-primary/10 text-primary"
-                          : undefined
-                    }
-                  >
-                    {TYPE_LABEL[item.type] ?? item.type}
-                  </Badge>
-                  {isDue && (
-                    <Badge className="bg-warning/15 text-warning-foreground dark:text-warning">
-                      Due
-                    </Badge>
-                  )}
-                </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {item.interval} from {item.accountName} - next{" "}
-                  {formatRelativeDays(days)} ({formatDate(item.nextRunDate)})
-                  {item.lastRunDate && ` - last ran ${formatDate(item.lastRunDate)}`}
-                </p>
-              </div>
-              <span className="hidden sm:block">
-                <CategoryBadge category={item.category} />
-              </span>
-              <span className="font-amount text-sm">
+    <ListCard>
+      {items.map((item) => {
+        const days = daysBetween(today, item.nextRunDate);
+        const isDue = item.isActive && days <= 0;
+        const editable = editableRecurring(item);
+        return (
+          <ListItem key={item.id} muted={!item.isActive}>
+            {item.category && (
+              <ListItemLeading>
+                <Dot color={item.category.color} seed={item.category.name} />
+              </ListItemLeading>
+            )}
+            <ListItemContent>
+              <ListItemTitle badge={isDue ? "Due" : undefined}>{item.name}</ListItemTitle>
+              <ListItemDescription>
+                {TYPE_LABEL[item.type] ?? item.type} · {item.interval} · next {formatRelativeDays(days)}
+              </ListItemDescription>
+              <ListItemDescription>
+                {formatDate(item.nextRunDate)} · {item.accountName}
+              </ListItemDescription>
+            </ListItemContent>
+            <ListItemTrailing>
+              <ListItemValue>
+                {item.type === "income" ? "+" : ""}
                 {formatAbsAmount(item.amountMinor, item.currencyCode)}
-              </span>
-              {editable && (
-                <EditRecurringDialog
-                  item={{
-                    id: editable.id,
-                    name: editable.name,
-                    type: editable.type,
-                    accountId: editable.accountId,
-                    transferAccountId: editable.transferAccountId,
-                    categoryId: editable.categoryId,
-                    amountMinor: editable.amountMinor,
-                    currencyCode: editable.currencyCode,
-                    description: editable.description,
-                    interval: editable.interval,
-                    nextRunDate: editable.nextRunDate,
-                  }}
-                  accounts={accounts}
-                  categories={categories}
-                />
+              </ListItemValue>
+              {!item.isActive ? (
+                <ListItemNote>Paused</ListItemNote>
+              ) : (
+                item.category && <ListItemNote className="hidden sm:block">{item.category.name}</ListItemNote>
               )}
+            </ListItemTrailing>
+            <ListItemActions>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    disabled={isPending && busyId === item.id}
-                  >
+                  <Button variant="ghost" size="icon-sm" disabled={isPending && busyId === item.id}>
                     <HugeiconsIcon icon={MoreVerticalIcon} />
                     <span className="sr-only">Recurring actions</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {editable && (
+                    <DropdownMenuItem onClick={() => setEditingId(item.id)}>Edit</DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={() =>
                       act(
@@ -182,18 +159,37 @@ export function RecurringList({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
-                    onClick={() =>
-                      act(item.id, () => deleteRecurring(item.id), "Recurring item deleted")
-                    }
+                    onClick={() => act(item.id, () => deleteRecurring(item.id), "Recurring item deleted")}
                   >
                     Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+            </ListItemActions>
+          </ListItem>
+        );
+      })}
+      {editing && (
+        <EditRecurringDialog
+          open
+          onOpenChange={(open) => !open && setEditingId(null)}
+          item={{
+            id: editing.id,
+            name: editing.name,
+            type: editing.type,
+            accountId: editing.accountId,
+            transferAccountId: editing.transferAccountId,
+            categoryId: editing.categoryId,
+            amountMinor: editing.amountMinor,
+            currencyCode: editing.currencyCode,
+            description: editing.description,
+            interval: editing.interval,
+            nextRunDate: editing.nextRunDate,
+          }}
+          accounts={accounts}
+          categories={categories}
+        />
+      )}
+    </ListCard>
   );
 }

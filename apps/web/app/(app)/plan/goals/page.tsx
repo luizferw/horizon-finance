@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listGoals } from "@/modules/goals/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { getFutureView } from "@/modules/future/queries";
@@ -16,7 +16,7 @@ export default async function GoalsPage() {
   const user = await requireUser();
   const [goals, accounts, settings, future, reserves] = await Promise.all([
     listGoals(user.id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     getUserSettings(user.id),
     getFutureView(user.id),
     listFinancialReserves(user.id),

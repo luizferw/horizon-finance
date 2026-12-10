@@ -1,6 +1,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import {
+  ListItemContent,
+  ListItemDescription,
+  ListItemLeading,
+  ListItemNote,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "./list";
 
 /**
  * The Horizon kit: the handful of shapes every screen is built from, taken
@@ -155,9 +164,11 @@ export function KeyValue({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 text-base", className)}>
-      <span className="min-w-0 truncate text-ink-2">{label}</span>
-      <span className="shrink-0 text-right font-semibold text-ink tnum">{value}</span>
+    <div className={cn("flex min-w-0 items-center justify-between gap-3 text-base", className)}>
+      <span className="max-w-[60%] shrink-0 truncate text-ink-2">{label}</span>
+      {/* The value is what may be long (a list of banks): it wraps, never
+          pushes past the card's edge. */}
+      <span className="min-w-0 text-right font-semibold text-ink tnum [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 }
@@ -165,6 +176,8 @@ export function KeyValue({
 /**
  * A two-line row: what it is and when, on the left; the amount (with an
  * optional note under it) on the right. `leading` takes a category avatar.
+ * Shorthand for the parts in `./list` — use those directly when a row needs
+ * a badge or actions.
  */
 export function ItemRow({
   title,
@@ -184,25 +197,17 @@ export function ItemRow({
   className?: string;
 }) {
   return (
-    <div className={cn("flex w-full items-center justify-between gap-3 text-left", className)}>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {leading}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn("truncate text-base font-semibold", muted ? "text-ink-3" : "text-ink")}>
-            {title}
-          </span>
-          {subtitle && <span className="truncate text-[13px] font-medium text-ink-3">{subtitle}</span>}
-        </div>
-      </div>
+    <div data-muted={muted || undefined} className={cn("group/list-item flex w-full min-w-0 items-center gap-3 text-left", className)}>
+      {leading && <ListItemLeading>{leading}</ListItemLeading>}
+      <ListItemContent>
+        <ListItemTitle>{title}</ListItemTitle>
+        {subtitle && <ListItemDescription>{subtitle}</ListItemDescription>}
+      </ListItemContent>
       {(value !== undefined || note) && (
-        <div className="flex shrink-0 flex-col items-end gap-0.5">
-          {value !== undefined && (
-            <span className={cn("text-base font-semibold tnum", muted ? "text-ink-3" : "text-ink")}>
-              {value}
-            </span>
-          )}
-          {note && <span className="text-xs font-medium text-ink-3">{note}</span>}
-        </div>
+        <ListItemTrailing>
+          {value !== undefined && <ListItemValue>{value}</ListItemValue>}
+          {note && <ListItemNote>{note}</ListItemNote>}
+        </ListItemTrailing>
       )}
     </div>
   );
@@ -427,13 +432,37 @@ export function BigNumber({
     <p
       className={cn(
         "text-ink tnum",
-        size === "display" && "text-[clamp(3rem,15vw,4rem)] leading-none font-semibold tracking-[-3px]",
-        size === "number" && "text-[clamp(2.25rem,11vw,3rem)] leading-[1.05] font-semibold tracking-[-2px]",
+        // Sized to the phone's width so a six-figure amount still fits a 360px card.
+        size === "display" && "text-[clamp(2.5rem,12vw,4rem)] leading-none font-semibold tracking-[-2px] lg:tracking-[-3px]",
+        size === "number" && "text-[clamp(2rem,10vw,3rem)] leading-[1.05] font-semibold tracking-[-1.5px] lg:tracking-[-2px]",
         size === "title" && "text-[2rem] leading-[1.1] font-semibold tracking-[-1.2px]",
         className,
       )}
     >
       {children}
     </p>
+  );
+}
+
+/** The title, one honest sentence and an action at the top of a secondary screen's body. */
+export function SectionHeader({
+  title,
+  description,
+  action,
+  className,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap items-end justify-between gap-3", className)}>
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className="text-heading text-ink">{title}</h2>
+        {description && <p className="mt-1 max-w-prose text-[15px] leading-snug text-ink-2">{description}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
   );
 }

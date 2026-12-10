@@ -71,7 +71,7 @@ export function NewGoalDialog({
           New goal
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>New savings goal</DialogTitle>
           <DialogDescription>

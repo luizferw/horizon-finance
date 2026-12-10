@@ -11,6 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { SectionHeader } from "@/components/horizon/kit";
 import { NewReserveDialog } from "./new-reserve-dialog";
 import { ReserveList } from "./reserve-list";
 
@@ -24,17 +25,12 @@ export default async function ReservesPage() {
   ]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Protected reserves</h2>
-          <p className="text-sm text-muted-foreground">
-            Hard reserves are a floor safe-to-spend never crosses. Soft ones
-            only warn when a simulated purchase would eat into them.
-          </p>
-        </div>
-        <NewReserveDialog defaultCurrency={settings.currencyCode} />
-      </div>
+    <div className="flex flex-col gap-4">
+      <SectionHeader
+        title="Protected reserves"
+        description="Hard reserves are a floor safe-to-spend never crosses. Soft ones only warn when a simulated purchase would eat into them."
+        action={<NewReserveDialog defaultCurrency={settings.currencyCode} />}
+      />
 
       {reserves.length === 0 ? (
         <Empty className="border border-dashed py-16">

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
-import { bills, db } from "@horizon/db";
+import { automationRuleActions, automationRuleConditions, automationRules, bills, db } from "@horizon/db";
 import { billState, daysBetween, todayIso, type BillState } from "@horizon/domain";
 
 export interface BillWithState {
@@ -46,4 +46,31 @@ export async function getBill(userId: string, id: string) {
     where: and(eq(bills.id, id), eq(bills.userId, userId)),
     with: { account: true, category: true },
   });
+}
+
+/**
+ * Each bill's auto-pay text, by bill id: the "description contains" value of
+ * the automation rule whose `link_bill` action points at it (see
+ * `setBillAutoPayCore`). Bills without one are absent.
+ */
+export async function listBillAutoPayTexts(userId: string): Promise<Map<string, string>> {
+  const rows = await db
+    .select({
+      billId: automationRuleActions.value,
+      text: automationRuleConditions.value,
+      field: automationRuleConditions.field,
+    })
+    .from(automationRules)
+    .innerJoin(automationRuleActions, eq(automationRuleActions.ruleId, automationRules.id))
+    .innerJoin(automationRuleConditions, eq(automationRuleConditions.ruleId, automationRules.id))
+    .where(
+      and(
+        eq(automationRules.userId, userId),
+        eq(automationRuleActions.type, "link_bill"),
+        eq(automationRuleConditions.field, "description_contains"),
+      ),
+    );
+  const out = new Map<string, string>();
+  for (const row of rows) if (row.billId && !out.has(row.billId)) out.set(row.billId, row.text);
+  return out;
 }

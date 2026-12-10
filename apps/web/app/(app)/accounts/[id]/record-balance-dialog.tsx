@@ -63,7 +63,7 @@ export function RecordBalanceDialog({ accountId, todayIso }: { accountId: string
           Record balance
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Record an observed balance</DialogTitle>
           <DialogDescription>

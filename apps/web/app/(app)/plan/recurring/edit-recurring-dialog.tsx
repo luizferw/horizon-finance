@@ -62,13 +62,21 @@ export function EditRecurringDialog({
   item,
   accounts,
   categories,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   item: EditableRecurring;
   accounts: Array<{ id: string; name: string }>;
   categories: CategoryOption[];
+  /** Controlled from a row's menu; without it the dialog brings its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = React.useState(false);
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const form = useForm({
     resolver: zodResolver(updateRecurringSchema),
     defaultValues: {
@@ -100,12 +108,14 @@ export function EditRecurringDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Edit recurring item">
-          <HugeiconsIcon icon={PencilEdit02Icon} />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      {!controlled && (
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Edit recurring item">
+            <HugeiconsIcon icon={PencilEdit02Icon} />
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit recurring transaction</DialogTitle>
           <DialogDescription>

@@ -2,10 +2,19 @@ import type { Metadata } from "next";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon } from "@hugeicons/core-free-icons";
 import { requireUser } from "@/lib/session";
-import { formatDateShort, formatMoney, formatMonth } from "@/lib/format";
+import { formatMoney, formatMonth, formatWeekdayDay } from "@/lib/format";
 import { getUpcomingCommitments } from "@/modules/finance/queries";
 import { getUserSettings } from "@/modules/settings/queries";
-import { ConfidenceBadge } from "@/components/plan/confidence-badge";
+import { SectionHeader } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemContent,
+  ListItemDescription,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import {
   Empty,
   EmptyDescription,
@@ -37,13 +46,11 @@ export default async function CommitmentsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight">Upcoming commitments</h2>
-        <p className="text-sm text-muted-foreground">
-          Everything the forecast expects to leave your accounts over the next {HORIZON_DAYS} days.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <SectionHeader
+        title="Upcoming commitments"
+        description={`Everything the forecast expects to leave your accounts over the next ${HORIZON_DAYS} days — bills, recurring payments and card statements.`}
+      />
 
       {sorted.length === 0 ? (
         <Empty className="border border-dashed py-16">
@@ -58,31 +65,39 @@ export default async function CommitmentsPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="space-y-8">
+        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
           {[...byMonth.entries()].map(([month, items]) => (
-            <div key={month}>
-              <h3 className="micro-label">{formatMonth(month)}</h3>
-              <ul className="mt-2 divide-y divide-dashed">
-                {items.map((item) => (
-                  <li
-                    key={item.logicalKey}
-                    className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <span className="font-amount w-14 shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {formatDateShort(item.expectedAt)}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm">{item.label}</span>
-                    <ConfidenceBadge confidence={item.confidence} />
-                    <span className="font-amount w-28 shrink-0 text-right text-sm tabular-nums">
-                      {formatMoney(Math.abs(item.amountMinor), currency)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ListCard key={month} label={formatMonth(month)}>
+              {items.map((item) => (
+                <ListItem key={item.logicalKey}>
+                  <ListItemContent>
+                    <ListItemTitle>{commitmentLabel(item.label)}</ListItemTitle>
+                    <ListItemDescription>
+                      {formatWeekdayDay(item.expectedAt)} · {CONFIDENCE_LABEL[item.confidence] ?? item.confidence}
+                    </ListItemDescription>
+                  </ListItemContent>
+                  <ListItemTrailing>
+                    <ListItemValue>{formatMoney(Math.abs(item.amountMinor), currency, { locale: settings.locale })}</ListItemValue>
+                  </ListItemTrailing>
+                </ListItem>
+              ))}
+            </ListCard>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+const CONFIDENCE_LABEL: Record<string, string> = {
+  ACTUAL: "Posted",
+  CONFIRMED: "Confirmed",
+  HIGH: "Expected",
+  MEDIUM: "Estimated",
+  LOW: "Rough estimate",
+};
+
+/** A card statement's engine label is "Fatura <card>"; the app speaks English. */
+function commitmentLabel(label: string): string {
+  return label.startsWith("Fatura ") ? `${label.slice("Fatura ".length)} statement` : label;
 }

@@ -78,7 +78,7 @@ export function EditReserveDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit reserve</DialogTitle>
           <DialogDescription>

@@ -13,7 +13,8 @@ const SECTIONS = [
 
 /**
  * Plan's header. The four sections (Cards, Bills, Budgets, Goals) share the
- * large "Plan" title and the chip row; `/plan` itself shows all four at once.
+ * large "Plan" title and the chip row, on every screen size; `/plan` itself
+ * shows all four at once under the same chips, none selected.
  * Plan's secondary screens (Recurring, Purchases, …) get their own title and a
  * way back instead.
  */
@@ -21,6 +22,11 @@ export function PlanHeader({ month, afford }: { month: string; afford: React.Rea
   const pathname = usePathname();
   const section = SECTIONS.find((s) => pathname === s.href);
   const isOverview = pathname === "/plan";
+
+  // Forecast is a tab of its own, not a page inside Plan: no way "back".
+  if (pathname === "/plan/forecast") {
+    return <ScreenHeader title="Forecast" eyebrow={<span className="hidden lg:inline">{month}</span>} />;
+  }
 
   if (!section && !isOverview) {
     const more = [...MORE_NAV]
@@ -41,7 +47,7 @@ export function PlanHeader({ month, afford }: { month: string; afford: React.Rea
       <ScreenHeader title="Plan" eyebrow={<span className="hidden lg:inline">{month}</span>}>
         {afford}
       </ScreenHeader>
-      <ChipRow label="Plan sections" className={isOverview ? "lg:hidden" : "lg:pb-5"}>
+      <ChipRow label="Plan sections" className="lg:pb-5">
         {SECTIONS.map((s) => (
           <ChipLink key={s.href} href={s.href} selected={s.href === section?.href}>
             {s.label}

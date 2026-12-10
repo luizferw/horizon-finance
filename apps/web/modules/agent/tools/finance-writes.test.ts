@@ -13,7 +13,6 @@ import {
   creditCards,
   db,
   financialReserves,
-  installmentPlans,
   recurringTransactions,
   savingsGoals,
   transactions,
@@ -160,17 +159,6 @@ describe("cards", () => {
       confirmedTotal: cycle.chargesMinor / 100 + 5,
     });
     expect(off.detail).toMatch(/status needs_review.*discrepancy 500/);
-  });
-
-  it("delete_card_purchase removes the expense and every parcel", async () => {
-    const purchase = await db.query.creditCardPurchases.findFirst({
-      where: eq(creditCardPurchases.creditCardId, cardId),
-    });
-    await run("delete_card_purchase", { purchaseId: purchase!.id });
-    expect(await db.query.transactions.findFirst({ where: eq(transactions.id, purchase!.transactionId) })).toBeUndefined();
-    expect(
-      await db.query.installmentPlans.findFirst({ where: eq(installmentPlans.creditCardPurchaseId, purchase!.id) }),
-    ).toBeUndefined();
   });
 
   it("archive_credit_card and restore_credit_card toggle the card", async () => {

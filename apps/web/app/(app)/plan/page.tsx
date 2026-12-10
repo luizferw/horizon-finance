@@ -7,8 +7,11 @@ import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { getFutureView } from "@/modules/future/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { Panel, PanelLabel, RuleList } from "@/components/horizon/kit";
-import { BillRow, BudgetRow, CardRow, GoalRow, moneyIn } from "@/components/plan/sections";
-import { loadCardViews, orderBills } from "./plan-data";
+import { BudgetRow, CardRow, GoalRow, moneyIn } from "@/components/plan/sections";
+import { DueList } from "@/components/plan/due-list";
+import { List, ListItem } from "@/components/horizon/list";
+import { buildUserForecastDetailed } from "@/modules/finance/queries";
+import { daysToMonthEnd, dueThisMonth, loadCardViews } from "./plan-data";
 
 export const metadata: Metadata = { title: "Plan" };
 
@@ -19,15 +22,23 @@ export const metadata: Metadata = { title: "Plan" };
 export default async function PlanPage() {
   const user = await requireUser();
   const today = todayIso();
-  const [settings, cards, bills, budgets, future] = await Promise.all([
+  const [settings, cards, bills, budgets, future, detailed] = await Promise.all([
     getUserSettings(user.id),
     loadCardViews(user.id),
     listBills(user.id),
     listBudgetsWithProgress(user.id),
     getFutureView(user.id),
+    buildUserForecastDetailed(user.id, daysToMonthEnd(today)),
   ]);
   const money = moneyIn(settings.locale);
-  const dueBills = orderBills(bills.filter((b) => b.state === "overdue" || b.state === "due_soon" || b.state === "upcoming")).slice(0, 4);
+  // Every bill and card statement still due this month, as Today lists them.
+  const due = dueThisMonth({
+    bills,
+    forecast: detailed.forecast,
+    labels: detailed.labels,
+    today,
+    currencyCode: settings.currencyCode,
+  });
   const budgetsByPressure = [...budgets].sort((a, b) => b.ratio - a.ratio).slice(0, 4);
   const overdue = bills.filter((b) => b.state === "overdue").length;
 
@@ -51,42 +62,48 @@ export default async function PlanPage() {
 
         <Panel>
           <PanelLabel aside={overdue > 0 ? `${overdue} late` : "All bills"} href="/plan/bills">
-            Bills
+            Due this month
           </PanelLabel>
-          {dueBills.length === 0 ? (
-            <EmptyLine href="/plan/bills">Nothing due. Add rent, utilities and subscriptions to see them coming.</EmptyLine>
+          {due.length === 0 ? (
+            <EmptyLine href="/plan/bills">Nothing else due this month.</EmptyLine>
           ) : (
-            <RuleList>
-              {dueBills.map((view) => (
-                <Link key={view.bill.id} href="/plan/bills" className="rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-ink">
-                  <BillRow view={view} today={today} money={money} />
-                </Link>
-              ))}
-            </RuleList>
+            <DueList rows={due} today={today} money={money} />
           )}
         </Panel>
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
-        <Panel className="gap-4">
+        <Panel>
           <PanelLabel aside="All budgets" href="/plan/budgets">
             Budgets
           </PanelLabel>
           {budgetsByPressure.length === 0 ? (
             <EmptyLine href="/plan/budgets">Set a monthly amount for a few categories to see their pace.</EmptyLine>
           ) : (
-            budgetsByPressure.map((budget) => <BudgetRow key={budget.id} budget={budget} money={money} compact />)
+            <List>
+              {budgetsByPressure.map((budget) => (
+                <ListItem key={budget.id}>
+                  <BudgetRow budget={budget} money={money} />
+                </ListItem>
+              ))}
+            </List>
           )}
         </Panel>
 
-        <Panel className="gap-4">
+        <Panel>
           <PanelLabel aside={`${future.goals.length} ${future.goals.length === 1 ? "goal" : "goals"}`} href="/plan/goals">
             Goals
           </PanelLabel>
           {future.goals.length === 0 ? (
             <EmptyLine href="/plan/goals">Name something you&apos;re saving toward.</EmptyLine>
           ) : (
-            future.goals.map((goal) => <GoalRow key={goal.id} goal={goal} money={money} compact />)
+            <List>
+              {future.goals.map((goal) => (
+                <ListItem key={goal.id}>
+                  <GoalRow goal={goal} money={money} />
+                </ListItem>
+              ))}
+            </List>
           )}
         </Panel>
       </div>

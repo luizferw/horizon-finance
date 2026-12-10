@@ -5,12 +5,7 @@ import { useRouter } from "next/navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { addDays } from "@horizon/domain";
-import {
-  deleteTransaction,
-  rejectTransactions,
-  restoreTransactions,
-  updateTransaction,
-} from "@/modules/transactions/mutations";
+import { updateTransaction } from "@/modules/transactions/mutations";
 import { transactionSource } from "@/modules/transactions/source";
 import { formatDayHeading, formatMoney, formatMonthName } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -84,7 +79,7 @@ interface TxDetail extends TxRow {
   metadata: Array<{ id: string; key: string; value: string }>;
 }
 
-type Filter = "all" | "spending" | "income" | "cards" | "excluded";
+type Filter = "all" | "spending" | "income" | "cards";
 
 const PAGE_SIZE = 50;
 
@@ -109,8 +104,9 @@ const STATUS_TEXT: Record<string, string> = {
 /**
  * Activity (frames 03, 04, 13, 17, D2): every row the banks reported, grouped
  * by day, with filter chips, search, and the transaction as a bottom sheet on a
- * phone or a side panel on desktop. Recategorising and Exclude/Restore are the
- * only edits — the bank owns everything else (PRD R10).
+ * phone or a side panel on desktop. Recategorising and a note are the only
+ * edits — the bank owns everything else (PRD R10), so nothing here excludes or
+ * deletes a row.
  */
 export function TransactionsClient({
   today,
@@ -131,15 +127,13 @@ export function TransactionsClient({
   const desktop = useIsDesktop();
   const cards = accounts.filter((a) => a.type === "credit_card");
   const [filter, setFilter] = React.useState<Filter>(
-    initial.status === "rejected"
-      ? "excluded"
-      : initial.type === "income"
-        ? "income"
-        : initial.type === "expense"
-          ? "spending"
-          : initial.accountId && cards.some((c) => c.id === initial.accountId)
-            ? "cards"
-            : "all",
+    initial.type === "income"
+      ? "income"
+      : initial.type === "expense"
+        ? "spending"
+        : initial.accountId && cards.some((c) => c.id === initial.accountId)
+          ? "cards"
+          : "all",
   );
   // An account picked from elsewhere (an account's "All activity") narrows the
   // list even when it is not a card.
@@ -154,7 +148,6 @@ export function TransactionsClient({
     if (debouncedQ) p.set("q", debouncedQ);
     if (filter === "spending") p.set("type", "expense");
     if (filter === "income") p.set("type", "income");
-    if (filter === "excluded") p.set("status", "rejected");
     if (accountId) p.set("accountId", accountId);
     p.set("pageSize", String(PAGE_SIZE));
     return p.toString();
@@ -286,9 +279,6 @@ export function TransactionsClient({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <button type="button" className={chipClass(filter === "excluded")} aria-pressed={filter === "excluded"} onClick={() => choose("excluded")}>
-            Excluded
-          </button>
           {accountId && filter !== "cards" && (
             <button type="button" className={chipClass(true)} onClick={() => choose("all")} aria-label="Clear the account filter">
               {accounts.find((a) => a.id === accountId)?.name ?? "Account"} ✕
@@ -335,16 +325,12 @@ export function TransactionsClient({
                     ? "No income yet"
                     : filter === "spending"
                       ? "No spending yet"
-                      : filter === "excluded"
-                        ? "Nothing excluded"
-                        : "No activity yet"
+                      : "No activity yet"
               }
             >
               {debouncedQ
                 ? "Try a shorter word or another spelling."
-                : filter === "excluded"
-                  ? "Rows you exclude from the ledger wait here, ready to restore."
-                  : "It shows here as soon as the bank reports it."}
+                : "It shows here as soon as the bank reports it."}
             </EmptyState>
           ) : (
             <div className="flex flex-col gap-[22px] px-5 lg:gap-4 lg:rounded-[24px] lg:bg-card lg:p-3">
@@ -370,8 +356,7 @@ export function TransactionsClient({
                             title={tx.merchant ?? tx.description}
                             subtitle={rowSubtitle(tx)}
                             value={rowAmount(tx)}
-                            note={tx.status === "pending" ? "Pending" : tx.status === "rejected" ? "Excluded" : undefined}
-                            muted={tx.status === "rejected"}
+                            note={tx.status === "pending" ? "Pending" : undefined}
                           />
                         </button>
                       </li>
@@ -403,7 +388,6 @@ export function TransactionsClient({
                     void query.refetch();
                     router.refresh();
                   }}
-                  onClose={() => setActiveId(null)}
                 />
               </Panel>
             ) : (
@@ -428,7 +412,6 @@ export function TransactionsClient({
                   void query.refetch();
                   router.refresh();
                 }}
-                onClose={() => setActiveId(null)}
                 inSheet
               />
             )}
@@ -445,7 +428,6 @@ function TransactionDetail({
   locale,
   categories,
   onChanged,
-  onClose,
   inSheet = false,
 }: {
   id: string;
@@ -453,12 +435,10 @@ function TransactionDetail({
   locale: string;
   categories: CategoryOption[];
   onChanged: () => void;
-  onClose: () => void;
   inSheet?: boolean;
 }) {
   const [isPending, startTransition] = React.useTransition();
   const [notesDraft, setNotesDraft] = React.useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   const { data: tx, refetch } = useQuery({
     queryKey: ["transaction", id],
@@ -505,7 +485,6 @@ function TransactionDetail({
   const ordered = tx.category
     ? [categories.find((c) => c.id === tx.category!.id) ?? tx.category, ...categories.filter((c) => c.id !== tx.category!.id)]
     : categories;
-  const excluded = tx.status === "rejected";
 
   return (
     <div className="flex flex-col gap-5">
@@ -520,7 +499,7 @@ function TransactionDetail({
       {tx.type !== "transfer" && (
         <div className="flex flex-col gap-2.5">
           <p className="text-[13px] font-medium text-ink-3" id={`category-${tx.id}`}>Category</p>
-          <div role="group" aria-labelledby={`category-${tx.id}`} className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0">
+          <div role="group" aria-labelledby={`category-${tx.id}`} className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:max-h-[264px] lg:flex-wrap lg:overflow-y-auto lg:overscroll-contain lg:px-0">
             {ordered.map((category) => {
               const selected = tx.category?.id === category.id;
               return (
@@ -592,40 +571,6 @@ function TransactionDetail({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Excluding keeps the row for provenance but takes it out of balances,
-            reports and the forecast; restoring undoes it. */}
-        <button
-          type="button"
-          disabled={isPending}
-          className="flex min-h-12 items-center rounded-full text-base font-semibold text-ink-2 hover:text-ink disabled:opacity-40"
-          onClick={() =>
-            excluded
-              ? act(() => restoreTransactions({ ids: [tx.id] }), "Restored to the ledger")
-              : act(() => rejectTransactions({ ids: [tx.id] }), "Excluded from the ledger")
-          }
-        >
-          {excluded ? "Restore to ledger" : "Exclude from ledger"}
-        </button>
-        <button
-          type="button"
-          disabled={isPending}
-          className="flex min-h-12 items-center rounded-full text-base font-semibold text-destructive disabled:opacity-40"
-          onClick={() => {
-            // Deleting asks for a second tap; the label says what the second tap does.
-            if (!confirmDelete) {
-              setConfirmDelete(true);
-              return;
-            }
-            act(async () => {
-              await deleteTransaction(tx.id);
-              onClose();
-            }, "Transaction deleted");
-          }}
-        >
-          {confirmDelete ? "Tap again to delete" : "Delete"}
-        </button>
-      </div>
     </div>
   );
 }

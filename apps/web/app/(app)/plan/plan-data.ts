@@ -1,7 +1,9 @@
 import "server-only";
 import { listBills } from "@/modules/bills/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
-import { getCardStatement, listCreditCards } from "@/modules/finance/queries";
+import { daysBetween, monthRange } from "@horizon/domain";
+import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
+import { getCardStatement, listCreditCards, type UserForecast } from "@/modules/finance/queries";
 
 /**
  * Plan's read models, composed only from existing queries: each figure is one
@@ -59,4 +61,105 @@ export function orderBills(bills: BillView[]): BillView[] {
     (a, b) =>
       rank[a.state] - rank[b.state] || a.bill.nextDueDate.localeCompare(b.bill.nextDueDate),
   );
+}
+
+/** One thing still to pay this month: a bill, a card statement or a recurring expense. */
+export interface DueRow {
+  key: string;
+  title: string;
+  kind: "bill" | "statement" | "recurring" | "other";
+  dueDate: string;
+  /** Positive: what leaves the account. */
+  amountMinor: number;
+  currencyCode: string;
+  overdue: boolean;
+  /** Where the row is managed. */
+  href: string;
+}
+
+/** A card statement's engine label is "Fatura <card>"; the app speaks English. */
+export function eventLabel(label: string | undefined, sourceType: string): string {
+  if (!label) return sourceType.replace(/_/g, " ");
+  return label.startsWith("Fatura ") ? `${label.slice("Fatura ".length)} statement` : label;
+}
+
+/**
+ * Everything still to pay before the month ends, one list for Today, Plan and
+ * Forecast so they can never disagree: bills already late (the forecast starts
+ * today, so a missed due date is not in it) and then every outflow the
+ * forecast run carries up to the last day of the month — bills, card
+ * statements and recurring expenses. Budget estimates are an assumption, not
+ * something owed, and a transfer between your own accounts is not a payment.
+ *
+ * Takes the engine's own run (`buildUserForecastDetailed` with a horizon that
+ * reaches the month's end) rather than building one, so a screen that already
+ * has it doesn't pay for a second.
+ */
+export function dueThisMonth({
+  bills,
+  forecast,
+  labels,
+  today,
+  currencyCode,
+}: {
+  bills: BillView[];
+  forecast: UserForecast["forecast"];
+  labels: UserForecast["labels"];
+  today: string;
+  currencyCode: string;
+}): DueRow[] {
+  const monthEnd = monthRange(today).end;
+  const late: DueRow[] = orderBills(bills)
+    .filter((view) => view.state === "overdue")
+    .map(({ bill }) => ({
+      key: `late:${bill.id}:${bill.nextDueDate}`,
+      title: bill.name,
+      kind: "bill",
+      dueDate: bill.nextDueDate,
+      amountMinor: bill.expectedAmountMinor,
+      currencyCode: bill.currencyCode,
+      overdue: true,
+      href: "/plan/bills",
+    }));
+  const ahead: DueRow[] = forecast.events
+    .filter(
+      (event) =>
+        event.expectedAt <= monthEnd &&
+        event.amountMinor < 0 &&
+        event.sourceType !== BUDGET_ESTIMATE_SOURCE &&
+        event.sourceType !== "transfer",
+    )
+    .map((event) => {
+      const kind: DueRow["kind"] =
+        event.sourceType === "bill"
+          ? "bill"
+          : event.sourceType === "card_statement"
+            ? "statement"
+            : event.sourceType.startsWith("recurring")
+              ? "recurring"
+              : "other";
+      // "statement:<cardId>:<month>" — the card the statement belongs to.
+      const cardId = kind === "statement" ? event.logicalKey.split(":")[1] : undefined;
+      return {
+        key: event.logicalKey,
+        title: eventLabel(labels.get(event.logicalKey), event.sourceType),
+        kind,
+        dueDate: event.expectedAt,
+        amountMinor: -event.amountMinor,
+        currencyCode,
+        overdue: false,
+        href:
+          kind === "statement" && cardId
+            ? `/plan/cards/${cardId}`
+            : kind === "recurring"
+              ? "/plan/recurring"
+              : "/plan/bills",
+      };
+    });
+  return [...late, ...ahead];
+}
+
+/** Days from today to the last day of this month, at least one. */
+export function daysToMonthEnd(today: string): number {
+  return Math.max(1, daysBetween(today, monthRange(today).end));
 }

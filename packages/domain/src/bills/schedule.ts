@@ -1,4 +1,5 @@
 import {
+  addDays,
   addInterval,
   todayIso,
   daysBetween,
@@ -51,4 +52,26 @@ export function matchesBillPayment(
   const withinAmount = Math.abs(paid - expected) / expected <= tolerance;
   const withinDate = Math.abs(daysBetween(bill.nextDueDate, tx.date)) <= 10;
   return withinAmount && withinDate;
+}
+
+const HALF_PERIOD_DAYS: Record<BillLike["recurrence"], number> = {
+  weekly: 3,
+  monthly: 15,
+  quarterly: 45,
+  yearly: 180,
+};
+
+/**
+ * The dates a payment of the bill's current occurrence can carry: from half a
+ * period before its due date (a subscription charged a few days early) up to
+ * today (one paid late), and never on or before the last payment. Null when
+ * that range is empty — the occurrence is too far ahead to have been paid.
+ */
+export function billPaymentWindow(
+  bill: Pick<BillLike, "nextDueDate" | "recurrence"> & { lastPaidDate?: string | null },
+  today: string,
+): { from: string; to: string } | null {
+  let from = addDays(bill.nextDueDate, -HALF_PERIOD_DAYS[bill.recurrence]);
+  if (bill.lastPaidDate && bill.lastPaidDate >= from) from = addDays(bill.lastPaidDate, 1);
+  return from <= today ? { from, to: today } : null;
 }

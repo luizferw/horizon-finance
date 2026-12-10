@@ -97,7 +97,7 @@ export function NewCardDialog({
             Add card
           </Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="lg:max-w-md">
           <DialogHeader>
             <DialogTitle>No account to link</DialogTitle>
             <DialogDescription>
@@ -120,7 +120,7 @@ export function NewCardDialog({
           Add card
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Add a credit card</DialogTitle>
           <DialogDescription>

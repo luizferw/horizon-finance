@@ -3,9 +3,20 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { formatDate, formatMoney, formatMonth } from "@/lib/format";
 import { getCardStatement, listCardPurchases } from "@/modules/finance/queries";
-import { listAccounts } from "@/modules/accounts/queries";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { listActiveAccounts } from "@/modules/accounts/queries";
+import { getUserSettings } from "@/modules/settings/queries";
+import { Panel } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemActions,
+  ListItemContent,
+  ListItemDescription,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemNote,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { EditCardDialog } from "./edit-card-dialog";
 import { ArchiveCardButton } from "./archive-card-button";
 import { ReconcileCycleDialog } from "./reconcile-cycle-dialog";
@@ -28,51 +39,100 @@ export default async function CardDetailPage({
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const [statement, accounts, purchases] = await Promise.all([
+  const [statement, accounts, purchases, settings] = await Promise.all([
     getCardStatement(user.id, id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     listCardPurchases(user.id, id),
+    getUserSettings(user.id),
   ]);
   if (!statement) notFound();
 
   const { card, cycles } = statement;
+  const money = (minor: number) => formatMoney(minor, card.currencyCode, { locale: settings.locale });
   const paymentAccounts = accounts
-    .filter((account) => ["asset", "cash", "wallet"].includes(account.type))
+    .filter((account) => !account.isArchived && ["asset", "cash", "wallet"].includes(account.type))
     .map((account) => ({ id: account.id, name: account.name }));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">{card.name}</h2>
-          <p className="text-sm text-muted-foreground">
-            {card.issuer ? `${card.issuer} · ` : ""}
-            Limit {formatMoney(card.creditLimitMinor, card.currencyCode)}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <EditCardDialog
-            card={{
-              id: card.id,
-              name: card.name,
-              issuer: card.issuer,
-              currencyCode: card.currencyCode,
-              creditLimitMinor: card.creditLimitMinor,
-              defaultClosingDay: card.defaultClosingDay,
-              defaultDueDay: card.defaultDueDay,
-              paymentAccountId: card.paymentAccountId,
-            }}
-            paymentAccounts={paymentAccounts}
-          />
-          <ArchiveCardButton cardId={card.id} cardName={card.name} />
-        </div>
+    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
+      <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
+        <Panel>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="truncate text-heading text-ink">{card.name}</h2>
+            <p className="text-[13px] font-medium text-ink-3">
+              {card.issuer ? `${card.issuer} · ` : ""}
+              Limit {money(card.creditLimitMinor)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <EditCardDialog
+              card={{
+                id: card.id,
+                name: card.name,
+                issuer: card.issuer,
+                currencyCode: card.currencyCode,
+                creditLimitMinor: card.creditLimitMinor,
+                defaultClosingDay: card.defaultClosingDay,
+                defaultDueDay: card.defaultDueDay,
+                paymentAccountId: card.paymentAccountId,
+              }}
+              paymentAccounts={paymentAccounts}
+            />
+            <ArchiveCardButton cardId={card.id} cardName={card.name} />
+          </div>
+        </Panel>
+
+        {cycles.length === 0 ? (
+          <Panel>
+            <p className="text-base text-ink-2">
+              Nothing posted to this card yet. Statements appear here as soon as it has transactions.
+            </p>
+          </Panel>
+        ) : (
+          <ListCard label="Statements">
+            {cycles.map((cycle) => {
+              const flagged = cycle.status === "overdue" || cycle.status === "needs_review";
+              const origin = cycle.isReconciled
+                ? "Reconciled"
+                : cycle.source === "derived"
+                  ? "From transactions"
+                  : "Estimated";
+              return (
+                <ListItem key={cycle.id}>
+                  <ListItemContent>
+                    <ListItemTitle>{formatMonth(cycle.statementMonth)}</ListItemTitle>
+                    <ListItemDescription>
+                      Due {formatDate(cycle.dueAt)} · {origin}
+                      {cycle.creditsMinor > 0 && ` · ${money(cycle.creditsMinor)} paid or refunded`}
+                    </ListItemDescription>
+                  </ListItemContent>
+                  <ListItemTrailing>
+                    <ListItemValue>{money(cycle.totalMinor)}</ListItemValue>
+                    <ListItemNote className={flagged ? "text-destructive" : undefined}>
+                      {STATUS_LABEL[cycle.status] ?? cycle.status}
+                    </ListItemNote>
+                  </ListItemTrailing>
+                  {cycle.source === "recorded" && !cycle.isReconciled && (
+                    <ListItemActions>
+                      <ReconcileCycleDialog
+                        cycleId={cycle.id}
+                        statementMonth={cycle.statementMonth}
+                        currencyCode={card.currencyCode}
+                      />
+                    </ListItemActions>
+                  )}
+                </ListItem>
+              );
+            })}
+          </ListCard>
+        )}
       </div>
 
       {purchases.length > 0 && (
-        <section>
-          <h3 className="mb-2 text-sm font-medium">Registered purchases</h3>
+        <div className="min-w-0">
           <CardPurchaseList
             currencyCode={card.currencyCode}
+            locale={settings.locale}
             purchases={purchases.map((purchase) => ({
               id: purchase.id,
               purchaseDate: purchase.purchaseDate,
@@ -82,61 +142,7 @@ export default async function CardDetailPage({
               totalInstallments: purchase.installmentPlans[0]?.totalInstallments ?? null,
             }))}
           />
-        </section>
-      )}
-
-      {cycles.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-          Nothing posted to this card yet. Statements appear here as soon as it
-          has transactions.
         </div>
-      ) : (
-        <ul className="divide-y divide-dashed">
-          {cycles.map((cycle) => {
-            const overdue = cycle.status === "overdue";
-            const needsReview = cycle.status === "needs_review";
-            return (
-              <li
-                key={cycle.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{formatMonth(cycle.statementMonth)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Due {formatDate(cycle.dueAt)}
-                    {cycle.creditsMinor > 0 &&
-                      ` · ${formatMoney(cycle.creditsMinor, card.currencyCode)} paid or refunded`}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Badge variant={cycle.isReconciled ? "outline" : "secondary"} className="text-[10px]">
-                    {cycle.isReconciled
-                      ? "Reconciled"
-                      : cycle.source === "derived"
-                        ? "From transactions"
-                        : "Estimated"}
-                  </Badge>
-                  <Badge
-                    variant={overdue || needsReview ? "destructive" : "outline"}
-                    className={cn("text-[10px]", (overdue || needsReview) && "text-destructive")}
-                  >
-                    {STATUS_LABEL[cycle.status] ?? cycle.status}
-                  </Badge>
-                  <span className="font-amount w-28 text-right text-sm tabular-nums">
-                    {formatMoney(cycle.totalMinor, card.currencyCode)}
-                  </span>
-                  {cycle.source === "recorded" && !cycle.isReconciled && (
-                    <ReconcileCycleDialog
-                      cycleId={cycle.id}
-                      statementMonth={cycle.statementMonth}
-                      currencyCode={card.currencyCode}
-                    />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
       )}
     </div>
   );

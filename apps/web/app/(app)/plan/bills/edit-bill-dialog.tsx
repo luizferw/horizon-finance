@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { minorToMajor } from "@horizon/domain";
 import { updateBill } from "@/modules/bills/mutations";
+import { setBillAutoPay } from "@/modules/bills/autopay";
 import { updateBillSchema } from "@/modules/bills/validators";
 import type { CategoryOption } from "@/components/transactions/category-picker";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -51,6 +52,7 @@ export interface EditableBill {
   nextDueDate: string;
   accountId: string | null;
   categoryId: string | null;
+  autoPayText: string | null;
   notes: string | null;
 }
 
@@ -68,6 +70,7 @@ export function EditBillDialog({
   categories: CategoryOption[];
 }) {
   const router = useRouter();
+  const [autoPayText, setAutoPayText] = React.useState(bill.autoPayText ?? "");
   const form = useForm({
     resolver: zodResolver(updateBillSchema),
     defaultValues: {
@@ -94,7 +97,7 @@ export function EditBillDialog({
         nextDueDate: bill.nextDueDate,
         accountId: bill.accountId,
         categoryId: bill.categoryId,
-        notes: bill.notes ?? "",
+          notes: bill.notes ?? "",
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,7 +106,14 @@ export function EditBillDialog({
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       await updateBill(bill.id, values);
-      toast.success(`${values.name ?? bill.name} updated`);
+      // Writing the rule again keeps its name in step with the bill's.
+      const { settled } =
+        autoPayText.trim() || bill.autoPayText
+          ? await setBillAutoPay(bill.id, autoPayText)
+          : { settled: 0 };
+      toast.success(
+        settled > 0 ? `${values.name ?? bill.name} updated and marked paid` : `${values.name ?? bill.name} updated`,
+      );
       onOpenChange(false);
       router.refresh();
     } catch (err) {
@@ -113,7 +123,7 @@ export function EditBillDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit bill</DialogTitle>
           <DialogDescription>
@@ -266,6 +276,20 @@ export function EditBillDialog({
               )}
             />
 
+            <Field>
+              <FieldLabel htmlFor="edit-bill-autopay">Auto-pay when the description contains</FieldLabel>
+              <Input
+                id="edit-bill-autopay"
+                placeholder="e.g. OPENAI"
+                autoComplete="off"
+                maxLength={120}
+                value={autoPayText}
+                onChange={(event) => setAutoPayText(event.target.value)}
+              />
+              <FieldDescription>
+                Optional. Saved as an automation: when a synced transaction&apos;s description contains this text (any case), the bill is marked paid with it.
+              </FieldDescription>
+            </Field>
             <Field>
               <FieldLabel htmlFor="edit-bill-notes">Notes</FieldLabel>
               <Textarea

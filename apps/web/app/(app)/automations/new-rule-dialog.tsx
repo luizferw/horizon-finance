@@ -171,7 +171,7 @@ export function NewRuleDialog({
           New rule
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>New automation rule</DialogTitle>
           <DialogDescription>

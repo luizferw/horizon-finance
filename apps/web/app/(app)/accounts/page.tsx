@@ -1,21 +1,28 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { requireUser } from "@/lib/session";
-import { getNetWorthSummary, listAccounts, type AccountRow } from "@/modules/accounts/queries";
-import { listConnections } from "@/modules/open-finance/queries";
+import { getNetWorthSummary, listActiveAccounts, type AccountRow } from "@/modules/accounts/queries";
+import { getBalanceGaps, listConnections } from "@/modules/open-finance/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { todayIso } from "@horizon/domain";
 import { formatDayMonth, formatMoney } from "@/lib/format";
 import {
   BigNumber,
   EmptyState,
-  ItemRow,
   Panel,
   PanelLabel,
-  RuleList,
   ScreenBody,
   ScreenHeader,
 } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLink,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 import { NewAccountDialog } from "./new-account-dialog";
 
 export const metadata: Metadata = { title: "Accounts" };
@@ -42,16 +49,17 @@ export default async function AccountsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const [accounts, netWorth, settings, connections] = await Promise.all([
-    listAccounts(user.id),
+  const [accounts, netWorth, settings, connections, gaps] = await Promise.all([
+    listActiveAccounts(user.id),
     getNetWorthSummary(user.id),
     getUserSettings(user.id),
     listConnections(user.id),
+    getBalanceGaps(user.id),
   ]);
+  const persistentGaps = gaps.filter((gap) => gap.persistent);
   const currency = netWorth.currencyCode;
   const money = (minor: number, code = currency) => formatMoney(minor, code, { locale: settings.locale });
-  const active = accounts.filter((a) => !a.isArchived);
-  const archived = accounts.filter((a) => a.isArchived);
+  const active = accounts;
 
   // Which bank connection feeds each account, for "Synced … ago".
   const syncedAt = new Map<string, Date>();
@@ -74,7 +82,7 @@ export default async function AccountsPage({
 
   return (
     <>
-      <ScreenHeader title="Accounts" />
+      <ScreenHeader title="Accounts" back={{ href: "/settings", label: "Settings", mobileOnly: true }} />
       {active.length === 0 ? (
         <EmptyState title="No accounts yet" action={newAccount}>
           Connect a bank in Settings › Open Finance, or add an account to record its balance by hand.
@@ -82,6 +90,21 @@ export default async function AccountsPage({
       ) : (
         <ScreenBody className="lg:grid lg:grid-cols-2 lg:items-start">
           <div className="flex flex-col gap-3 lg:gap-4">
+            {persistentGaps.length > 0 && (
+              <Panel role="status" className="gap-2">
+                <PanelLabel>Not adding up</PanelLabel>
+                {persistentGaps.map((gap) => (
+                  <p key={gap.accountId} className="text-base text-ink">
+                    {gap.name}: {money(Math.abs(gap.gapMinor), gap.currencyCode)}{" "}
+                    {gap.gapMinor < 0 ? "more in Horizon than at the bank" : "more at the bank than in Horizon"} since{" "}
+                    {formatDayMonth(gap.since.slice(0, 10))}.
+                  </p>
+                ))}
+                <p className="text-[13px] font-medium text-ink-3">
+                  The balances here are what the transactions add up to, so one is missing, extra or changed. Ask the assistant to compare with the bank.
+                </p>
+              </Panel>
+            )}
             <Panel className="row-in">
               <PanelLabel>Net worth</PanelLabel>
               <BigNumber>{money(netWorth.netWorthMinor)}</BigNumber>
@@ -97,9 +120,6 @@ export default async function AccountsPage({
             {GROUPS.slice(2).map((group) => (
               <AccountGroup key={group.label} label={group.label} accounts={active.filter((a) => group.types.includes(a.type))} subtitle={subtitle} money={money} />
             ))}
-            {archived.length > 0 && (
-              <AccountGroup label="Archived" accounts={archived} subtitle={() => "Archived"} money={money} muted />
-            )}
             <div className="flex justify-center pt-1 lg:justify-start">{newAccount}</div>
           </div>
         </ScreenBody>
@@ -113,34 +133,28 @@ function AccountGroup({
   accounts,
   subtitle,
   money,
-  muted = false,
 }: {
   label: string;
   accounts: AccountRow[];
   subtitle: (account: AccountRow) => string;
   money: (minor: number, code?: string) => string;
-  muted?: boolean;
 }) {
   if (accounts.length === 0) return null;
   return (
-    <Panel>
-      <PanelLabel>{label}</PanelLabel>
-      <RuleList>
-        {accounts.map((account) => (
-          <Link
-            key={account.id}
-            href={`/accounts/${account.id}`}
-            className="-mx-2 flex min-h-12 items-center rounded-[14px] px-2 outline-none hover:bg-raised/50 focus-visible:outline-2 focus-visible:outline-ink"
-          >
-            <ItemRow
-              title={account.name}
-              subtitle={subtitle(account)}
-              value={money(account.currentBalanceMinor, account.currencyCode)}
-              muted={muted}
-            />
-          </Link>
-        ))}
-      </RuleList>
-    </Panel>
+    <ListCard label={label}>
+      {accounts.map((account) => (
+        <ListItem key={account.id}>
+          <ListItemLink href={`/accounts/${account.id}`}>
+            <ListItemContent>
+              <ListItemTitle>{account.name}</ListItemTitle>
+              <ListItemDescription>{subtitle(account)}</ListItemDescription>
+            </ListItemContent>
+            <ListItemTrailing>
+              <ListItemValue>{money(account.currentBalanceMinor, account.currencyCode)}</ListItemValue>
+            </ListItemTrailing>
+          </ListItemLink>
+        </ListItem>
+      ))}
+    </ListCard>
   );
 }

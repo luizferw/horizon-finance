@@ -1,26 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { addDays, todayIso } from "@horizon/domain";
-import { BUDGET_ESTIMATE_SOURCE } from "@horizon/forecast";
+import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { formatDayMonth, formatLongDay, formatMoney, formatMonthName, formatWeekdayDay } from "@/lib/format";
-import { getNetWorthSummary, listAccounts } from "@/modules/accounts/queries";
+import { getNetWorthSummary, listActiveAccounts } from "@/modules/accounts/queries";
 import { getMonthSummary } from "@/modules/reports/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { buildUserForecastDetailed, getSafeToSpend } from "@/modules/finance/queries";
 import { listSyncRuns } from "@/modules/open-finance/queries";
+import { listBills } from "@/modules/bills/queries";
+import { daysToMonthEnd, dueThisMonth, eventLabel } from "@/app/(app)/plan/plan-data";
+import { DueList } from "@/components/plan/due-list";
+import { BudgetRow } from "@/components/plan/sections";
+import { List, ListItem } from "@/components/horizon/list";
 import { getUserSettings } from "@/modules/settings/queries";
 import {
-  Bar,
   BigNumber,
-  Dot,
   EmptyState,
-  ItemRow,
   KeyValue,
   Panel,
   PanelLabel,
   Rule,
-  RuleList,
   ScreenBody,
   ScreenHeader,
   quietPillClass,
@@ -32,27 +32,28 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Today" };
 
-/** A card statement's engine label is "Fatura <card>"; the app speaks English. */
-function eventLabel(label: string | undefined, sourceType: string): string {
-  if (!label) return sourceType.replace(/_/g, " ");
-  return label.startsWith("Fatura ") ? `${label.slice("Fatura ".length)} statement` : label;
-}
 
 export default async function TodayPage() {
   const user = await requireUser();
   const today = todayIso();
-  const [settings, accounts, safe, detailed, netWorth, month, budgets, syncRuns] = await Promise.all([
+  // Today answers for the month you are in: how much is left to spend before
+  // it ends, and what is still due in it. The last day of the month is the
+  // horizon's end (at least one day ahead, so the 31st still has a tomorrow).
+  const horizonDays = daysToMonthEnd(today);
+  const monthName = formatMonthName(today);
+  const [settings, accounts, safe, detailed, netWorth, month, budgets, syncRuns, bills] = await Promise.all([
     getUserSettings(user.id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     // The headline and its marks come from the same engine run the MCP
     // `get_safe_to_spend` tool and the Forecast screen read (PRD R6).
-    getSafeToSpend(user.id, 30),
+    getSafeToSpend(user.id, horizonDays),
     // Same horizon, for the event names the safe-to-spend view does not carry.
-    buildUserForecastDetailed(user.id, 30),
+    buildUserForecastDetailed(user.id, horizonDays),
     getNetWorthSummary(user.id),
     getMonthSummary(user.id),
     listBudgetsWithProgress(user.id),
     listSyncRuns(user.id, 5),
+    listBills(user.id),
   ]);
   const currency = settings.currencyCode;
   const locale = settings.locale;
@@ -100,15 +101,13 @@ export default async function TodayPage() {
   const nextIncome = detailed.forecast.events.find(
     (event) => event.amountMinor > 0 && event.sourceType !== "transfer",
   );
-  const until = addDays(today, 14);
-  const upcoming = detailed.forecast.events
-    .filter(
-      (event) =>
-        event.expectedAt <= until &&
-        event.sourceType !== BUDGET_ESTIMATE_SOURCE &&
-        event.sourceType !== "transfer",
-    )
-    .slice(0, 8);
+  const upcoming = dueThisMonth({
+    bills,
+    forecast: detailed.forecast,
+    labels: detailed.labels,
+    today,
+    currencyCode: currency,
+  });
 
   const runningSync = syncRuns.find((run) => run.status === "running");
   const toWatch = budgets
@@ -122,12 +121,12 @@ export default async function TodayPage() {
       <ScreenBody className="lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
           <Panel className="row-in gap-2.5" aria-label="Safe to spend" style={{ "--i": 0 } as React.CSSProperties}>
-            <PanelLabel>Safe to spend · next 30 days</PanelLabel>
+            <PanelLabel>Safe to spend · rest of {monthName}</PanelLabel>
             <BigNumber size="display">{money(safe.safeToSpendMinor)}</BigNumber>
             <p className="text-base text-ink-2">
               {nextIncome
                 ? `${eventLabel(detailed.labels.get(nextIncome.logicalKey), nextIncome.sourceType)} expected ${formatWeekdayDay(nextIncome.expectedAt)}.`
-                : "No income expected in the next 30 days."}
+                : `No income expected before ${monthName} ends.`}
               {safe.bestOption.cardId ? ` Most room on ${safe.bestOption.label}.` : ""}
             </p>
             <Marks
@@ -175,7 +174,7 @@ export default async function TodayPage() {
               </p>
             </Panel>
             <Panel>
-              <PanelLabel>Spent in {formatMonthName(today)}</PanelLabel>
+              <PanelLabel>Spent in {monthName}</PanelLabel>
               <BigNumber size="title">{money(month.expenseMinor)}</BigNumber>
               <p className="text-[13px] font-medium text-ink-2">{money(month.incomeMinor)} came in</p>
             </Panel>
@@ -183,52 +182,29 @@ export default async function TodayPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
-          <Panel className="row-in" aria-label="Next 14 days" style={{ "--i": 1 } as React.CSSProperties}>
-            <PanelLabel>Next 14 days</PanelLabel>
+          <Panel className="row-in" aria-label={`Still due in ${monthName}`} style={{ "--i": 1 } as React.CSSProperties}>
+            <PanelLabel aside="Bills" href="/plan/bills">
+              Still due in {monthName}
+            </PanelLabel>
             {upcoming.length === 0 ? (
-              <p className="text-base text-ink-2">Nothing due and nothing expected.</p>
+              <p className="text-base text-ink-2">Nothing else due this month.</p>
             ) : (
-              <RuleList>
-                {upcoming.map((event) => (
-                  <ItemRow
-                    key={event.id}
-                    title={eventLabel(detailed.labels.get(event.logicalKey), event.sourceType)}
-                    subtitle={`${event.amountMinor > 0 ? "Expected" : "Due"} ${formatDayMonth(event.expectedAt)}`}
-                    value={money(event.amountMinor > 0 ? event.amountMinor : -event.amountMinor, event.amountMinor > 0)}
-                  />
-                ))}
-              </RuleList>
+              <DueList rows={upcoming} today={today} money={(minor) => money(minor)} />
             )}
           </Panel>
 
           {toWatch.length > 0 && (
-            <Panel className="hidden gap-4 lg:flex">
+            <Panel className="hidden lg:flex">
               <PanelLabel aside="Budgets" href="/plan/budgets">
                 Budgets to watch
               </PanelLabel>
-              {toWatch.map((budget) => {
-                const color = budget.categories[0]?.color ?? null;
-                const seed = budget.categories[0]?.name ?? null;
-                return (
-                  <div key={budget.id} className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Dot color={color} seed={seed} />
-                        <span className="truncate text-base font-semibold text-ink">{budget.name}</span>
-                      </span>
-                      <span className="shrink-0 text-base font-semibold text-ink tnum">
-                        {money(budget.spentMinor)} of {money(budget.plannedMinor)}
-                      </span>
-                    </div>
-                    <Bar ratio={budget.ratio} color={color} seed={seed} label={`${budget.name}: ${Math.round(budget.ratio * 100)}% used`} />
-                    <p className="text-[13px] font-medium text-ink-3">
-                      {budget.isOver
-                        ? `${money(-budget.remainingMinor)} over`
-                        : `${money(budget.remainingMinor)} left`}
-                    </p>
-                  </div>
-                );
-              })}
+              <List>
+                {toWatch.map((budget) => (
+                  <ListItem key={budget.id}>
+                    <BudgetRow budget={budget} money={(minor) => money(minor)} />
+                  </ListItem>
+                ))}
+              </List>
             </Panel>
           )}
         </div>

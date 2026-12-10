@@ -88,7 +88,7 @@ export function NewRecurringDialog({
           New recurring
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>New recurring transaction</DialogTitle>
           <DialogDescription>

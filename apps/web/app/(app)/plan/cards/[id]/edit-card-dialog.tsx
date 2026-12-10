@@ -89,7 +89,7 @@ export function EditCardDialog({
           Edit
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit card</DialogTitle>
           <DialogDescription>

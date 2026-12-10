@@ -67,7 +67,7 @@ export function NewPurchasePlanDialog({ defaultCurrency }: { defaultCurrency: st
           New plan
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="lg:max-w-md">
         <DialogHeader>
           <DialogTitle>New purchase plan</DialogTitle>
           <DialogDescription>

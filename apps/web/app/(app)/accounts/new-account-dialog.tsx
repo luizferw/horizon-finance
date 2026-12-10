@@ -109,7 +109,7 @@ export function NewAccountDialog({
           New account
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>New account</DialogTitle>
           <DialogDescription>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { advanceOnePeriod, formatMoney, minorToMajor, todayIso } from "@horizon/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { getBill } from "@/modules/bills/queries";
+import { setBillAutoPayCore } from "@/modules/bills/autopay";
 import {
   createBillCore,
   deleteBillCore,
@@ -21,7 +22,6 @@ import type { CreateBudgetInput, UpdateBudgetInput } from "@/modules/budgets/val
 import {
   getCardStatement,
   listArchivedCreditCards,
-  listCardPurchases,
   listCreditCards,
   listFinancialReserves,
 } from "@/modules/finance/queries";
@@ -29,7 +29,6 @@ import {
   archiveCreditCardCore,
   createCreditCardCore,
   createFinancialReserveCore,
-  deleteCardPurchaseCore,
   deleteFinancialReserveCore,
   reconcileBillingCycleCore,
   restoreCreditCardCore,
@@ -378,46 +377,6 @@ const cardTools: WriteTool[] = [
   }),
 
   write({
-    name: "delete_card_purchase",
-    title: "Delete card purchase",
-    description:
-      "Undo a registered card purchase whole (the card screen's purchase list delete): permanently deletes its expense transaction together with its instalment plan and every instalment, so none of its parcels reach future statements or the forecast any more, and recomputes the card account's balance. Billing cycles are kept (they are shared). " +
-      "purchaseId comes from get_card_purchases. Cannot be undone. Deleting the same expense from the transactions screen is different — that soft-deletes only the transaction and leaves the parcels projecting.",
-    risk: "sensitive",
-    requiredScope: "plans:write",
-    input: z.object({ purchaseId: z.string().uuid() }),
-    async prepare(ctx, args) {
-      const { active, archived } = await allCards(ctx.userId);
-      for (const card of [...active, ...archived]) {
-        const purchase = (await listCardPurchases(ctx.userId, card.id)).find((row) => row.id === args.purchaseId);
-        if (!purchase) continue;
-        const parcels = purchase.installmentPlans[0]?.totalInstallments ?? 1;
-        return {
-          payload: { purchaseId: purchase.id },
-          title: "Delete card purchase?",
-          summary: `${purchase.transaction.description} and its ${parcels} instalment(s) will be removed from ${card.name}.`,
-          fields: [
-            { label: "Card", value: card.name },
-            { label: "Purchase", value: purchase.transaction.description },
-            { label: "Date", value: purchase.purchaseDate },
-            { label: "Total", value: formatMoney(purchase.totalAmountMinor, card.currencyCode) },
-            { label: "Installments", value: String(parcels) },
-          ],
-          affectedCount: parcels + 1,
-          warning: "This permanently deletes the expense and every instalment it scheduled.",
-          undoable: false,
-        };
-      }
-      throw new Error("Card purchase not found.");
-    },
-    async execute(ctx, payload) {
-      const p = payload as { purchaseId: string };
-      await deleteCardPurchaseCore(ctx.userId, p.purchaseId);
-      return completed("Card purchase deleted", `id ${p.purchaseId}`);
-    },
-  }),
-
-  write({
     name: "reconcile_billing_cycle",
     title: "Reconcile statement",
     description:
@@ -494,7 +453,7 @@ const billTools: WriteTool[] = [
     name: "create_bill",
     title: "Add bill",
     description:
-      "Create a repeating bill (the Bills screen's 'New bill'). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly (default monthly); amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional. " +
+      "Create a repeating bill (the Bills screen's 'New bill'). amount is the expected amount in major units; currencyCode defaults to your default currency; recurrence weekly|monthly|quarterly|yearly (default monthly); amountStrategy fixed (same amount every time, default) or variable (changes each time, e.g. electricity); nextDueDate defaults to today and its day-of-month becomes the bill's due day; account and category are names; notes optional; autoPayText optional — text the paying transaction's description always contains (e.g. 'OPENAI'): saved as an automation rule (description_contains → link_bill) that runs on every Open Finance import and once right away, marking each occurrence paid with the unlinked outgoing row that matches, on the bill's account if set, dated from half a period before the due date up to today. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -507,6 +466,7 @@ const billTools: WriteTool[] = [
       nextDueDate: isoDateSchema.optional().describe("yyyy-MM-dd, defaults to today"),
       account: z.string().min(1).optional().describe("account name it is paid from"),
       category: z.string().min(1).optional().describe("category name"),
+      autoPayText: z.string().trim().min(1).max(120).optional().describe("text the paying transaction's description contains, for auto-pay"),
       notes: z.string().max(2000).optional(),
     }),
     async prepare(ctx, args) {
@@ -527,7 +487,7 @@ const billTools: WriteTool[] = [
         notes: args.notes,
       };
       return {
-        payload,
+        payload: { ...payload, autoPayText: args.autoPayText ?? null },
         title: "Add bill?",
         summary: args.name,
         fields: compact([
@@ -538,6 +498,7 @@ const billTools: WriteTool[] = [
           { label: "Account", value: account?.name ?? "Not set" },
           card ? { label: "Settles via", value: `${card.name} statement` } : null,
           { label: "Category", value: category?.name ?? "Uncategorised" },
+          args.autoPayText ? { label: "Auto-pay when the description contains", value: args.autoPayText } : null,
           args.notes ? { label: "Notes", value: args.notes } : null,
         ]),
         warning: currencyNotice(currencyCode, ctx.currency, "bill"),
@@ -545,8 +506,13 @@ const billTools: WriteTool[] = [
       };
     },
     async execute(ctx, payload) {
-      const bill = await createBillCore(ctx.userId, payload as CreateBillInput);
-      return completed("Bill added", `${bill.name} (id ${bill.id})`);
+      const { autoPayText, ...input } = payload as CreateBillInput & { autoPayText: string | null };
+      const bill = await createBillCore(ctx.userId, input);
+      const { settled } = autoPayText ? await setBillAutoPayCore(ctx.userId, bill.id, autoPayText) : { settled: 0 };
+      return completed(
+        "Bill added",
+        `${bill.name} (id ${bill.id})${autoPayText ? `; auto-pay on, ${settled} occurrence(s) marked paid now` : ""}`,
+      );
     },
   }),
 
@@ -554,7 +520,7 @@ const billTools: WriteTool[] = [
     name: "update_bill",
     title: "Edit bill",
     description:
-      "Change a bill by id (from get_upcoming_commitments or the bills list): name, amount (major units, in the bill's currency), recurrence, amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
+      "Change a bill by id (from get_upcoming_commitments or the bills list): name, amount (major units, in the bill's currency), recurrence, amountStrategy (fixed|variable), nextDueDate (its day becomes the due day), account/category (names, or null to clear), notes, autoPayText (the text the paying transaction's description contains — rewrites the bill's auto-pay rule and runs it once; null or empty turns auto-pay off), and isActive (false pauses the bill: it stays listed but leaves the forecast and budget commitments; true resumes it) — every action the Bills screen offers (edit, pause/resume, mark as fixed/variable). Only the fields you pass change; the currency cannot be changed. " +
       BILL_FORECAST_NOTE,
     risk: "write",
     requiredScope: "plans:write",
@@ -568,6 +534,7 @@ const billTools: WriteTool[] = [
       account: z.string().min(1).nullable().optional().describe("account name, or null to clear"),
       category: z.string().min(1).nullable().optional().describe("category name, or null to clear"),
       notes: z.string().max(2000).optional(),
+      autoPayText: z.string().trim().max(120).nullable().optional().describe("auto-pay text, or null to turn it off"),
       isActive: z.boolean().optional(),
     }),
     async prepare(ctx, args) {
@@ -586,10 +553,10 @@ const billTools: WriteTool[] = [
       if (category !== undefined) changes.categoryId = category?.id ?? null;
       if (args.notes !== undefined) changes.notes = args.notes;
       if (args.isActive !== undefined) changes.isActive = args.isActive;
-      if (Object.keys(changes).length === 0) throw new Error("Nothing to change.");
+      if (Object.keys(changes).length === 0 && args.autoPayText === undefined) throw new Error("Nothing to change.");
       const card = account ? await activeCardOnAccount(ctx.userId, account.id) : null;
       return {
-        payload: { id: bill.id, changes },
+        payload: { id: bill.id, changes, autoPayText: args.autoPayText },
         title: "Update bill?",
         summary: bill.name,
         fields: compact([
@@ -605,15 +572,20 @@ const billTools: WriteTool[] = [
           card ? { label: "Settles via", value: `${card.name} statement` } : null,
           category !== undefined && { label: "Category", value: category?.name ?? "Uncategorised" },
           changes.notes !== undefined && { label: "Notes", value: changes.notes || "None" },
+          args.autoPayText !== undefined && { label: "Auto-pay text", value: args.autoPayText || "Off" },
           changes.isActive !== undefined && { label: "State", value: changes.isActive ? "Active" : "Paused" },
         ]),
         undoable: true,
       };
     },
     async execute(ctx, payload) {
-      const p = payload as { id: string; changes: UpdateBillInput };
-      await updateBillCore(ctx.userId, p.id, p.changes);
-      return completed("Bill updated", `id ${p.id}`);
+      const p = payload as { id: string; changes: UpdateBillInput; autoPayText?: string | null };
+      if (Object.keys(p.changes).length > 0) await updateBillCore(ctx.userId, p.id, p.changes);
+      const autoPay = p.autoPayText !== undefined ? await setBillAutoPayCore(ctx.userId, p.id, p.autoPayText) : null;
+      return completed(
+        "Bill updated",
+        `id ${p.id}${autoPay ? (p.autoPayText ? `; auto-pay set, ${autoPay.settled} occurrence(s) marked paid now` : "; auto-pay off") : ""}`,
+      );
     },
   }),
 

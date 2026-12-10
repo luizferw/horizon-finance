@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { todayIso } from "@horizon/domain";
 import { createBill } from "@/modules/bills/mutations";
+import { setBillAutoPay } from "@/modules/bills/autopay";
 import { createBillSchema } from "@/modules/bills/validators";
 import type { CategoryOption } from "@/components/transactions/category-picker";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -55,6 +56,7 @@ export function NewBillDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
+  const [autoPayText, setAutoPayText] = React.useState("");
   const form = useForm({
     resolver: zodResolver(createBillSchema),
     defaultValues: {
@@ -73,9 +75,13 @@ export function NewBillDialog({
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      await createBill(values);
-      toast.success(`${values.name} added`);
+      const bill = await createBill(values);
+      const { settled } = autoPayText.trim()
+        ? await setBillAutoPay(bill.id, autoPayText)
+        : { settled: 0 };
+      toast.success(settled > 0 ? `${values.name} added and marked paid` : `${values.name} added`);
       form.reset();
+      setAutoPayText("");
       setOpen(false);
       router.refresh();
     } catch (err) {
@@ -91,7 +97,7 @@ export function NewBillDialog({
           New bill
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>New bill</DialogTitle>
           <DialogDescription>
@@ -239,6 +245,20 @@ export function NewBillDialog({
               )}
             />
 
+            <Field>
+              <FieldLabel htmlFor="bill-autopay">Auto-pay when the description contains</FieldLabel>
+              <Input
+                id="bill-autopay"
+                placeholder="e.g. OPENAI"
+                autoComplete="off"
+                maxLength={120}
+                value={autoPayText}
+                onChange={(event) => setAutoPayText(event.target.value)}
+              />
+              <FieldDescription>
+                Optional. Saved as an automation: when a synced transaction&apos;s description contains this text (any case), the bill is marked paid with it.
+              </FieldDescription>
+            </Field>
             <Field>
               <FieldLabel htmlFor="bill-notes">Notes</FieldLabel>
               <Textarea

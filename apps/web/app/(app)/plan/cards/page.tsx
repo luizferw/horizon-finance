@@ -1,24 +1,21 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
-import { listArchivedCreditCards, listCreditCards } from "@/modules/finance/queries";
-import { restoreCreditCard } from "@/modules/finance/mutations";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listCreditCards } from "@/modules/finance/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { NewCardDialog } from "./new-card-dialog";
 import { EmptyState } from "@/components/horizon/kit";
 import { CardPanel, moneyIn } from "@/components/plan/sections";
 import { loadCardViews } from "../plan-data";
-import { ArchivedList } from "@/components/shared/archived-list";
 
 export const metadata: Metadata = { title: "Cards" };
 
 export default async function CardsPage() {
   const user = await requireUser();
-  const [cards, accounts, settings, archivedCards] = await Promise.all([
+  const [cards, accounts, settings] = await Promise.all([
     listCreditCards(user.id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     getUserSettings(user.id),
-    listArchivedCreditCards(user.id),
   ]);
 
   // A ledger account of type `credit_card` is not yet a Horizon card: the limit,
@@ -77,11 +74,6 @@ export default async function CardsPage() {
         </>
       )}
 
-      <ArchivedList
-        rows={archivedCards.map((card) => ({ id: card.id, name: card.name }))}
-        label="cards"
-        restore={restoreCreditCard}
-      />
     </div>
   );
 }

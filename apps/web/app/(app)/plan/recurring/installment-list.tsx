@@ -1,8 +1,16 @@
-import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { formatDate, formatMoney } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
+import { SectionHeader } from "@/components/horizon/kit";
+import {
+  ListCard,
+  ListItem,
+  ListItemContent,
+  ListItemDescription,
+  ListItemLink,
+  ListItemNote,
+  ListItemTitle,
+  ListItemTrailing,
+  ListItemValue,
+} from "@/components/horizon/list";
 
 export interface InstallmentPlanRow {
   id: string;
@@ -27,54 +35,41 @@ export interface InstallmentPlanRow {
  * Read-only on purpose. An installment is not a recurrence rule: it belongs to
  * the purchase that created it, the forecast already carries it through that
  * card's statement, and editing it here would be a second, conflicting source
- * of truth. The link goes back to where it can actually be changed.
+ * of truth. Each row goes to the card it is billed on.
  */
 export function InstallmentList({ plans }: { plans: InstallmentPlanRow[] }) {
   if (plans.length === 0) return null;
 
   return (
-    <section className="space-y-2">
-      <div>
-        <h3 className="text-sm font-medium">Installments</h3>
-        <p className="text-xs text-muted-foreground">
-          Card purchases still being paid off. Already counted in your forecast
-          through each card&apos;s statement — shown here so you can see what
-          they commit you to.
-        </p>
-      </div>
-      <ul className="divide-y divide-dashed rounded-xl border bg-card px-4">
+    <section className="flex flex-col gap-4">
+      <SectionHeader
+        title="Installments"
+        description="Card purchases still being paid off. Already counted in your forecast through each card's statement — shown here so you can see what they commit you to."
+      />
+      <ListCard>
         {plans.map((plan) => (
-          <li key={plan.id} className="flex flex-wrap items-center gap-3 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate text-sm font-medium">{plan.description}</p>
-                <Badge variant="outline" className="text-[10px]">
-                  {plan.paidInstallments + 1}/{plan.totalInstallments}
-                </Badge>
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {plan.nextExpectedAt && `next ${formatDate(plan.nextExpectedAt)}`}
-                {plan.lastExpectedAt && ` · last ${formatDate(plan.lastExpectedAt)}`}
-                {` · ${formatMoney(plan.remainingTotalMinor, plan.currencyCode)} left`}
-              </p>
-            </div>
-            <span className="font-amount text-sm tabular-nums">
-              {formatMoney(plan.nextAmountMinor, plan.currencyCode)}
-            </span>
-            <Link
-              href={`/plan/cards/${plan.cardId}`}
-              className="group inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {plan.cardName}
-              <HugeiconsIcon
-                icon={ArrowRight01Icon}
-                className="size-3.5 transition-transform duration-[var(--duration-state)] ease-[var(--ease-out-quint)] group-hover:translate-x-0.5"
-                strokeWidth={2}
-              />
-            </Link>
-          </li>
+          <ListItem key={plan.id}>
+            <ListItemLink href={`/plan/cards/${plan.cardId}`}>
+              <ListItemContent>
+                <ListItemTitle badge={`${plan.paidInstallments + 1}/${plan.totalInstallments}`}>
+                  {plan.description}
+                </ListItemTitle>
+                <ListItemDescription>
+                  {plan.nextExpectedAt ? `Next ${formatDate(plan.nextExpectedAt)}` : "No parcel ahead"}
+                  {plan.lastExpectedAt && ` · last ${formatDate(plan.lastExpectedAt)}`}
+                </ListItemDescription>
+                <ListItemDescription>
+                  {plan.cardName} · {formatMoney(plan.remainingTotalMinor, plan.currencyCode)} left
+                </ListItemDescription>
+              </ListItemContent>
+              <ListItemTrailing>
+                <ListItemValue>{formatMoney(plan.nextAmountMinor, plan.currencyCode)}</ListItemValue>
+                <ListItemNote>per month</ListItemNote>
+              </ListItemTrailing>
+            </ListItemLink>
+          </ListItem>
         ))}
-      </ul>
+      </ListCard>
     </section>
   );
 }

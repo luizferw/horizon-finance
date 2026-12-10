@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advanceOnePeriod, billState, matchesBillPayment, rollDueDateForward } from "./schedule";
+import {
+  advanceOnePeriod,
+  billPaymentWindow,
+  billState,
+  matchesBillPayment,
+  rollDueDateForward,
+} from "./schedule";
 
 describe("billState", () => {
   const bill = { nextDueDate: "2026-06-15", recurrence: "monthly" as const, isActive: true };
@@ -37,5 +43,24 @@ describe("matchesBillPayment", () => {
     expect(matchesBillPayment(bill, { amountMinor: 99900, date: "2026-06-15" })).toBe(false);
     expect(matchesBillPayment(bill, { amountMinor: -200000, date: "2026-06-15" })).toBe(false);
     expect(matchesBillPayment(bill, { amountMinor: -99900, date: "2026-07-15" })).toBe(false);
+  });
+});
+
+describe("billPaymentWindow", () => {
+  it("opens half a period before the due date and runs to today", () => {
+    expect(billPaymentWindow({ nextDueDate: "2026-12-05", recurrence: "monthly" }, "2026-12-09")).toEqual({
+      from: "2026-11-20",
+      to: "2026-12-09",
+    });
+  });
+
+  it("never reaches back to the last payment", () => {
+    expect(
+      billPaymentWindow({ nextDueDate: "2026-12-05", recurrence: "monthly", lastPaidDate: "2026-11-25" }, "2026-12-09"),
+    ).toEqual({ from: "2026-11-26", to: "2026-12-09" });
+  });
+
+  it("is closed while the occurrence is too far ahead", () => {
+    expect(billPaymentWindow({ nextDueDate: "2027-01-05", recurrence: "monthly" }, "2026-12-09")).toBeNull();
   });
 });

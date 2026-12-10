@@ -6,7 +6,11 @@ import {
   CheckmarkCircle02Icon,
   Target01Icon,
 } from "@hugeicons/core-free-icons";
+import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
+import { listBills } from "@/modules/bills/queries";
+import { DueList } from "@/components/plan/due-list";
+import { dueThisMonth } from "../plan-data";
 import { formatDate, formatMoney, formatRelativeDays } from "@/lib/format";
 import { getUserSettings } from "@/modules/settings/queries";
 import {
@@ -39,7 +43,7 @@ const CHART_HORIZONS: Array<{ days: number; label: string }> = [
 
 export default async function FuturePage() {
   const user = await requireUser();
-  const [settings, future, position, monthlyOutlook, confidence, horizonForecasts] =
+  const [settings, future, position, monthlyOutlook, confidence, horizonForecasts, bills] =
     await Promise.all([
       getUserSettings(user.id),
       getFutureView(user.id),
@@ -49,8 +53,19 @@ export default async function FuturePage() {
       getMonthlyOutlook(user.id, 4),
       getConfidenceBreakdown(user.id, 90),
       Promise.all(CHART_HORIZONS.map((h) => buildUserForecastDetailed(user.id, h.days))),
+      listBills(user.id),
     ]);
   const currency = settings.currencyCode;
+  const today = todayIso();
+  // The 30-day run always reaches the end of this month, so "coming up" reads
+  // the same run the chart draws rather than a third one.
+  const due = dueThisMonth({
+    bills,
+    forecast: horizonForecasts[0]!.forecast,
+    labels: horizonForecasts[0]!.labels,
+    today,
+    currencyCode: currency,
+  });
 
   // Each horizon is its own engine run — the chart only ever switches
   // between fully precomputed series, never recomputes one client-side.
@@ -145,7 +160,7 @@ export default async function FuturePage() {
         </div>
         <div className="min-w-0 lg:border-l lg:border-border/60 lg:pl-12">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="micro-label">Coming up</h2>
+            <h2 className="micro-label">Due this month</h2>
             <Link
               href="/plan/bills"
               className="group inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -158,11 +173,13 @@ export default async function FuturePage() {
               />
             </Link>
           </div>
-          {future.upcomingBills.length > 0 ? (
-            <Agenda future={future} />
+          {due.length > 0 ? (
+            <div className="mt-3">
+              <DueList rows={due} today={today} money={(minor, code) => formatMoney(minor, code, { locale: settings.locale })} />
+            </div>
           ) : (
             <p className="mt-4 rounded-lg border border-dashed border-border py-7 text-center text-sm text-muted-foreground">
-              Nothing due in the next six weeks.
+              Nothing else due this month.
             </p>
           )}
         </div>
@@ -425,55 +442,6 @@ function Legend({
 }
 
 /* ────────────────────────────── Agenda ──────────────────────────────── */
-
-function Agenda({ future }: { future: FutureView }) {
-  return (
-    <ul className="mt-3 space-y-0.5">
-      {future.upcomingBills.map(({ bill, state, daysUntilDue }) => {
-        const overdue = state === "overdue";
-        return (
-          <li key={bill.id} className="flex items-center gap-3 py-1.5">
-            <span
-              className={cn(
-                "flex h-9 w-12 shrink-0 flex-col items-center justify-center rounded-md text-[0.6875rem] leading-none font-medium tabular-nums",
-                overdue
-                  ? "bg-destructive/10 text-destructive"
-                  : daysUntilDue <= 3
-                    ? "bg-warning/10 text-warning"
-                    : "bg-muted text-muted-foreground",
-              )}
-            >
-              {overdue ? (
-                "late"
-              ) : daysUntilDue === 0 ? (
-                "today"
-              ) : (
-                <>
-                  <span className="font-amount text-sm">{daysUntilDue}</span>
-                  <span className="opacity-70">days</span>
-                </>
-              )}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{bill.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {overdue
-                  ? `was due ${formatDate(bill.nextDueDate)}`
-                  : `due ${formatRelativeDays(daysUntilDue)}`}
-              </p>
-            </div>
-            <span className="font-amount text-sm tabular-nums">
-              {formatMoney(
-                Math.abs(bill.expectedAmountMinor),
-                bill.currencyCode,
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 /* ─────────────────────────────── Empty ──────────────────────────────── */
 

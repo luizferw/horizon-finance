@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { listBills } from "@/modules/bills/queries";
-import { listAccounts } from "@/modules/accounts/queries";
+import { listBillAutoPayTexts, listBills } from "@/modules/bills/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { BigNumber, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
@@ -18,12 +18,13 @@ export const metadata: Metadata = { title: "Bills" };
 
 export default async function BillsPage() {
   const user = await requireUser();
-  const [bills, accounts, categories, settings, future] = await Promise.all([
+  const [bills, accounts, categories, settings, future, autoPay] = await Promise.all([
     listBills(user.id),
-    listAccounts(user.id),
+    listActiveAccounts(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
     getFutureView(user.id),
+    listBillAutoPayTexts(user.id),
   ]);
 
   const money = moneyIn(settings.locale);
@@ -75,6 +76,7 @@ export default async function BillsPage() {
           accountName: bill.account?.name ?? null,
           categoryId: bill.categoryId,
           category: bill.category,
+          autoPayText: autoPay.get(bill.id) ?? null,
           notes: bill.notes,
           state,
           daysUntilDue,

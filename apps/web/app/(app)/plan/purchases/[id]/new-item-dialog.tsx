@@ -87,7 +87,7 @@ export function NewPurchaseItemDialog({
           Add item
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="lg:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add an item</DialogTitle>
           <DialogDescription>
