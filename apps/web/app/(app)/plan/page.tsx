@@ -65,7 +65,7 @@ export default async function PlanPage() {
             Due this month
           </PanelLabel>
           {due.length === 0 ? (
-            <EmptyLine href="/plan/bills">Nothing else due this month.</EmptyLine>
+            <EmptyLine href="/plan/commitments">Nothing else due this month.</EmptyLine>
           ) : (
             <DueList rows={due} today={today} money={money} />
           )}

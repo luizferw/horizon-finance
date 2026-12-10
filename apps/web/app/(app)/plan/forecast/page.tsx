@@ -93,7 +93,7 @@ export default async function FuturePage() {
           <Freshness position={position} />
         </Panel>
         <Panel className="row-in" aria-label="Committed each month" style={{ "--i": 1 } as React.CSSProperties}>
-          <PanelLabel aside="Bills" href="/plan/bills">
+          <PanelLabel aside="Commitments" href="/plan/commitments">
             Committed each month
           </PanelLabel>
           <Committed future={future} money={(minor) => money(minor, currency)} />
