@@ -15,6 +15,8 @@ import {
   automationRules,
   automationRuns,
   db,
+  tags,
+  transactionTags,
   transactions,
 } from "@horizon/db";
 import {
@@ -219,12 +221,38 @@ function columnChanges(
   return update;
 }
 
+/**
+ * The `add_tag` targets that still exist as the user's tags. Rule actions are
+ * ownership-checked when saved and removed when their tag is deleted; this is
+ * the belt to those braces, so a stale id is skipped instead of failing a run.
+ */
+async function liveTagIds(userId: string, tagIds: string[] | undefined): Promise<string[]> {
+  if (!tagIds || tagIds.length === 0) return [];
+  const rows = await db
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(eq(tags.userId, userId), inArray(tags.id, tagIds)));
+  return rows.map((row) => row.id);
+}
+
+/** The tags among `tagIds` that the row does not carry yet. */
+async function tagsMissingOn(txId: string, tagIds: string[]): Promise<string[]> {
+  if (tagIds.length === 0) return [];
+  const present = await db
+    .select({ tagId: transactionTags.tagId })
+    .from(transactionTags)
+    .where(and(eq(transactionTags.transactionId, txId), inArray(transactionTags.tagId, tagIds)));
+  const have = new Set(present.map((row) => row.tagId));
+  return tagIds.filter((id) => !have.has(id));
+}
+
 /** Dry-run a rule definition against the whole ledger. */
 export async function previewRuleDefinition(
   userId: string,
   definition: RuleDefinition,
 ): Promise<RulePreviewResult> {
   const diff = evaluateActions(definition.actions);
+  const tagIds = await liveTagIds(userId, diff.addTagIds);
   const sample: RulePreviewResult["sample"] = [];
   let matchedCount = 0;
   let alreadyInTargetCount = 0;
@@ -234,7 +262,8 @@ export async function previewRuleDefinition(
     matchedCount += 1;
     const columnsChange =
       Object.keys(columnChanges(tx, diff)).length > 0 ||
-      (!!diff.linkBillId && tx.billId !== diff.linkBillId);
+      (!!diff.linkBillId && tx.billId !== diff.linkBillId) ||
+      (await tagsMissingOn(tx.id, tagIds)).length > 0;
     if (!columnsChange) alreadyInTargetCount += 1;
     if (sample.length < 8) {
       sample.push({
@@ -266,11 +295,24 @@ export async function previewRuleDefinition(
 async function applyDiff(
   tx: typeof transactions.$inferSelect,
   diff: RuleDiff,
+  tagIds: string[],
 ): Promise<boolean> {
   const update = columnChanges(tx, diff);
-  if (Object.keys(update).length === 0) return false;
-  await db.update(transactions).set(update).where(eq(transactions.id, tx.id));
-  return true;
+  let changed = false;
+  if (Object.keys(update).length > 0) {
+    await db.update(transactions).set(update).where(eq(transactions.id, tx.id));
+    changed = true;
+  }
+  // Tags are rows of their own, not columns; a tag already there is left as is.
+  if (tagIds.length > 0) {
+    const added = await db
+      .insert(transactionTags)
+      .values(tagIds.map((tagId) => ({ transactionId: tx.id, tagId, userId: tx.userId })))
+      .onConflictDoNothing()
+      .returning({ tagId: transactionTags.tagId });
+    if (added.length > 0) changed = true;
+  }
+  return changed;
 }
 
 /**
@@ -306,6 +348,7 @@ export async function executeStoredRule(
     : candidateTransactions(userId, ruleFilter(definition));
 
   const diff = evaluateActions(definition.actions);
+  const tagIds = await liveTagIds(userId, diff.addTagIds);
   const startedAt = new Date();
   let matched = 0;
   let applied = 0;
@@ -313,7 +356,7 @@ export async function executeStoredRule(
   for await (const tx of candidates) {
     if (!matchesRule(toRuleTransaction(tx), definition)) continue;
     matched += 1;
-    if (await applyDiff(tx, diff)) applied += 1;
+    if (await applyDiff(tx, diff, tagIds)) applied += 1;
     if (diff.linkBillId && !tx.billId) forBill.push(tx.id);
   }
   // Each occurrence the matched rows settle counts as one change.

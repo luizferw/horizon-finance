@@ -37,6 +37,7 @@ import {
   simulateUserPurchase,
 } from "@/modules/finance/simulation";
 import { listCategories } from "@/modules/taxonomy/queries";
+import { tagReadTools, tagWriteTools } from "./tools/tags";
 import {
   updateTransactionCore,
   bulkCategorizeCore,
@@ -830,7 +831,7 @@ const writeTools: WriteTool[] = [
     name: "run_rule",
     title: "Run rule now",
     description:
-      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, rename_merchant sets the merchant, link_bill (a bill's auto-pay rule, written by create_bill/update_bill autoPayText) marks the bill paid occurrence by occurrence with the earliest unlinked outgoing match inside each occurrence's window, counting each occurrence settled as one applied; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
+      "Run a stored rule now, as the Automations page's Run button does. It applies immediately when called (there is no separate confirmation over MCP; use propose_rule first to see the matches). Scope: every non-deleted transaction in status pending, imported, reviewed or posted, whatever its date (rejected rows are never touched), filtered by the rule's conditions. Each match gets the rule's actions: set_category sets the transaction's category, rename_merchant sets the merchant, add_tag adds the tag next to any the row has (a row that already carries it is not counted as applied), link_bill (a bill's auto-pay rule, written by create_bill/update_bill autoPayText) marks the bill paid occurrence by occurrence with the earliest unlinked outgoing match inside each occurrence's window, counting each occurrence settled as one applied; the retired mark_reviewed action, if a stored rule still has it, does nothing. The result counts matched (rows the conditions selected) and applied (rows actually changed: a match already in the target state — same category, merchant already renamed — is not counted). The run is recorded in get_rule_runs with trigger manual. Changes are ordinary ledger edits and are not undone by deleting the rule.",
     risk: "sensitive",
     requiredScope: "rules:write",
     input: z.object({ id: z.string().uuid() }),
@@ -1165,10 +1166,12 @@ export const TOOLS: Tool[] = [
   ...readTools,
   ...financeReadsTools,
   ...ledgerReadsTools,
+  ...tagReadTools,
   ...financeWritesReadTools,
   ...writeTools,
   ...financeWritesTools,
   ...ledgerWritesTools,
+  ...tagWriteTools,
 ];
 export const MCP_TOOLS: Tool[] = TOOLS;
 export const TOOL_BY_NAME = new Map<string, Tool>(TOOLS.map((t) => [t.name, t]));

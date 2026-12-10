@@ -176,6 +176,13 @@
       "when": 1796906601642,
       "tag": "0024_one_off_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796907240408,
+      "tag": "0025_transaction_tags",
+      "breakpoints": true
     }
   ]
 }

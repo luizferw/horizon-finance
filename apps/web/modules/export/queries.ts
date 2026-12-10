@@ -11,6 +11,8 @@ import {
   savingsGoals,
   userSettings,
   transactionSplits,
+  tags,
+  transactionTags,
 } from "@horizon/db";
 import { minorToMajor } from "@horizon/domain";
 
@@ -63,7 +65,7 @@ export async function getTransactionsForExport(
  * The budget join table is omitted; pg_dump is the lossless backup.
  */
 export async function getAccountDataExport(userId: string) {
-  const [settings, acc, cats, txns, bdg, bl, rec, goals] = await Promise.all([
+  const [settings, acc, cats, txns, bdg, bl, rec, goals, tagRows, tagLinks] = await Promise.all([
     db.query.userSettings.findFirst({ where: eq(userSettings.userId, userId) }),
     db.query.accounts.findMany({ where: eq(accounts.userId, userId) }),
     db.query.categories.findMany({ where: eq(categories.userId, userId) }),
@@ -76,6 +78,8 @@ export async function getAccountDataExport(userId: string) {
       where: eq(recurringTransactions.userId, userId),
     }),
     db.query.savingsGoals.findMany({ where: eq(savingsGoals.userId, userId) }),
+    db.query.tags.findMany({ where: eq(tags.userId, userId) }),
+    db.query.transactionTags.findMany({ where: eq(transactionTags.userId, userId) }),
   ]);
 
   const txIds = txns.map((t) => t.id);
@@ -97,5 +101,7 @@ export async function getAccountDataExport(userId: string) {
     bills: bl,
     recurringTransactions: rec,
     savingsGoals: goals,
+    tags: tagRows,
+    transactionTags: tagLinks,
   };
 }

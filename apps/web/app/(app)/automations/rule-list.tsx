@@ -45,6 +45,7 @@ export function RuleList({
   accounts,
   categories,
   bills,
+  tags,
   currencyCode,
 }: {
   rules: RuleRow[];
@@ -52,15 +53,20 @@ export function RuleList({
   categories: Array<{ id: string; name: string }>;
   /** To name the bill a `link_bill` (auto-pay) rule pays. */
   bills: Array<{ id: string; name: string }>;
+  /** To name the tag an `add_tag` rule adds. */
+  tags: Array<{ id: string; name: string }>;
   currencyCode: string;
 }) {
   const names = new Map([...categories, ...bills].map((row) => [row.id, row.name]));
+  const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
   const describeAction = (action: { type: string; value: string | null }) =>
     action.type === "link_bill"
       ? `mark "${(action.value && names.get(action.value)) ?? "a deleted bill"}" paid`
       : action.type === "set_category"
         ? `set category "${(action.value && names.get(action.value)) ?? action.value}"`
-        : formatAction(action);
+        : action.type === "add_tag"
+          ? `add tag #${(action.value && tagNames.get(action.value)) ?? "a deleted tag"}`
+          : formatAction(action);
   const router = useRouter();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
@@ -113,7 +119,7 @@ export function RuleList({
             {/* A bill's auto-pay rule is edited from the bill: the rule dialog
                 has no bill action and would drop it on save. */}
             {!rule.actions.some((action) => action.type === "link_bill") && (
-              <EditRuleDialog rule={rule} accounts={accounts} categories={categories} currencyCode={currencyCode} />
+              <EditRuleDialog rule={rule} accounts={accounts} categories={categories} tags={tags} currencyCode={currencyCode} />
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

@@ -6,6 +6,7 @@ export * from "./planning";
 export * from "./finance";
 export * from "./open-finance";
 export * from "./transactions";
+export * from "./tags";
 export * from "./automation";
 export * from "./system";
 export * from "./agent";

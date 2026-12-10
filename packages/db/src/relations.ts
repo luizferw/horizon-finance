@@ -16,6 +16,8 @@ import {
   transactionMetadata,
   transactionSplits,
   transactions,
+  tags,
+  transactionTags,
   balanceSnapshots,
   creditCards,
   creditCardBillingCycles,
@@ -88,8 +90,24 @@ export const transactionsRelations = relations(
     }),
     splits: many(transactionSplits),
     metadata: many(transactionMetadata),
+    transactionTags: many(transactionTags),
   }),
 );
+
+export const tagsRelations = relations(tags, ({ many }) => ({
+  transactionTags: many(transactionTags),
+}));
+
+export const transactionTagsRelations = relations(transactionTags, ({ one }) => ({
+  transaction: one(transactions, {
+    fields: [transactionTags.transactionId],
+    references: [transactions.id],
+  }),
+  tag: one(tags, {
+    fields: [transactionTags.tagId],
+    references: [tags.id],
+  }),
+}));
 
 export const transactionSplitsRelations = relations(
   transactionSplits,

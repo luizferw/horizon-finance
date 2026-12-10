@@ -19,6 +19,7 @@ export const ruleActionSchema = z.object({
     "rename_merchant",
     "assign_budget",
     "link_bill",
+    "add_tag",
   ]),
   value: z.string().max(300).nullish(),
 });

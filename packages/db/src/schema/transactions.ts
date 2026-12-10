@@ -100,6 +100,8 @@ export const transactions = pgTable(
       foreignColumns: [accounts.id, accounts.userId],
       name: "transactions_account_owner_fk",
     }).onDelete("cascade"),
+    // Target of transaction_tags' owner-pinning foreign key.
+    uniqueIndex("transactions_id_user_unique").on(t.id, t.userId),
     index("transactions_user_date_idx").on(t.userId, t.date),
     index("transactions_account_date_idx").on(t.accountId, t.date),
     index("transactions_user_status_idx").on(t.userId, t.status),

@@ -39,6 +39,7 @@ import {
   isoDateSchema,
   resolveCategory,
   resolveNamedAccount,
+  resolveNamedTag,
   write,
 } from "./shared";
 import { BRAND_SHORT } from "@/lib/brand";
@@ -114,12 +115,12 @@ const ruleConditionInput = z.object({
 });
 
 const ruleActionInput = z.object({
-  type: z.enum(["set_category", "rename_merchant"]),
+  type: z.enum(["set_category", "rename_merchant", "add_tag"]),
   value: z
     .string()
     .max(300)
     .nullish()
-    .describe("category name for set_category; new merchant name for rename_merchant"),
+    .describe("category name for set_category; new merchant name for rename_merchant; tag name for add_tag"),
 });
 
 export const ruleDefinitionInput = z.object({
@@ -185,6 +186,11 @@ export async function resolveRuleDefinition(ctx: ToolContext, input: RuleDefinit
       const category = await requireCategory(ctx.userId, a.value);
       actions.push({ type: "set_category", value: category.id });
       actionLabels.push(`categorise as ${category.name}`);
+    } else if (a.type === "add_tag") {
+      if (!a.value) throw new Error("add_tag needs a tag name.");
+      const tag = await resolveNamedTag(ctx.userId, a.value);
+      actions.push({ type: "add_tag", value: tag.id });
+      actionLabels.push(`add tag ${tag.name}`);
     } else {
       if (!a.value) throw new Error("rename_merchant needs a new merchant name.");
       actions.push({ type: "rename_merchant", value: a.value });
@@ -215,7 +221,7 @@ export async function rulePreview(ctx: ToolContext, definition: CreateRuleInput)
 }
 
 export const RULE_SEMANTICS =
-  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), rename_merchant (new name). There is no mark_reviewed any more: every transaction is final when the Open Finance sync writes it (PRD R10); a stored rule that still carries it does nothing for that action. Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to the rows every future Open Finance sync creates.";
+  "Conditions: description_contains / raw_text_contains are case-insensitive substring matches (raw text is the bank's encrypted narration, so it cannot be pre-filtered in SQL and forces a full scan); amount_* compare the ABSOLUTE transaction amount against the value converted to minor units with the user's display currency; account_is takes an account name (no fuzzy fallback: an unknown name fails); transaction_type_is is income|expense|transfer. Actions: set_category (category name), rename_merchant (new name), add_tag (tag name; the tag must exist, see create_tag — it is added next to any tags the row already has, never replacing them, and a row that already carries it is not counted as applied). There is no mark_reviewed any more: every transaction is final when the Open Finance sync writes it (PRD R10); a stored rule that still carries it does nothing for that action. Amount values are major units. Saving a rule does not change existing transactions: use run_rule for that. runOnImport=true (default) applies the rule automatically to the rows every future Open Finance sync creates.";
 
 /* ── settings (the options the settings screen offers) ──────────────────── */
 

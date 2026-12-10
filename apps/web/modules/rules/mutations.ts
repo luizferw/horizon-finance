@@ -15,6 +15,7 @@ import {
   assertBillsOwned,
   assertBudgetsOwned,
   assertCategoriesOwned,
+  assertTagsOwned,
 } from "@/modules/shared/ownership";
 import {
   createRuleSchema,
@@ -38,6 +39,7 @@ async function assertRuleActionsOwned(
   await assertCategoriesOwned(userId, byType("set_category"));
   await assertBillsOwned(userId, byType("link_bill"));
   await assertBudgetsOwned(userId, byType("assign_budget"));
+  await assertTagsOwned(userId, byType("add_tag"));
 }
 
 export async function createRule(input: CreateRuleInput) {

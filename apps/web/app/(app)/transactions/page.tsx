@@ -3,6 +3,7 @@ import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { listActiveAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
+import { listTags } from "@/modules/tags/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { TransactionsClient } from "./transactions-client";
 
@@ -19,10 +20,11 @@ export default async function ActivityPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const [accounts, categories, settings] = await Promise.all([
+  const [accounts, categories, settings, tags] = await Promise.all([
     listActiveAccounts(user.id),
     listCategories(user.id),
     getUserSettings(user.id),
+    listTags(user.id),
   ]);
 
   return (
@@ -34,7 +36,9 @@ export default async function ActivityPage({
         .filter((a) => !a.isArchived)
         .map((a) => ({ id: a.id, name: a.name, type: a.type, currencyCode: a.currencyCode }))}
       categories={categories.map((c) => ({ id: c.id, name: c.name, color: c.color }))}
+      tags={tags}
       initial={{
+        tagId: param(params.tagId),
         status: param(params.status),
         focus: param(params.focus),
         accountId: param(params.accountId),

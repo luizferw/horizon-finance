@@ -81,6 +81,17 @@ describe("evaluateActions / previewRule", () => {
     });
   });
 
+  it("accumulates add_tag actions without repeating a tag", () => {
+    expect(
+      evaluateActions([
+        { type: "add_tag", value: "tag-trip" },
+        { type: "add_tag", value: "tag-work" },
+        { type: "add_tag", value: "tag-trip" },
+        { type: "add_tag", value: null },
+      ]),
+    ).toEqual({ addTagIds: ["tag-trip", "tag-work"] });
+  });
+
   it("treats the retired mark_reviewed action as a no-op (PRD R10)", () => {
     expect(evaluateActions([{ type: "mark_reviewed", value: null }])).toEqual({});
   });

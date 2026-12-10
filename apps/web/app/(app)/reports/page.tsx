@@ -10,6 +10,10 @@ import {
   type CategoryDrift,
 } from "@/modules/patterns/queries";
 import { getUserSettings } from "@/modules/settings/queries";
+import { getTagTotals, type TagTotalNamed } from "@/modules/tags/queries";
+import { calendarYearRange, monthRange, todayIso } from "@horizon/domain";
+import Link from "next/link";
+import { ChipLink } from "@/components/horizon/kit";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
 import { NetWorthChart } from "@/components/charts/net-worth-chart";
@@ -18,14 +22,44 @@ import { formatMoney } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Patterns" };
 
-export default async function PatternsPage() {
+const TAG_PERIODS = [
+  { value: "all", label: "All time" },
+  { value: "year", label: "This year" },
+  { value: "month", label: "This month" },
+] as const;
+type TagPeriod = (typeof TAG_PERIODS)[number]["value"];
+
+/** The window each "By tag" chip covers; the get_tag_totals tool documents the same mapping. */
+function tagWindow(period: TagPeriod): { from?: string; to?: string } {
+  const today = todayIso();
+  if (period === "month") {
+    const { start, end } = monthRange(today);
+    return { from: start, to: end };
+  }
+  if (period === "year") {
+    const { start, end } = calendarYearRange(today);
+    return { from: start, to: end };
+  }
+  return {};
+}
+
+export default async function PatternsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await requireUser();
+  const params = await searchParams;
+  const tagPeriod: TagPeriod = TAG_PERIODS.some((p) => p.value === params.tags)
+    ? (params.tags as TagPeriod)
+    : "all";
   const settings = await getUserSettings(user.id);
-  const [patterns, flows, netWorthData, fy] = await Promise.all([
+  const [patterns, flows, netWorthData, fy, tagTotals] = await Promise.all([
     getPatternsView(user.id),
     getMonthlyFlows(user.id, 8),
     getNetWorthSeries(user.id, 8),
     getYearSummary(user.id),
+    getTagTotals(user.id, tagWindow(tagPeriod)),
   ]);
   const currency = settings.currencyCode;
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long" }).format(
@@ -143,6 +177,31 @@ export default async function PatternsPage() {
               />
             </dl>
           </div>
+        </section>
+
+        <hr className="border-border/60" />
+
+        {/* ── Movement IV · By tag ──────────────────────────────────────── */}
+        <section
+          className="row-in"
+          style={{ "--i": 3 } as React.CSSProperties}
+          aria-label="By tag"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="micro-label">By tag</h2>
+            <div className="flex gap-2" role="group" aria-label="Period">
+              {TAG_PERIODS.map((p) => (
+                <ChipLink key={p.value} href={p.value === "all" ? "/reports" : `/reports?tags=${p.value}`} selected={tagPeriod === p.value} replace>
+                  {p.label}
+                </ChipLink>
+              ))}
+            </div>
+          </div>
+          <TagTotalsList totals={tagTotals.totals} currency={tagTotals.currencyCode} />
+          <p className="mt-3 text-xs text-muted-foreground">
+            Spending and income of transactions with each tag; transfers between your accounts are left out. A
+            transaction with two tags counts in both.
+          </p>
         </section>
       </main>
     </>
@@ -335,6 +394,41 @@ function DriftList({
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** Money out and in per tag, each linking to its transactions on Activity. */
+function TagTotalsList({ totals, currency }: { totals: TagTotalNamed[]; currency: string }) {
+  if (totals.length === 0) {
+    return (
+      <p className="mt-4 rounded-lg border border-dashed border-border py-7 text-center text-sm text-muted-foreground">
+        No tagged spending or income in this period. Tag transactions on Activity to see them here.
+      </p>
+    );
+  }
+  return (
+    <ul className="mt-3.5">
+      <li className="flex items-center gap-3 pb-1 text-xs text-muted-foreground" aria-hidden>
+        <span className="flex-1" />
+        <span className="w-28 text-right">Spent</span>
+        <span className="w-28 text-right">Received</span>
+      </li>
+      {totals.map((t) => (
+        <li key={t.tagId} className="flex items-center gap-3 border-b border-border/50 py-2.5 last:border-0">
+          <span aria-hidden className="size-2 shrink-0 rounded-[3px]" style={{ background: t.color ?? "var(--chart-1)" }} />
+          <Link href={`/transactions?tagId=${t.tagId}`} className="min-w-0 flex-1 truncate text-sm hover:underline">
+            #{t.name}
+            <span className="ml-2 text-xs text-muted-foreground">{t.count}</span>
+          </Link>
+          <span className="w-28 text-right font-amount text-sm tabular-nums">
+            {t.expenseMinor > 0 ? formatMoney(t.expenseMinor, currency) : "—"}
+          </span>
+          <span className="w-28 text-right font-amount text-sm tabular-nums text-primary">
+            {t.incomeMinor > 0 ? formatMoney(t.incomeMinor, currency) : "—"}
+          </span>
+        </li>
+      ))}
     </ul>
   );
 }

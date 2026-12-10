@@ -68,6 +68,58 @@ export function spendingByCategory(
     .sort((a, b) => b.spentMinor - a.spentMinor);
 }
 
+export interface TagTotal {
+  tagId: string;
+  /** Money in: income rows, as a positive magnitude. */
+  incomeMinor: number;
+  /** Money out: expense rows, as a positive magnitude. */
+  expenseMinor: number;
+  /** incomeMinor − expenseMinor. */
+  netMinor: number;
+  /** Income and expense rows counted. */
+  count: number;
+}
+
+/**
+ * Income and expense per tag within an optional window, by the same rule as
+ * `monthlyFlows`: only ledger rows, income counts its positive rows and expense
+ * its negative ones, and transfers and adjustments are left out (a transfer
+ * between your own accounts is neither, PRD R5). A row with several tags counts
+ * in full in each, so tag totals do not add up to a grand total. Sorted by
+ * expense, largest first, then by income.
+ */
+export function totalsByTag(
+  transactions: Array<ReportTransaction & { tagIds: readonly string[] }>,
+  start?: string,
+  end?: string,
+): TagTotal[] {
+  const byTag = new Map<string, { income: number; expense: number; count: number }>();
+  for (const tx of transactions) {
+    if (!countsTowardLedger(tx.status)) continue;
+    if (start && tx.date < start) continue;
+    if (end && tx.date > end) continue;
+    const income = tx.type === "income" && tx.amountMinor > 0 ? tx.amountMinor : 0;
+    const expense = tx.type === "expense" && tx.amountMinor < 0 ? -tx.amountMinor : 0;
+    if (income === 0 && expense === 0) continue;
+    for (const tagId of new Set(tx.tagIds)) {
+      const entry = byTag.get(tagId) ?? { income: 0, expense: 0, count: 0 };
+      entry.income += income;
+      entry.expense += expense;
+      entry.count += 1;
+      byTag.set(tagId, entry);
+    }
+  }
+  return [...byTag.entries()]
+    .map(([tagId, { income, expense, count }]) => ({
+      tagId,
+      incomeMinor: income,
+      expenseMinor: expense,
+      netMinor: income - expense,
+      count,
+    }))
+    .sort((a, b) => b.expenseMinor - a.expenseMinor || b.incomeMinor - a.incomeMinor);
+}
+
 export interface NetWorthPoint {
   date: string;
   netWorthMinor: number;

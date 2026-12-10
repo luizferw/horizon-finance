@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   ilike,
   inArray,
@@ -13,7 +14,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { db, transactions } from "@horizon/db";
+import { db, transactionTags, transactions } from "@horizon/db";
 import { knownMinorUnitExponents } from "@horizon/domain";
 import type { ListTransactionsInput } from "./validators";
 
@@ -102,6 +103,23 @@ function listWhere(userId: string, input: Omit<ListTransactionsInput, "page" | "
   }
   if (input.uncategorized) conditions.push(isNull(transactions.categoryId));
   else if (input.categoryId) conditions.push(eq(transactions.categoryId, input.categoryId));
+  if (input.tagId) {
+    // Scoped to the user too: another tenant's tag id simply matches nothing.
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(transactionTags)
+          .where(
+            and(
+              eq(transactionTags.transactionId, transactions.id),
+              eq(transactionTags.tagId, input.tagId),
+              eq(transactionTags.userId, userId),
+            ),
+          ),
+      ),
+    );
+  }
   if (input.status) conditions.push(eq(transactions.status, input.status));
   if (input.type) conditions.push(eq(transactions.type, input.type));
   if (input.from) conditions.push(gte(transactions.date, input.from));
@@ -128,6 +146,7 @@ export async function listTransactions(
         account: { columns: { id: true, name: true, type: true } },
         transferAccount: { columns: { id: true, name: true } },
         category: { columns: { id: true, name: true, icon: true, color: true } },
+        transactionTags: { columns: {}, with: { tag: { columns: { id: true, name: true, color: true } } } },
       },
       orderBy: [desc(transactions.date), desc(transactions.createdAt)],
       limit: input.pageSize,
@@ -137,7 +156,7 @@ export async function listTransactions(
   ]);
 
   return {
-    items,
+    items: items.map(({ transactionTags: links, ...tx }) => ({ ...tx, tags: sortTags(links) })),
     total: totalRow[0]?.value ?? 0,
     page: input.page,
     pageSize: input.pageSize,
@@ -167,8 +186,15 @@ export async function sumTransactions(
   return rows.map((r) => ({ currencyCode: r.currencyCode, sumMinor: Number(r.sumMinor), count: r.count }));
 }
 
+type TagLink = { tag: { id: string; name: string; color: string | null } };
+
+/** A transaction's tags, flattened from the join rows and ordered by name. */
+function sortTags(links: TagLink[]) {
+  return links.map((link) => link.tag).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function getTransaction(userId: string, id: string) {
-  return db.query.transactions.findFirst({
+  const tx = await db.query.transactions.findFirst({
     where: and(eq(transactions.id, id), baseWhere(userId)),
     with: {
       account: true,
@@ -179,6 +205,10 @@ export async function getTransaction(userId: string, id: string) {
       suspectedDuplicateOf: true,
       splits: { with: { category: true } },
       metadata: true,
+      transactionTags: { columns: {}, with: { tag: { columns: { id: true, name: true, color: true } } } },
     },
   });
+  if (!tx) return tx;
+  const { transactionTags: links, ...rest } = tx;
+  return { ...rest, tags: sortTags(links) };
 }

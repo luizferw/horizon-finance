@@ -41,7 +41,8 @@ import {
   listSyncRuns,
 } from "@/modules/open-finance/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
-import { isoDateSchema, monthLabel, read } from "./shared";
+import { listTags } from "@/modules/tags/queries";
+import { isoDateSchema, monthLabel, read, resolveNamedTag } from "./shared";
 import type { ReadTool } from "../types";
 import { BRAND_SHORT } from "@/lib/brand";
 
@@ -107,7 +108,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "search_transactions",
     title: "Search transactions",
     description:
-      "The Transactions page: the full ledger, newest first (by date, then creation time), with the same filters and pagination as the screen. Filters: q (case-insensitive substring of description, merchant or raw bank description — notes and narration are encrypted and cannot be searched), account (by accountId or account name, exact else partial; matches both the source account and the destination of a transfer, archived accounts included; filters.account echoes the account actually used), category (categoryId or name), uncategorized=true (only rows with no category; overrides category), status, type, from/to (inclusive ISO dates), minAmount/maxAmount (major units, compared against the absolute amount, converted with a 2-decimal exponent exactly as the UI does). page/pageSize (pageSize up to 200, the UI uses 50). Each row has date, description, merchant, raw description, notes, category, account, transfer target account (transfers only), status, type, signed amount in integer minor units (negative = money out of the source account) with its currency. total is the count of every row matching the filters, not just this page. Rows of every status are returned unless status is set; rejected and pending rows do not count toward balances. Sums are computed here, so never add rows up yourself: pageSums = signed sum of this page's rows per currency, with the row count; totalSums = signed sum of EVERY row matching the filters (all pages), per currency with its count, computed by the database. Both are stored signed amounts (expenses and outgoing transfers negative, income positive) and mix whatever types and statuses the filters let through — filter by type and status (e.g. type=expense) for a spending total; an incoming transfer matched through an account filter keeps the source account's negative sign.",
+      "The Transactions page: the full ledger, newest first (by date, then creation time), with the same filters and pagination as the screen. Filters: q (case-insensitive substring of description, merchant or raw bank description — notes and narration are encrypted and cannot be searched), account (by accountId or account name, exact else partial; matches both the source account and the destination of a transfer, archived accounts included; filters.account echoes the account actually used), category (categoryId or name), uncategorized=true (only rows with no category; overrides category), tag (tagId or tag name, exact case-insensitive else partial: only rows carrying that tag), status, type, from/to (inclusive ISO dates), minAmount/maxAmount (major units, compared against the absolute amount, converted with a 2-decimal exponent exactly as the UI does). page/pageSize (pageSize up to 200, the UI uses 50). Each row has date, description, merchant, raw description, notes, category, tags (id and name), account, transfer target account (transfers only), status, type, signed amount in integer minor units (negative = money out of the source account) with its currency. total is the count of every row matching the filters, not just this page. Rows of every status are returned unless status is set; rejected and pending rows do not count toward balances. Sums are computed here, so never add rows up yourself: pageSums = signed sum of this page's rows per currency, with the row count; totalSums = signed sum of EVERY row matching the filters (all pages), per currency with its count, computed by the database. Both are stored signed amounts (expenses and outgoing transfers negative, income positive) and mix whatever types and statuses the filters let through — filter by type and status (e.g. type=expense) for a spending total; an incoming transfer matched through an account filter keeps the source account's negative sign.",
     requiredScope: "finance:read",
     input: z.object({
       q: z.string().max(200).optional().describe("substring of description, merchant or raw description"),
@@ -117,6 +118,8 @@ export const ledgerReadsTools: ReadTool[] = [
       categoryId: uuid.optional(),
       category: z.string().max(150).optional().describe("category name (exact, else partial match)"),
       uncategorized: z.boolean().optional().describe("true = only transactions without a category"),
+      tagId: uuid.optional(),
+      tag: z.string().max(60).optional().describe("tag name (exact, else partial match)"),
       status: transactionStatusSchema.optional(),
       type: transactionTypeSchema.optional(),
       from: isoDateSchema.optional(),
@@ -137,11 +140,14 @@ export const ledgerReadsTools: ReadTool[] = [
       const categoryId = args.uncategorized
         ? undefined
         : (args.categoryId ?? (args.category ? (await findCategoryByName(ctx.userId, args.category)).id : undefined));
+      const tag = args.tagId ? null : args.tag ? await resolveNamedTag(ctx.userId, args.tag) : null;
+      const tagId = args.tagId ?? tag?.id;
       const pageSize = args.pageSize ?? args.limit ?? 50;
       const filters = {
         q: args.q ?? args.text,
         accountId,
         categoryId,
+        tagId,
         uncategorized: args.uncategorized,
         status: args.status,
         type: args.type,
@@ -162,6 +168,7 @@ export const ledgerReadsTools: ReadTool[] = [
         rawDescription: t.rawDescription,
         notes: t.notes,
         category: t.category ? { id: t.category.id, name: t.category.name } : null,
+        tags: t.tags.map((x) => ({ id: x.id, name: x.name })),
         account: t.account ? { id: t.account.id, name: t.account.name, type: t.account.type } : null,
         transferAccount: t.transferAccount ? { id: t.transferAccount.id, name: t.transferAccount.name } : null,
         status: t.status,
@@ -189,6 +196,8 @@ export const ledgerReadsTools: ReadTool[] = [
             accountId: accountId ?? null,
             account: account?.name ?? null,
             categoryId: categoryId ?? null,
+            tagId: tagId ?? null,
+            tag: tag?.name ?? null,
             uncategorized: args.uncategorized ?? false,
             status: args.status ?? null,
             type: args.type ?? null,
@@ -209,7 +218,7 @@ export const ledgerReadsTools: ReadTool[] = [
     name: "get_transaction",
     title: "Get transaction",
     description:
-      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), notes, account and transfer destination, raw bank description, narration, external id, extra metadata key/values, the linked bill, suspectedDuplicateOf (on an excluded legacy row: the Open Finance row that replaced it when the sync found the two were the same movement; on older rows: the import-time duplicate hint), and the source: 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry' (typed by hand or imported from a file before PRD R10); sourceKind is the same as open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
+      "Everything the transaction detail sheet shows for one transaction id: description, status, date and value date (the bank's settlement date when it differs), signed amount in integer minor units with currency (negative = out of the source account), type, category, tags (id and name), splits (each with category, description and amount in minor units; the sheet shows them when there is more than one), notes, account and transfer destination, raw bank description, narration, external id, extra metadata key/values, the linked bill, suspectedDuplicateOf (on an excluded legacy row: the Open Finance row that replaced it when the sync found the two were the same movement; on older rows: the import-time duplicate hint), and the source: 'Open Finance sync (<provider>)' when an Open Finance sync created it (metadata open_finance.provider), 'Recurring: <name>' when a recurring rule drafted it, otherwise 'Manual entry' (typed by hand or imported from a file before PRD R10); sourceKind is the same as open_finance, recurring or manual. Since PRD R10 only the Open Finance sync creates transactions, so recurring and manual rows are history from before that rule. Encrypted fields are returned decrypted. Returns error not_found for an unknown or another user's id.",
     requiredScope: "finance:read",
     input: z.object({ id: uuid }),
     async execute(ctx, args) {
@@ -229,6 +238,7 @@ export const ledgerReadsTools: ReadTool[] = [
           status: tx.status,
           countsTowardBalance: ["imported", "reviewed", "posted"].includes(tx.status),
           category: tx.category ? { id: tx.category.id, name: tx.category.name } : null,
+          tags: tx.tags.map((x) => ({ id: x.id, name: x.name })),
           account: tx.account ? { id: tx.account.id, name: tx.account.name, type: tx.account.type } : null,
           transferAccount: tx.transferAccount ? { id: tx.transferAccount.id, name: tx.transferAccount.name } : null,
           splits: tx.splits.map((split) => ({
@@ -300,7 +310,7 @@ export const ledgerReadsTools: ReadTool[] = [
     requiredScope: "rules:read",
     input: z.object({}),
     async execute(ctx) {
-      const [rules, settings, accounts, categories, bills, budgets, archivedBudgets] = await Promise.all([
+      const [rules, settings, accounts, categories, bills, budgets, archivedBudgets, tags] = await Promise.all([
         listRules(ctx.userId),
         getUserSettings(ctx.userId),
         listAccounts(ctx.userId),
@@ -308,7 +318,9 @@ export const ledgerReadsTools: ReadTool[] = [
         listBills(ctx.userId),
         listBudgetsWithProgress(ctx.userId),
         listArchivedBudgets(ctx.userId),
+        listTags(ctx.userId),
       ]);
+      const tagName = new Map(tags.map((t) => [t.id, t.name]));
       const accountName = new Map(accounts.map((a) => [a.id, a.name]));
       const categoryName = new Map(categories.map((c) => [c.id, c.name]));
       const billName = new Map(bills.map((b) => [b.bill.id, b.bill.name]));
@@ -338,6 +350,8 @@ export const ledgerReadsTools: ReadTool[] = [
             return `assign to budget ${value ? (budgetName.get(value) ?? "a deleted budget") : "nothing"}`;
           case "link_bill":
             return `link to bill ${value ? (billName.get(value) ?? "a deleted bill") : "nothing"}`;
+          case "add_tag":
+            return `add tag ${value ? (tagName.get(value) ?? "a deleted tag") : "nothing"}`;
           default:
             return value ? `${type.replaceAll("_", " ")} "${value}"` : type.replaceAll("_", " ");
         }

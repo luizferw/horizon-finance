@@ -7,6 +7,7 @@ import {
   categories,
   creditCards,
   db,
+  tags,
 } from "@horizon/db";
 import { ApiError } from "./api";
 
@@ -26,7 +27,7 @@ function distinctIds(ids: ReadonlyArray<string | null | undefined>): string[] {
 
 async function assertOwned(
   userId: string,
-  table: typeof accounts | typeof categories | typeof bills | typeof budgets | typeof creditCards,
+  table: typeof accounts | typeof categories | typeof bills | typeof budgets | typeof creditCards | typeof tags,
   ids: ReadonlyArray<string | null | undefined>,
   label: string,
 ): Promise<void> {
@@ -74,4 +75,11 @@ export function assertCardsOwned(
   ids: ReadonlyArray<string | null | undefined>,
 ): Promise<void> {
   return assertOwned(userId, creditCards, ids, "Card");
+}
+
+export function assertTagsOwned(
+  userId: string,
+  ids: ReadonlyArray<string | null | undefined>,
+): Promise<void> {
+  return assertOwned(userId, tags, ids, "Tag");
 }

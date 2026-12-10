@@ -25,7 +25,9 @@ export type RuleActionType =
    */
   | "mark_reviewed"
   | "assign_budget"
-  | "link_bill";
+  | "link_bill"
+  /** Puts the tag (`value` = tag id) on the row, keeping any it already has. */
+  | "add_tag";
 
 export interface RuleCondition {
   field: RuleConditionField;
@@ -103,6 +105,8 @@ export interface RuleDiff {
   renameMerchant?: string;
   assignBudgetId?: string;
   linkBillId?: string;
+  /** Tags to add; tags are additive, so several actions accumulate. */
+  addTagIds?: string[];
 }
 
 export function evaluateActions(actions: RuleAction[]): RuleDiff {
@@ -123,6 +127,11 @@ export function evaluateActions(actions: RuleAction[]): RuleDiff {
         break;
       case "link_bill":
         if (action.value) diff.linkBillId = action.value;
+        break;
+      case "add_tag":
+        if (action.value && !diff.addTagIds?.includes(action.value)) {
+          diff.addTagIds = [...(diff.addTagIds ?? []), action.value];
+        }
         break;
     }
   }

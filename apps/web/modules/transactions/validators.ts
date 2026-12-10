@@ -41,6 +41,8 @@ export const listTransactionsSchema = z.object({
   uncategorized: z
     .union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")])
     .optional(),
+  /** Only transactions carrying this tag. */
+  tagId: z.string().uuid().optional(),
   status: transactionStatusSchema.optional(),
   type: transactionTypeSchema.optional(),
   from: isoDateSchema.optional(),

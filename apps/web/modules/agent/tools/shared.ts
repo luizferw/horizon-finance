@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import { addMonthsClamped, formatMoney, majorToMinor, todayIso } from "@horizon/domain";
 import { listAccounts } from "@/modules/accounts/queries";
 import { listCategories } from "@/modules/taxonomy/queries";
+import { listTags } from "@/modules/tags/queries";
 import type { PreparedWrite, ReadTool, ReadToolResult, Scope, ToolContext, WriteTool } from "../types";
 
 /* ── definition helpers (infer arg type from the zod schema) ────────────── */
@@ -64,6 +65,24 @@ export function monthLabel(iso: string) {
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(
     new Date(`${iso.slice(0, 7)}-01T00:00:00`),
   );
+}
+
+/**
+ * One of the user's tags by name: exact (ignoring case) first, else the only
+ * partial match. No fallback — tagging the wrong thing silently is worse than
+ * an error, so an unknown or ambiguous name fails.
+ */
+export async function resolveNamedTag(userId: string, name: string) {
+  const tags = await listTags(userId);
+  const h = name.trim().toLowerCase();
+  const exact = tags.find((t) => t.name.toLowerCase() === h);
+  if (exact) return exact;
+  const partial = tags.filter((t) => t.name.toLowerCase().includes(h));
+  if (partial.length === 1) return partial[0]!;
+  if (partial.length > 1) {
+    throw new Error(`"${name}" matches several tags (${partial.map((t) => t.name).join(", ")}); use the exact name.`);
+  }
+  throw new Error(`No tag matching "${name}". Create it with create_tag first.`);
 }
 
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

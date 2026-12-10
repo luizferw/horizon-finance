@@ -2,10 +2,19 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { addDays } from "@horizon/domain";
 import { updateTransaction } from "@/modules/transactions/mutations";
+import { addTags, removeTags } from "@/modules/tags/mutations";
+import {
+  ManageTagsDialog,
+  TAGS_QUERY_KEY,
+  TransactionTagPicker,
+  tagLabel,
+  useTags,
+  type TagOption,
+} from "@/components/transactions/tags";
 import { transactionSource } from "@/modules/transactions/source";
 import { FlowAmount } from "@/components/horizon/flow-amount";
 import { formatDayHeading, formatMoney, formatMonthName } from "@/lib/format";
@@ -32,8 +41,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,6 +75,7 @@ interface TxRow {
   account: { id: string; name: string; type?: string } | null;
   transferAccount: { id: string; name: string } | null;
   category: { id: string; name: string; color: string | null } | null;
+  tags: Array<{ id: string; name: string; color: string | null }>;
 }
 
 interface TxPage {
@@ -115,6 +127,7 @@ export function TransactionsClient({
   locale,
   accounts,
   categories,
+  tags: initialTags,
   initial,
 }: {
   today: string;
@@ -122,9 +135,20 @@ export function TransactionsClient({
   locale: string;
   accounts: AccountOption[];
   categories: CategoryOption[];
-  initial: { status?: string; focus?: string; accountId?: string; type?: string; q?: string };
+  tags: TagOption[];
+  initial: { status?: string; focus?: string; accountId?: string; type?: string; q?: string; tagId?: string };
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data: tags = initialTags } = useTags(initialTags);
+  const [tagId, setTagId] = React.useState<string | undefined>(initial.tagId);
+  const [managingTags, setManagingTags] = React.useState(false);
+  // Selection mode: rows toggle into `selected` instead of opening, for tagging in bulk.
+  const [selecting, setSelecting] = React.useState(false);
+  const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  // A filtered tag that was deleted simply stops filtering.
+  const activeTagId = tagId && tags.some((t) => t.id === tagId) ? tagId : undefined;
   const desktop = useIsDesktop();
   const cards = accounts.filter((a) => a.type === "credit_card");
   const [filter, setFilter] = React.useState<Filter>(
@@ -150,9 +174,10 @@ export function TransactionsClient({
     if (filter === "spending") p.set("type", "expense");
     if (filter === "income") p.set("type", "income");
     if (accountId) p.set("accountId", accountId);
+    if (activeTagId) p.set("tagId", activeTagId);
     p.set("pageSize", String(PAGE_SIZE));
     return p.toString();
-  }, [debouncedQ, filter, accountId]);
+  }, [debouncedQ, filter, accountId, activeTagId]);
 
   const query = useInfiniteQuery({
     queryKey: ["transactions", params],
@@ -194,11 +219,55 @@ export function TransactionsClient({
   }
 
   function rowSubtitle(tx: TxRow) {
+    const tagText = tx.tags.map((t) => tagLabel(t.name)).join(" ");
     if (tx.type === "transfer" && tx.transferAccount) {
-      return `${tx.account?.name ?? ""} → ${tx.transferAccount.name}`;
+      return [`${tx.account?.name ?? ""} → ${tx.transferAccount.name}`, tagText].filter(Boolean).join(" · ");
     }
-    return [tx.account?.name, tx.category?.name ?? "Uncategorized"].filter(Boolean).join(" · ");
+    return [tx.account?.name, tx.category?.name ?? "Uncategorized", tagText].filter(Boolean).join(" · ");
   }
+
+  function refreshAfterTagging() {
+    void query.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["transaction"] });
+    void queryClient.invalidateQueries({ queryKey: TAGS_QUERY_KEY });
+    router.refresh();
+  }
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+  }
+
+  async function bulkTag(tag: TagOption, mode: "add" | "remove") {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      if (mode === "add") {
+        const r = await addTags({ ids, tagIds: [tag.id] });
+        toast.success(`${tagLabel(tag.name)} on ${r.transactions} ${r.transactions === 1 ? "transaction" : "transactions"}`);
+      } else {
+        const r = await removeTags({ ids, tagIds: [tag.id] });
+        toast.success(`${tagLabel(tag.name)} removed from ${r.removed} ${r.removed === 1 ? "transaction" : "transactions"}`);
+      }
+      refreshAfterTagging();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "That didn’t work");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  const activeTag = tags.find((t) => t.id === activeTagId);
 
   const searchTotal = firstPage?.sums?.find((s) => s.currencyCode === currency) ?? firstPage?.sums?.[0];
 
@@ -238,6 +307,14 @@ export function TransactionsClient({
           eyebrow={desktop ? formatMonthName(today) : undefined}
         >
           <div className="hidden lg:flex">{searchField}</div>
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => (selecting ? stopSelecting() : (setSelecting(true), setActiveId(null)))}
+            className="flex min-h-12 items-center rounded-full px-3 text-base font-medium text-ink-2 hover:text-ink"
+          >
+            {selecting ? "Done" : "Select"}
+          </button>
           <button
             type="button"
             aria-label="Search activity"
@@ -284,12 +361,79 @@ export function TransactionsClient({
               {accounts.find((a) => a.id === accountId)?.name ?? "Account"} ✕
             </button>
           )}
+          {activeTag ? (
+            <button type="button" className={chipClass(true)} onClick={() => setTagId(undefined)} aria-label="Clear the tag filter">
+              {tagLabel(activeTag.name)} ✕
+            </button>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger className={chipClass(false)}>Tags</DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                {tags.map((tag) => (
+                  <DropdownMenuItem key={tag.id} onSelect={() => { setTagId(tag.id); setActiveId(null); }}>
+                    <Dot color={tag.color} seed={tag.name} size={8} />
+                    {tagLabel(tag.name)}
+                  </DropdownMenuItem>
+                ))}
+                {tags.length === 0 && (
+                  <DropdownMenuItem disabled>No tags yet — add one from a transaction</DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setManagingTags(true)}>Manage tags…</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </ChipRow>
       )}
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="min-w-0">
-          {debouncedQ && firstPage && (
+          {selecting && (
+            <div className="sticky top-2 z-10 px-4 pb-3 lg:px-0 lg:pb-4">
+              <Panel className="flex-row flex-wrap items-center gap-2">
+                <span className="mr-auto text-[13px] font-medium text-ink-2">
+                  {selected.size} selected
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((tx) => tx.id)))}
+                >
+                  {selected.size === items.length && items.length > 0 ? "Select none" : `Select all ${items.length}`}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" disabled={bulkBusy || selected.size === 0}>Add tag</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    {tags.map((tag) => (
+                      <DropdownMenuItem key={tag.id} onSelect={() => void bulkTag(tag, "add")}>
+                        <Dot color={tag.color} seed={tag.name} size={8} />
+                        {tagLabel(tag.name)}
+                      </DropdownMenuItem>
+                    ))}
+                    {tags.length === 0 && <DropdownMenuItem disabled>No tags yet — add one from a transaction</DropdownMenuItem>}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="secondary" size="sm" disabled={bulkBusy || selected.size === 0}>Remove tag</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    {tags.map((tag) => (
+                      <DropdownMenuItem key={tag.id} onSelect={() => void bulkTag(tag, "remove")}>
+                        <Dot color={tag.color} seed={tag.name} size={8} />
+                        {tagLabel(tag.name)}
+                      </DropdownMenuItem>
+                    ))}
+                    {tags.length === 0 && <DropdownMenuItem disabled>No tags yet</DropdownMenuItem>}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </Panel>
+            </div>
+          )}
+
+          {(debouncedQ || activeTag) && firstPage && (
             <div className="px-4 pb-3 lg:px-0 lg:pb-4">
               <Panel className="gap-3">
                 <div className="flex items-center justify-between gap-3 text-[13px] font-medium text-ink-3">
@@ -299,7 +443,11 @@ export function TransactionsClient({
                   <span>Total</span>
                 </div>
                 <KeyValue
-                  label={<span className="font-semibold text-ink">“{debouncedQ}”</span>}
+                  label={
+                    <span className="font-semibold text-ink">
+                      {[debouncedQ && `“${debouncedQ}”`, activeTag && tagLabel(activeTag.name)].filter(Boolean).join(" · ")}
+                    </span>
+                  }
                   value={
                     searchTotal ? (
                       <FlowAmount signedMinor={searchTotal.sumMinor} currencyCode={searchTotal.currencyCode} locale={locale} />
@@ -350,15 +498,22 @@ export function TransactionsClient({
                       <li key={tx.id}>
                         <button
                           type="button"
-                          onClick={() => setActiveId(tx.id)}
-                          aria-current={activeId === tx.id ? "true" : undefined}
+                          onClick={() => (selecting ? toggleSelected(tx.id) : setActiveId(tx.id))}
+                          aria-current={!selecting && activeId === tx.id ? "true" : undefined}
+                          aria-pressed={selecting ? selected.has(tx.id) : undefined}
                           className={cn(
                             "flex min-h-12 w-full items-center rounded-[16px] py-[7px] text-left outline-none focus-visible:outline-2 focus-visible:outline-ink lg:px-3 lg:py-2 lg:hover:bg-raised/60",
                             desktop && activeId === tx.id && "bg-raised lg:hover:bg-raised",
                           )}
                         >
                           <ItemRow
-                            leading={<CategoryAvatar color={tx.type === "transfer" ? null : tx.category?.color} seed={tx.type === "transfer" ? null : tx.category?.name} />}
+                            leading={
+                              selecting ? (
+                                <Checkbox checked={selected.has(tx.id)} tabIndex={-1} aria-hidden className="pointer-events-none mx-2" />
+                              ) : (
+                                <CategoryAvatar color={tx.type === "transfer" ? null : tx.category?.color} seed={tx.type === "transfer" ? null : tx.category?.name} />
+                              )
+                            }
                             title={tx.merchant ?? tx.description}
                             subtitle={rowSubtitle(tx)}
                             value={rowAmount(tx)}
@@ -390,6 +545,7 @@ export function TransactionsClient({
                   today={today}
                   locale={locale}
                   categories={categories}
+                  tags={tags}
                   onChanged={() => {
                     void query.refetch();
                     router.refresh();
@@ -414,6 +570,7 @@ export function TransactionsClient({
                 today={today}
                 locale={locale}
                 categories={categories}
+                tags={tags}
                 onChanged={() => {
                   void query.refetch();
                   router.refresh();
@@ -424,6 +581,13 @@ export function TransactionsClient({
           </SheetContent>
         </Sheet>
       )}
+
+      <ManageTagsDialog
+        open={managingTags}
+        onOpenChange={setManagingTags}
+        tags={tags}
+        onChanged={refreshAfterTagging}
+      />
     </>
   );
 }
@@ -433,6 +597,7 @@ function TransactionDetail({
   today,
   locale,
   categories,
+  tags,
   onChanged,
   inSheet = false,
 }: {
@@ -440,6 +605,7 @@ function TransactionDetail({
   today: string;
   locale: string;
   categories: CategoryOption[];
+  tags: TagOption[];
   onChanged: () => void;
   inSheet?: boolean;
 }) {
@@ -540,6 +706,16 @@ function TransactionDetail({
           </div>
         </div>
       )}
+
+      <TransactionTagPicker
+        transactionId={tx.id}
+        current={tx.tags}
+        tags={tags}
+        onChanged={() => {
+          void refetch();
+          onChanged();
+        }}
+      />
 
       <div className={cn("flex flex-col gap-3 rounded-[24px] p-[18px]", inSheet ? "bg-raised" : "bg-transparent p-0 lg:border-y lg:border-line lg:rounded-none lg:py-4")}>
         <KeyValue label="Account" value={tx.account?.name ?? "—"} />

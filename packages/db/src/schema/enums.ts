@@ -76,6 +76,7 @@ export const ruleActionTypeEnum = pgEnum("rule_action_type", [
   "mark_reviewed",
   "assign_budget",
   "link_bill",
+  "add_tag",
 ]);
 
 export const ruleRunTriggerEnum = pgEnum("rule_run_trigger", [

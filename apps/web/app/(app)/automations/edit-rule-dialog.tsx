@@ -57,6 +57,7 @@ const CONDITION_OPTIONS = [
 const ACTION_OPTIONS = [
   { value: "set_category", label: "Set category" },
   { value: "rename_merchant", label: "Rename merchant" },
+  { value: "add_tag", label: "Add tag" },
 ] as const;
 
 /**
@@ -116,11 +117,13 @@ export function EditRuleDialog({
   rule,
   accounts,
   categories,
+  tags,
   currencyCode,
 }: {
   rule: EditableRule;
   accounts: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string }>;
+  tags: Array<{ id: string; name: string }>;
   currencyCode: string;
 }) {
   const router = useRouter();
@@ -378,6 +381,7 @@ export function EditRuleDialog({
               <ActionValueField
                 type={actionType}
                 categories={categories}
+                tags={tags}
                 value={form.watch("actionValue")}
                 onChange={(value) => form.setValue("actionValue", value)}
                 register={form.register("actionValue")}
@@ -494,6 +498,7 @@ function ConditionValueField({
 function ActionValueField({
   type,
   categories,
+  tags,
   value,
   onChange,
   register,
@@ -501,11 +506,34 @@ function ActionValueField({
 }: {
   type: RuleActionInput["type"];
   categories: Array<{ id: string; name: string }>;
+  tags: Array<{ id: string; name: string }>;
   value: string;
   onChange: (value: string) => void;
   register: UseFormRegisterReturn;
   error?: string;
 }) {
+  if (type === "add_tag") {
+    return (
+      <Field data-invalid={!!error}>
+        <FieldLabel>Tag</FieldLabel>
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder={tags.length ? "Pick tag" : "No tags yet"} />
+          </SelectTrigger>
+          <SelectContent>
+            {tags.map((tag) => (
+              <SelectItem key={tag.id} value={tag.id}>
+                #{tag.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {tags.length === 0 && <FieldDescription>Create a tag from a transaction on Activity first.</FieldDescription>}
+        {error && <FieldError>{error}</FieldError>}
+      </Field>
+    );
+  }
+
   if (type === "set_category") {
     return (
       <Field data-invalid={!!error}>

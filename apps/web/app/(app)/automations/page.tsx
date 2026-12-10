@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { NewRuleDialog } from "./new-rule-dialog";
 import { RuleList } from "./rule-list";
 import { listBills } from "@/modules/bills/queries";
+import { listTags } from "@/modules/tags/queries";
 
 export const metadata: Metadata = { title: "Automations" };
 
@@ -49,6 +50,7 @@ export default async function AutomationsPage({
     accounts,
     categories,
     bills,
+    tags,
   ] = await Promise.all([
     getUserSettings(user.id),
     listRules(user.id),
@@ -57,6 +59,7 @@ export default async function AutomationsPage({
     listActiveAccounts(user.id),
     listCategories(user.id),
     listBills(user.id),
+    listTags(user.id),
   ]);
   const contains = typeof params.contains === "string" ? params.contains : undefined;
   const category =
@@ -72,6 +75,7 @@ export default async function AutomationsPage({
         <NewRuleDialog
           accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          tags={tags.map((t) => ({ id: t.id, name: t.name }))}
           currencyCode={settings.currencyCode}
           defaultOpen={params.new === "1"}
           defaultContains={contains}
@@ -162,6 +166,7 @@ export default async function AutomationsPage({
               accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
               categories={categories.map((c) => ({ id: c.id, name: c.name }))}
               bills={bills.map(({ bill }) => ({ id: bill.id, name: bill.name }))}
+              tags={tags.map((t) => ({ id: t.id, name: t.name }))}
               currencyCode={settings.currencyCode}
             />
           )}
