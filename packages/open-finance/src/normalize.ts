@@ -279,6 +279,8 @@ export interface SkippedTransaction {
   date: string;
   /** What the bank called it, for a card credit that ends up booked on its own. */
   description?: string | null;
+  /** The bill the credit sits on, for checking a bill against its own rows. */
+  billExternalId?: string | null;
   /**
    * Positive magnitude. A skipped bill payment is not booked on the card, but it
    * has to be remembered: it is the evidence that lets the matching bank outflow
@@ -426,6 +428,7 @@ export function normalizeTransaction(
       amountMinor: Math.abs(signedMinor),
       description:
         transaction.description?.trim() || transaction.descriptionRaw?.trim() || null,
+      billExternalId: transaction.creditCardMetadata?.billId ?? null,
     };
   }
 
@@ -482,6 +485,80 @@ export interface NormalizedBill {
   minimumPaymentMinor: number | null;
   paidAt: string | null;
   isPaid: boolean;
+  /**
+   * Payments the issuer lists on this bill — those made during its period,
+   * which is the *previous* bill being paid. Whether this bill was paid is
+   * read from the payments the bills after it list (`billsPaid`).
+   */
+  payments: { date: string; amountMinor: number }[];
+}
+
+/** What is known about a bill being paid. */
+export type BillPayment = "paid" | "unpaid" | "unknown";
+
+function shiftDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Whether each bill was paid, by external id.
+ *
+ * Pluggy lists, on each bill, the payments made while it was open — so the
+ * payment of bill N shows up on bill N+1 — and some issuers only show the
+ * payment as a credit on the card. Both are pooled (`extraPayments` takes the
+ * card's credits: payments, and points or refunds the issuer applies to the
+ * bill) and a bill is paid when they cover its total, or it owed nothing. Reading a bill's own payments instead marked a bill paid the day
+ * it closed (by the previous payment) and every paid bill as unpaid.
+ *
+ * A bill older than any payment on record is `unknown`, not unpaid: the
+ * history does not reach back far enough to say, and calling it overdue
+ * would claim an arrears nobody has evidence of.
+ */
+export function billsPaid(
+  bills: readonly NormalizedBill[],
+  extraPayments: readonly { date: string; amountMinor: number }[] = [],
+): Map<string, BillPayment> {
+  const ordered = [...bills].sort((left, right) => left.dueAt.localeCompare(right.dueAt));
+  const seen = new Set<string>();
+  const payments: { date: string; amountMinor: number }[] = [];
+  for (const payment of [...ordered.flatMap((bill) => bill.payments), ...extraPayments]) {
+    const key = `${payment.date}:${payment.amountMinor}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    payments.push(payment);
+  }
+  payments.sort((left, right) => left.date.localeCompare(right.date));
+  const earliest = payments[0]?.date ?? null;
+  const used = new Set<number>();
+
+  // A payment counts toward a bill from the day after the previous bill fell
+  // due (an early payment before the closing is still this bill's) until the
+  // next bill closes (a late one too). Windows overlap, so payments are spent
+  // in order and never counted twice.
+  const result = new Map<string, BillPayment>();
+  ordered.forEach((bill, index) => {
+    if (bill.totalMinor <= 0) {
+      result.set(bill.externalId, "paid");
+      return;
+    }
+    const previous = ordered[index - 1];
+    const next = ordered[index + 1];
+    const from = previous ? shiftDays(previous.dueAt, 1) : (bill.closedAt ?? shiftDays(bill.dueAt, -10));
+    const until = next ? (next.closedAt ?? next.dueAt) : null;
+    let covered = 0;
+    payments.forEach((payment, position) => {
+      if (covered >= bill.totalMinor || used.has(position)) return;
+      if (payment.date < from || (until !== null && payment.date >= until)) return;
+      used.add(position);
+      covered += payment.amountMinor;
+    });
+    if (covered >= bill.totalMinor) result.set(bill.externalId, "paid");
+    else if (earliest === null || from < earliest) result.set(bill.externalId, "unknown");
+    else result.set(bill.externalId, "unpaid");
+  });
+  return result;
 }
 
 export function normalizeBill(bill: PluggyBill, context: NormalizeContext): NormalizedBill {
@@ -523,5 +600,11 @@ export function normalizeBill(bill: PluggyBill, context: NormalizeContext): Norm
     minimumPaymentMinor: optionalAmountToMinor(bill.minimumPaymentAmount, exponent),
     paidAt: isPaid ? (lastPaymentDate ?? null) : null,
     isPaid,
+    payments: bill.payments
+      .filter((payment) => payment.paymentDate && payment.amount !== null)
+      .map((payment) => ({
+        date: brazilianCalendarDay(payment.paymentDate!, context.utcOffsetMinutes),
+        amountMinor: amountToMinor(Math.abs(payment.amount!), exponent),
+      })),
   };
 }

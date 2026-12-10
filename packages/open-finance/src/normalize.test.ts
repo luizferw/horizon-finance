@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  billsPaid,
   looksLikeCardCreditPayment,
   accountKindOf,
   amountToMinor,
@@ -177,6 +178,7 @@ describe("normalizeTransaction", () => {
       date: "2026-03-10",
       amountMinor: 100000,
       description: "Padaria",
+      billExternalId: null,
     });
   });
 
@@ -474,5 +476,63 @@ describe("the issuer's purchase facts on a parcel", () => {
       context,
     );
     expect(early).toMatchObject({ billForecastMonth: "2027-03" });
+  });
+});
+
+describe("billsPaid", () => {
+  const bill = (id: string, closedAt: string, dueAt: string, total: number, payments: [string, number][] = []) => ({
+    externalId: id,
+    closedAt,
+    dueAt,
+    totalMinor: total,
+    minimumPaymentMinor: null,
+    paidAt: null,
+    isPaid: false,
+    payments: payments.map(([date, amountMinor]) => ({ date, amountMinor })),
+  });
+
+  it("reads a bill's payment from the bill after it", () => {
+    const paid = billsPaid([
+      bill("nov", "2026-11-03", "2026-11-10", 1200),
+      // December lists the payment of November, made on Nov 10.
+      bill("dec", "2026-12-03", "2026-12-10", 68270, [["2026-11-10", 1200]]),
+    ]);
+    expect(paid.get("nov")).toBe("paid");
+    expect(paid.get("dec")).toBe("unpaid");
+  });
+
+  it("needs the payments to cover the bill", () => {
+    const paid = billsPaid([
+      bill("a", "2026-10-30", "2026-11-07", 464552),
+      bill("b", "2026-11-30", "2026-12-07", 627684, [["2026-10-31", 60000], ["2026-11-06", 404552]]),
+    ]);
+    expect(paid.get("a")).toBe("paid");
+    expect(
+      billsPaid([
+        bill("z", "2026-09-30", "2026-10-07", 100, [["2026-09-01", 100]]),
+        bill("a", "2026-10-30", "2026-11-07", 464552),
+        bill("b", "2026-11-30", "2026-12-07", 1, [["2026-11-06", 100]]),
+      ]).get("a"),
+    ).toBe("unpaid");
+  });
+
+  it("counts a bill that owed nothing as paid", () => {
+    expect(billsPaid([bill("zero", "2026-06-02", "2026-06-10", 0)]).get("zero")).toBe("paid");
+  });
+
+  it("takes payments that only show as credits on the card", () => {
+    const paid = billsPaid([bill("a", "2026-10-30", "2026-11-07", 5000), bill("b", "2026-11-30", "2026-12-07", 100)], [
+      { date: "2026-11-06", amountMinor: 5000 },
+    ]);
+    expect(paid.get("a")).toBe("paid");
+  });
+
+  it("does not call a bill unpaid when the payment history does not reach it", () => {
+    const paid = billsPaid([
+      bill("old", "2025-09-30", "2025-10-07", 3000),
+      bill("new", "2025-10-30", "2025-11-07", 4000, [["2025-11-06", 4000]]),
+    ]);
+    expect(paid.get("old")).toBe("unknown");
+    expect(paid.get("new")).toBe("paid");
   });
 });

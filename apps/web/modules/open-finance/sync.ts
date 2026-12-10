@@ -50,6 +50,7 @@ import {
   ensureCreditCard,
   flagUnreconciledCycles,
   reconcileCycleDays,
+  cardPaymentsOf,
   registerSyncedPurchase,
   repairInstallmentPlans,
   syncBills,
@@ -473,6 +474,12 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
     amountMinor: number;
     description: string | null;
   }[] = [];
+  const cardCredits: {
+    billExternalId?: string | null;
+    amountMinor: number;
+    description?: string | null;
+    date?: string;
+  }[] = [];
   for (const entry of raw) {
     const normalized = normalizeTransaction(entry, args.kind, context, args.account.currencyCode);
     if (normalized.kind === "skipped") {
@@ -485,6 +492,7 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
           amountMinor: normalized.amountMinor,
           description: normalized.description ?? null,
         });
+        cardCredits.push(normalized);
       } else {
         args.stats.skippedZeroAmount = (args.stats.skippedZeroAmount ?? 0) + 1;
       }
@@ -682,7 +690,7 @@ async function syncAccount(args: SyncAccountArgs): Promise<SyncCounts> {
         from,
         today,
       });
-      mergeCounts(counts, await syncCardSide(trx, args, bills, rows));
+      mergeCounts(counts, await syncCardSide(trx, args, bills, rows, cardCredits));
     }
 
     await recomputeAccountBalances([...touchedAccountIds], trx);
@@ -731,6 +739,12 @@ async function syncCardSide(
   args: SyncAccountArgs,
   bills: readonly NormalizedBill[],
   rows: readonly NormalizedTransaction[],
+  credits: readonly {
+    billExternalId?: string | null;
+    amountMinor: number;
+    description?: string | null;
+    date?: string;
+  }[] = [],
 ): Promise<SyncCounts> {
   const counts = emptyCounts();
 
@@ -770,6 +784,17 @@ async function syncCardSide(
     card.defaultDueDay,
     bills,
     isoDay(args.now),
+    [
+      ...cardPaymentsOf(credits),
+      // Credits read by earlier syncs, beyond today's window: a bill a year
+      // old was paid by them.
+      ...(
+        await trx
+          .select({ date: openFinanceCardPayments.paidAt, amountMinor: openFinanceCardPayments.amountMinor })
+          .from(openFinanceCardPayments)
+          .where(eq(openFinanceCardPayments.accountId, args.accountId))
+      ),
+    ],
   );
 
   // Oldest first, so parcel 1 is always seen before parcel 2. The provider
@@ -804,6 +829,7 @@ async function syncCardSide(
     card.defaultDueDay,
     bills,
     rows,
+    credits,
   );
 
   return counts;

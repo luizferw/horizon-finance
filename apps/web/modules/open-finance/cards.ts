@@ -16,6 +16,8 @@ import {
   statementMonthForDueDate,
 } from "@horizon/forecast";
 import {
+  billsPaid,
+  looksLikeCardCreditPayment,
   uniqueAccountName,
   type NormalizedAccount,
   type NormalizedBill,
@@ -259,8 +261,11 @@ export async function syncBills(
   dueDay: number,
   bills: readonly NormalizedBill[],
   today: string,
+  /** The card's own payment credits: some issuers list the payment nowhere else. */
+  cardPayments: readonly { date: string; amountMinor: number }[] = [],
 ): Promise<number> {
   let written = 0;
+  const payment = billsPaid(bills, cardPayments);
 
   for (const bill of bills) {
     // Keyed off the due date, not the closing date. A real closing date drifts
@@ -273,13 +278,18 @@ export async function syncBills(
     // A closed bill with nothing owed is settled by definition. Calling it
     // overdue once its due date passed told the user they were in arrears on
     // a card they had not used.
-    const status = bill.isPaid || (bill.closedAt && bill.totalMinor <= 0)
-      ? "paid"
-      : bill.closedAt && bill.dueAt < today
-        ? "overdue"
-        : bill.closedAt
-          ? "closed"
-          : "open";
+    // Paid when the payments cover it; past due and unpaid is overdue; and a
+    // bill older than the payment history is only known to be closed.
+    const known = payment.get(bill.externalId) ?? "unknown";
+    const closed = bill.closedAt !== null || bill.dueAt < today;
+    const status =
+      known === "paid"
+        ? "paid"
+        : !closed
+          ? "open"
+          : known === "unpaid" && bill.dueAt < today
+            ? "overdue"
+            : "closed";
 
     const [row] = await trx
       .insert(creditCardBillingCycles)
@@ -1112,7 +1122,14 @@ export async function flagUnreconciledCycles(
   dueDay: number,
   bills: readonly NormalizedBill[],
   rows: readonly NormalizedTransaction[],
+  credits: readonly {
+    billExternalId?: string | null;
+    amountMinor: number;
+    description?: string | null;
+    date?: string;
+  }[] = [],
 ): Promise<number> {
+  const payments = cardPaymentsOf(credits);
   const chargedByBill = new Map<string, number>();
   for (const row of rows) {
     if (!row.billExternalId) continue;
@@ -1121,13 +1138,26 @@ export async function flagUnreconciledCycles(
       (chargedByBill.get(row.billExternalId) ?? 0) + Math.abs(row.amountMinor),
     );
   }
+  // A refund or cashback on the bill lowers its total; a payment does not —
+  // it is the previous bill being settled.
+  for (const credit of credits) {
+    if (!credit.billExternalId || looksLikeCardCreditPayment(credit.description ?? "")) continue;
+    const charged = chargedByBill.get(credit.billExternalId);
+    if (charged === undefined) continue;
+    chargedByBill.set(credit.billExternalId, charged - credit.amountMinor);
+  }
 
   let flagged = 0;
+  const settled = billsPaid(bills, payments);
   for (const bill of bills) {
+    // A paid bill is history the bank settled; reviewing its rows has nothing
+    // left to decide.
+    if (settled.get(bill.externalId) === "paid") continue;
     const charged = chargedByBill.get(bill.externalId);
     // No charges attributed to this bill means the provider did not link them,
     // not that the bill is empty. Saying "needs review" there would cry wolf.
-    if (charged === undefined || charged === bill.totalMinor) continue;
+    // Nor does a bill the issuer reports as owing nothing (Nubank, once paid).
+    if (charged === undefined || charged === bill.totalMinor || bill.totalMinor === 0) continue;
 
     const statementMonth = statementMonthForDueDate(bill.dueAt, closingDay, dueDay);
     await trx
@@ -1142,6 +1172,18 @@ export async function flagUnreconciledCycles(
     flagged += 1;
   }
   return flagged;
+}
+
+/**
+ * The credits on a card as dated payments toward its bills: a payment, and
+ * also points redeemed or a refund the issuer applies to the bill.
+ */
+export function cardPaymentsOf(
+  credits: readonly { amountMinor: number; date?: string }[],
+): { date: string; amountMinor: number }[] {
+  return credits
+    .filter((credit) => credit.date)
+    .map((credit) => ({ date: credit.date!, amountMinor: credit.amountMinor }));
 }
 
 /** `2026-03-08` minus 30 days, the conventional start of a monthly cycle. */
