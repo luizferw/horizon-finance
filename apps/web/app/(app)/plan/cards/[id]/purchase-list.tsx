@@ -1,4 +1,4 @@
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import {
   ListCard,
   ListItem,
@@ -8,6 +8,7 @@ import {
   ListItemTrailing,
   ListItemValue,
 } from "@/components/horizon/list";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export interface CardPurchaseRow {
   id: string;
@@ -52,7 +53,9 @@ export function CardPurchaseList({
             </ListItemDescription>
           </ListItemContent>
           <ListItemTrailing>
-            <ListItemValue>{formatMoney(purchase.totalAmountMinor, currencyCode, { locale })}</ListItemValue>
+            <ListItemValue>
+              <FlowAmount signedMinor={-purchase.totalAmountMinor} currencyCode={currencyCode} locale={locale} />
+            </ListItemValue>
           </ListItemTrailing>
         </ListItem>
       ))}

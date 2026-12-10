@@ -10,6 +10,7 @@ import {
   ListItemTrailing,
   ListItemValue,
 } from "@/components/horizon/list";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export interface InstallmentPlanRow {
   id: string;
@@ -61,7 +62,9 @@ export function InstallmentList({ plans }: { plans: InstallmentPlanRow[] }) {
                 </ListItemDescription>
               </ListItemContent>
               <ListItemTrailing>
-                <ListItemValue>{formatMoney(plan.nextAmountMinor, plan.currencyCode)}</ListItemValue>
+                <ListItemValue>
+                  <FlowAmount signedMinor={-plan.nextAmountMinor} currencyCode={plan.currencyCode} />
+                </ListItemValue>
                 <ListItemNote>per month</ListItemNote>
               </ListItemTrailing>
             </ListItemLink>

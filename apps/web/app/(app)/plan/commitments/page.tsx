@@ -7,6 +7,7 @@ import { listBills } from "@/modules/bills/queries";
 import { getUserSettings } from "@/modules/settings/queries";
 import { BigNumber, ChipLink, ChipRow, EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { DueList } from "@/components/plan/due-list";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 import { dueThisMonth, type DueRow } from "../plan-data";
 
 export const metadata: Metadata = { title: "Commitments" };
@@ -96,13 +97,14 @@ export default async function CommitmentsPage({
               <dl className="mt-1 flex flex-col gap-1.5 border-t border-border pt-3 text-[15px]">
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-2">To receive</dt>
-                  <dd className="font-amount font-semibold tabular-nums">+{money(receivableMinor)}</dd>
+                  <dd className="font-amount font-semibold tabular-nums">
+                    <FlowAmount signedMinor={receivableMinor} currencyCode={currency} locale={settings.locale} />
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-2">Net</dt>
                   <dd className="font-amount font-semibold tabular-nums">
-                    {receivableMinor >= committedMinor ? "+" : ""}
-                    {money(receivableMinor - committedMinor)}
+                    <FlowAmount signedMinor={receivableMinor - committedMinor} currencyCode={currency} locale={settings.locale} />
                   </dd>
                 </div>
               </dl>
@@ -123,7 +125,7 @@ export default async function CommitmentsPage({
                     {day === "late" ? "Late" : formatDayHeading(day, today, yesterday)}
                   </h2>
                   <div className="lg:px-3">
-                    <DueList rows={dayRows} today={today} money={money} />
+                    <DueList rows={dayRows} today={today} locale={settings.locale} />
                   </div>
                 </section>
               ))}

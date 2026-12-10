@@ -5,6 +5,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceDot, XAxis, YAxis } from "rech
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDate, formatDateShort, formatMoney } from "@/lib/format";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export interface HorizonMovement {
   id: string;
@@ -163,13 +164,9 @@ function HorizonTooltip({
             <li key={movement.id} className="flex items-baseline justify-between gap-4">
               <span className="max-w-40 truncate text-muted-foreground">{movement.label}</span>
               <span
-                className={
-                  movement.amountMinor < 0
-                    ? "font-amount text-destructive tabular-nums"
-                    : "font-amount text-success tabular-nums"
-                }
+                className="font-amount tabular-nums"
               >
-                {formatMoney(movement.amountMinor, currency)}
+                <FlowAmount signedMinor={movement.amountMinor} currencyCode={currency} />
               </span>
             </li>
           ))}

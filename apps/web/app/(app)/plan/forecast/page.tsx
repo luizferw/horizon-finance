@@ -119,7 +119,7 @@ export default async function FuturePage() {
             Due this month
           </PanelLabel>
           {due.length > 0 ? (
-            <DueList rows={due} today={today} money={money} />
+            <DueList rows={due} today={today} locale={settings.locale} />
           ) : (
             <p className="text-base text-ink-2">Nothing else due this month.</p>
           )}

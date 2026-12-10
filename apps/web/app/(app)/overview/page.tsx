@@ -189,7 +189,7 @@ export default async function TodayPage() {
             {upcoming.length === 0 ? (
               <p className="text-base text-ink-2">Nothing else due this month.</p>
             ) : (
-              <DueList rows={upcoming} today={today} money={(minor) => money(minor)} />
+              <DueList rows={upcoming} today={today} locale={settings.locale} />
             )}
           </Panel>
 

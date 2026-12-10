@@ -21,6 +21,7 @@ import { EditCardDialog } from "./edit-card-dialog";
 import { ArchiveCardButton } from "./archive-card-button";
 import { ReconcileCycleDialog } from "./reconcile-cycle-dialog";
 import { CardPurchaseList } from "./purchase-list";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export const metadata: Metadata = { title: "Card statement" };
 
@@ -107,7 +108,9 @@ export default async function CardDetailPage({
                     </ListItemDescription>
                   </ListItemContent>
                   <ListItemTrailing>
-                    <ListItemValue>{money(cycle.totalMinor)}</ListItemValue>
+                    <ListItemValue>
+                      <FlowAmount signedMinor={-cycle.totalMinor} currencyCode={card.currencyCode} locale={settings.locale} />
+                    </ListItemValue>
                     <ListItemNote className={flagged ? "text-destructive" : undefined}>
                       {STATUS_LABEL[cycle.status] ?? cycle.status}
                     </ListItemNote>

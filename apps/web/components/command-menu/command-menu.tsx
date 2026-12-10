@@ -19,7 +19,8 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { MORE_NAV, PRIMARY_NAV, SETTINGS_NAV } from "@/components/app-shell/nav";
-import { formatAmount, formatDateShort } from "@/lib/format";
+import { formatDateShort } from "@/lib/format";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 const CommandMenuContext = React.createContext<{
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -169,9 +170,11 @@ export function CommandMenuProvider({
                   <span className="shrink-0 text-muted-foreground">
                     {formatDateShort(tx.date)}
                   </span>
-                  <span className="ml-2 shrink-0 font-amount tabular-nums">
-                    {formatAmount(tx.amountMinor, tx.currencyCode)}
-                  </span>
+                  <FlowAmount
+                    signedMinor={tx.amountMinor}
+                    currencyCode={tx.currencyCode}
+                    className="ml-2 shrink-0 font-amount"
+                  />
                 </CommandItem>
               ))}
             </CommandGroup>

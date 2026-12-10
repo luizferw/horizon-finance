@@ -53,6 +53,8 @@
   --color-ink-3: var(--ink-3);
   --color-dim: var(--dim);
   --color-danger: var(--destructive);
+  --color-money-in: var(--money-in);
+  --color-money-out: var(--money-out);
   --color-tabbar: var(--tabbar);
 
   --radius-sm: 8px;
@@ -70,10 +72,11 @@
 /*
  * Horizon — one dark surface, built on the Allot system (design/ALLOT-DESIGN.md).
  *
- * The interface is black, white and grey. The only colour on screen is a
- * category's own colour (its dot, its budget bar, its selected chip); income
- * and spending are both ink, and `destructive` is reserved for destructive
- * actions and inline errors. Planes separate by colour — graphite cards on
+ * The interface is black, white and grey. The colours on screen are a
+ * category's own colour (its dot, its budget bar, its selected chip) and the
+ * direction of money: every amount that moves money is signed, + in green
+ * (`money-in`) and − in red (`money-out`), through `FlowAmount`. Balances and
+ * totals stay ink. `destructive` is for destructive actions and inline errors. Planes separate by colour — graphite cards on
  * black — never by shadow, glow or glass.
  *
  * There is no light theme: the same values sit on :root and .dark so a stray
@@ -116,6 +119,9 @@
   --accent: var(--soft);
   --accent-foreground: var(--ink);
   --destructive: #ff453a;
+  /* Money in and out: the sign's colour on every amount that moves money. */
+  --money-in: #30d158;
+  --money-out: #ff453a;
   /* Income and expense are monochrome: "success" and "warning" read as ink. */
   --success: var(--ink);
   --success-foreground: #000000;

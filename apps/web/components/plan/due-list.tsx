@@ -13,6 +13,7 @@ import {
   ListItemValue,
 } from "@/components/horizon/list";
 import { CategoryAvatar } from "@/components/horizon/kit";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 import type { DueRow } from "@/app/(app)/plan/plan-data";
 
 const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
@@ -29,11 +30,11 @@ const KIND_LABEL: Record<DueRow["kind"], string | undefined> = {
 export function DueList({
   rows,
   today,
-  money,
+  locale,
 }: {
   rows: DueRow[];
   today: string;
-  money: (minor: number, currency: string) => string;
+  locale: string;
 }) {
   return (
     <List>
@@ -59,8 +60,11 @@ export function DueList({
               </ListItemContent>
               <ListItemTrailing>
                 <ListItemValue>
-                  {row.incoming ? "+" : ""}
-                  {money(row.amountMinor, row.currencyCode)}
+                  <FlowAmount
+                    signedMinor={row.incoming ? row.amountMinor : -row.amountMinor}
+                    currencyCode={row.currencyCode}
+                    locale={locale}
+                  />
                 </ListItemValue>
                 {KIND_LABEL[row.kind] && <ListItemNote>{KIND_LABEL[row.kind]}</ListItemNote>}
               </ListItemTrailing>

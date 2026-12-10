@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { MoreVerticalIcon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { BillState } from "@horizon/domain";
 import { deleteBill, updateBill } from "@/modules/bills/mutations";
-import { formatDayMonth, formatMoney, formatWeekdayDay } from "@/lib/format";
+import { formatDayMonth, formatWeekdayDay } from "@/lib/format";
 import type { CategoryOption } from "@/components/transactions/category-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +31,7 @@ import {
 } from "@/components/horizon/list";
 import { EditBillDialog } from "./edit-bill-dialog";
 import { MarkBillPaidDialog } from "./mark-bill-paid-dialog";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export interface BillRow {
   id: string;
@@ -137,8 +138,11 @@ export function BillList({
               </ListItemContent>
               <ListItemTrailing>
                 <ListItemValue>
-                  {receivable ? "+" : ""}
-                  {formatMoney(bill.expectedAmountMinor, bill.currencyCode, { locale })}
+                  <FlowAmount
+                    signedMinor={receivable ? bill.expectedAmountMinor : -bill.expectedAmountMinor}
+                    currencyCode={bill.currencyCode}
+                    locale={locale}
+                  />
                 </ListItemValue>
                 {note && <ListItemNote>{note}</ListItemNote>}
               </ListItemTrailing>

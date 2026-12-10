@@ -28,6 +28,7 @@ import {
   ListItemTrailing,
   ListItemValue,
 } from "@/components/horizon/list";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 
 export interface PayableBill {
   id: string;
@@ -146,7 +147,7 @@ export function MarkBillPaidDialog({
                           </ListItemContent>
                           <ListItemTrailing>
                             <ListItemValue className="text-[15px]">
-                              {formatAbsAmount(candidate.amountMinor, bill.currencyCode)}
+                              <FlowAmount signedMinor={candidate.amountMinor} currencyCode={bill.currencyCode} />
                             </ListItemValue>
                           </ListItemTrailing>
                           <HugeiconsIcon

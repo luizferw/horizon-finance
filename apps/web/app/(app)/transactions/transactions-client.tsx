@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { addDays } from "@horizon/domain";
 import { updateTransaction } from "@/modules/transactions/mutations";
 import { transactionSource } from "@/modules/transactions/source";
+import { FlowAmount } from "@/components/horizon/flow-amount";
 import { formatDayHeading, formatMoney, formatMonthName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useIsDesktop } from "@/hooks/use-desktop";
@@ -183,14 +184,13 @@ export function TransactionsClient({
     setActiveId(null);
   }
 
-  const money = (minor: number, code: string) =>
-    formatMoney(minor, code, { locale, signDisplay: minor > 0 ? "always" : "auto" });
-
   function rowAmount(tx: TxRow) {
     // A transfer between your own accounts is neither in nor out (PRD R5).
-    return tx.type === "transfer"
-      ? formatMoney(Math.abs(tx.amountMinor), tx.currencyCode, { locale })
-      : money(tx.amountMinor, tx.currencyCode);
+    return tx.type === "transfer" ? (
+      formatMoney(Math.abs(tx.amountMinor), tx.currencyCode, { locale })
+    ) : (
+      <FlowAmount signedMinor={tx.amountMinor} currencyCode={tx.currencyCode} locale={locale} />
+    );
   }
 
   function rowSubtitle(tx: TxRow) {
@@ -300,7 +300,13 @@ export function TransactionsClient({
                 </div>
                 <KeyValue
                   label={<span className="font-semibold text-ink">“{debouncedQ}”</span>}
-                  value={searchTotal ? money(searchTotal.sumMinor, searchTotal.currencyCode) : "—"}
+                  value={
+                    searchTotal ? (
+                      <FlowAmount signedMinor={searchTotal.sumMinor} currencyCode={searchTotal.currencyCode} locale={locale} />
+                    ) : (
+                      "—"
+                    )
+                  }
                 />
               </Panel>
             </div>
@@ -478,9 +484,11 @@ function TransactionDetail({
 
   const yesterday = addDays(today, -1);
   const amount =
-    tx.type === "transfer"
-      ? formatMoney(Math.abs(tx.amountMinor), tx.currencyCode, { locale })
-      : formatMoney(tx.amountMinor, tx.currencyCode, { locale, signDisplay: tx.amountMinor > 0 ? "always" : "auto" });
+    tx.type === "transfer" ? (
+      formatMoney(Math.abs(tx.amountMinor), tx.currencyCode, { locale })
+    ) : (
+      <FlowAmount signedMinor={tx.amountMinor} currencyCode={tx.currencyCode} locale={locale} />
+    );
   // The current category first, then the rest, so the selected chip is always in view.
   const ordered = tx.category
     ? [categories.find((c) => c.id === tx.category!.id) ?? tx.category, ...categories.filter((c) => c.id !== tx.category!.id)]
