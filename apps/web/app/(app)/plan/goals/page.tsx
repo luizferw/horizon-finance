@@ -7,12 +7,13 @@ import { addDays, todayIso } from "@horizon/domain";
 import { getUserSettings } from "@/modules/settings/queries";
 import { getFutureView } from "@/modules/future/queries";
 import { listFinancialReserves } from "@/modules/finance/queries";
-import { formatMoney } from "@/lib/format";
-import { EmptyState, KeyValue, Panel, PanelLabel, RuleList } from "@/components/horizon/kit";
+import { EmptyState, Panel, PanelLabel } from "@/components/horizon/kit";
 import { GoalList } from "./goal-list";
 import { NewGoalDialog } from "./new-goal-dialog";
+import { NewReserveDialog } from "../reserves/new-reserve-dialog";
+import { ReserveList } from "../reserves/reserve-list";
 
-export const metadata: Metadata = { title: "Goals" };
+export const metadata: Metadata = { title: "Goals & reserves" };
 
 const BLOCKER_TEXT: Record<NonNullable<GoalSavingsPlan["blocker"]>, string> = {
   no_account: "pick the account it goes to",
@@ -54,7 +55,6 @@ export default async function GoalsPage() {
 
   const accountOptions = accounts.map((a) => ({ id: a.id, name: a.name }));
   const newGoal = <NewGoalDialog accounts={accountOptions} defaultCurrency={settings.currencyCode} />;
-  const activeReserves = reserves.filter((reserve) => reserve.isActive);
 
   return (
     <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
@@ -88,26 +88,30 @@ export default async function GoalsPage() {
         </div>
       )}
 
+      {/* Reserves are money set aside like a goal's, but protected: a hard one
+          is a floor safe to spend never crosses. They live here, with the goals. */}
       <Panel className="gap-3">
-        <PanelLabel aside="Manage" href="/plan/reserves">
-          Reserves
-        </PanelLabel>
-        {activeReserves.length === 0 ? (
+        <PanelLabel>Reserves</PanelLabel>
+        {reserves.length === 0 ? (
           <p className="text-base text-ink-2">No reserves. A hard reserve is money that safe to spend never counts.</p>
         ) : (
-          <RuleList>
-            {activeReserves.map((reserve) => (
-              <KeyValue
-                key={reserve.id}
-                label={reserve.name}
-                value={formatMoney(reserve.amountMinor, reserve.currencyCode, { locale: settings.locale })}
-              />
-            ))}
-          </RuleList>
+          <ReserveList
+            reserves={reserves.map((reserve) => ({
+              id: reserve.id,
+              name: reserve.name,
+              kind: reserve.kind,
+              amountMinor: reserve.amountMinor,
+              currencyCode: reserve.currencyCode,
+              isActive: reserve.isActive,
+            }))}
+          />
         )}
-        {activeReserves.some((reserve) => reserve.kind === "hard") && (
-          <p className="text-[13px] font-medium text-ink-3">Hard reserves are kept out of safe to spend.</p>
-        )}
+        <p className="text-[13px] font-medium text-ink-3">
+          Hard reserves are kept out of safe to spend; soft ones only warn when a simulated purchase would eat into them.
+        </p>
+        <div>
+          <NewReserveDialog defaultCurrency={settings.currencyCode} />
+        </div>
       </Panel>
     </div>
   );

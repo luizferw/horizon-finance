@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ import {
   Panel,
   Rule,
   ScreenHeader,
+  quietPillClass,
   SearchGlyph,
   chipClass,
   chipStyle,
@@ -307,6 +309,10 @@ export function TransactionsClient({
           eyebrow={desktop ? formatMonthName(today) : undefined}
         >
           <div className="hidden lg:flex">{searchField}</div>
+          {/* Patterns reads the same past as this list, so it lives under Activity. */}
+          <Link href="/reports" className={quietPillClass}>
+            Patterns
+          </Link>
           <button
             type="button"
             aria-pressed={selecting}

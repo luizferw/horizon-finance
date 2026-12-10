@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getNetWorthSummary, listActiveAccounts, type AccountRow } from "@/modules/accounts/queries";
 import { getBalanceGaps, listConnections } from "@/modules/open-finance/queries";
@@ -12,6 +13,7 @@ import {
   PanelLabel,
   ScreenBody,
   ScreenHeader,
+  quietPillClass,
 } from "@/components/horizon/kit";
 import {
   ListCard,
@@ -89,7 +91,12 @@ export default async function AccountsPage({
 
   return (
     <>
-      <ScreenHeader title="Accounts" back={{ href: "/settings", label: "Settings", mobileOnly: true }} />
+      <ScreenHeader title="Accounts" back={{ href: "/settings", label: "Settings", mobileOnly: true }}>
+        {/* A card is an account with a limit and statement days: its screen hangs off Accounts. */}
+        <Link href="/plan/cards" className={quietPillClass}>
+          Cards
+        </Link>
+      </ScreenHeader>
       {active.length === 0 ? (
         <EmptyState title="No accounts yet" action={newAccount}>
           Connect a bank in Settings › Open Finance, or add an account to record its balance by hand.

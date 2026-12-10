@@ -78,7 +78,7 @@ export default async function PatternsPage({
   return (
     <>
       <PageHeader
-        back={{ href: "/settings", label: "Settings", mobileOnly: true }}
+        back={{ href: "/transactions", label: "Activity" }}
         title="Patterns"
         description={`Aggregates use ${currency}; foreign-currency activity is excluded.`}
       />

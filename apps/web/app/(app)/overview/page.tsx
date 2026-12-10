@@ -3,7 +3,7 @@ import Link from "next/link";
 import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
 import { formatDayMonth, formatLongDay, formatMoney, formatMonthName, formatWeekdayDay } from "@/lib/format";
-import { getNetWorthSummary, listActiveAccounts } from "@/modules/accounts/queries";
+import { listActiveAccounts } from "@/modules/accounts/queries";
 import { getMonthSummary } from "@/modules/reports/queries";
 import { listBudgetsWithProgress } from "@/modules/budgets/queries";
 import { buildUserForecastDetailed, getSafeToSpend } from "@/modules/finance/queries";
@@ -41,7 +41,7 @@ export default async function TodayPage() {
   // horizon's end (at least one day ahead, so the 31st still has a tomorrow).
   const horizonDays = daysToMonthEnd(today);
   const monthName = formatMonthName(today);
-  const [settings, accounts, safe, detailed, netWorth, month, budgets, syncRuns, bills] = await Promise.all([
+  const [settings, accounts, safe, detailed, month, budgets, syncRuns, bills] = await Promise.all([
     getUserSettings(user.id),
     listActiveAccounts(user.id),
     // The headline and its marks come from the same engine run the MCP
@@ -49,7 +49,6 @@ export default async function TodayPage() {
     getSafeToSpend(user.id, horizonDays),
     // Same horizon, for the event names the safe-to-spend view does not carry.
     buildUserForecastDetailed(user.id, horizonDays),
-    getNetWorthSummary(user.id),
     getMonthSummary(user.id),
     listBudgetsWithProgress(user.id),
     listSyncRuns(user.id, 5),
@@ -62,7 +61,7 @@ export default async function TodayPage() {
 
   const header = (
     <ScreenHeader eyebrow={formatLongDay(today)} title="Today">
-      <Link href="/plan?afford=1" className={cn(quietPillClass, "hidden lg:inline-flex")}>
+      <Link href="/plan/forecast?afford=1" className={cn(quietPillClass, "hidden lg:inline-flex")}>
         Can I afford?
       </Link>
       <Link href="/settings" aria-label="Settings" className={cn(roundButtonClass, "lg:hidden")}>
@@ -165,14 +164,8 @@ export default async function TodayPage() {
             </Panel>
           )}
 
-          <div className="hidden gap-4 lg:grid lg:grid-cols-2">
-            <Panel>
-              <PanelLabel>Net worth</PanelLabel>
-              <BigNumber size="title">{money(netWorth.netWorthMinor)}</BigNumber>
-              <p className="text-[13px] font-medium text-ink-2">
-                {money(netWorth.assetsMinor)} held · {money(netWorth.liabilitiesMinor)} owed
-              </p>
-            </Panel>
+          {/* Net worth lives on Accounts; Today keeps to this month. */}
+          <div className="hidden lg:block">
             <Panel>
               <PanelLabel>Spent in {monthName}</PanelLabel>
               <BigNumber size="title">{money(month.expenseMinor)}</BigNumber>

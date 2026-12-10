@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
-import { todayIso } from "@horizon/domain";
 import { requireUser } from "@/lib/session";
-import { listBills } from "@/modules/bills/queries";
-import { DueList } from "@/components/plan/due-list";
-import { dueThisMonth } from "../plan-data";
 import { formatMoney } from "@/lib/format";
 import { getUserSettings } from "@/modules/settings/queries";
 import {
@@ -18,8 +14,6 @@ import {
 } from "@/modules/future/queries";
 import { Freshness } from "@/components/plan/financial-position";
 import { BigNumber, Panel, PanelLabel } from "@/components/horizon/kit";
-import { List, ListItem } from "@/components/horizon/list";
-import { GoalRow } from "@/components/plan/sections";
 import { MonthlyOutlook } from "@/components/plan/monthly-outlook";
 import { ConfidenceBreakdownMeter } from "@/components/plan/confidence-breakdown";
 import { ForecastHorizonChart, type HorizonSeries } from "@/components/plan/forecast-horizon-chart";
@@ -37,7 +31,7 @@ const CHART_HORIZONS: Array<{ days: number; label: string }> = [
 
 export default async function FuturePage() {
   const user = await requireUser();
-  const [settings, future, position, monthlyOutlook, confidence, horizonForecasts, bills] =
+  const [settings, future, position, monthlyOutlook, confidence, horizonForecasts] =
     await Promise.all([
       getUserSettings(user.id),
       getFutureView(user.id),
@@ -47,19 +41,8 @@ export default async function FuturePage() {
       getMonthlyOutlook(user.id, 4),
       getConfidenceBreakdown(user.id, 90),
       Promise.all(CHART_HORIZONS.map((h) => buildUserForecastDetailed(user.id, h.days))),
-      listBills(user.id),
     ]);
   const currency = settings.currencyCode;
-  const today = todayIso();
-  // The 30-day run always reaches the end of this month, so "coming up" reads
-  // the same run the chart draws rather than a third one.
-  const due = dueThisMonth({
-    bills,
-    forecast: horizonForecasts[0]!.forecast,
-    labels: horizonForecasts[0]!.labels,
-    today,
-    currencyCode: currency,
-  });
 
   // Each horizon is its own engine run — the chart only ever switches
   // between fully precomputed series, never recomputes one client-side.
@@ -112,38 +95,6 @@ export default async function FuturePage() {
           <ConfidenceBreakdownMeter breakdown={confidence} />
         </div>
       </Panel>
-
-      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
-        <Panel aria-label="Due this month">
-          <PanelLabel aside="Commitments" href="/plan/commitments">
-            Due this month
-          </PanelLabel>
-          {due.length > 0 ? (
-            <DueList rows={due} today={today} locale={settings.locale} />
-          ) : (
-            <p className="text-base text-ink-2">Nothing else due this month.</p>
-          )}
-        </Panel>
-        <Panel aria-label="Your goals">
-          <PanelLabel
-            aside={future.goalsActive > 0 ? `${money(future.goalsRemainingMinor, currency)} to save` : "Goals"}
-            href="/plan/goals"
-          >
-            Your goals
-          </PanelLabel>
-          {future.goals.length > 0 ? (
-            <List>
-              {future.goals.map((goal) => (
-                <ListItem key={goal.id}>
-                  <GoalRow goal={goal} money={money} />
-                </ListItem>
-              ))}
-            </List>
-          ) : (
-            <p className="text-base text-ink-2">Name something you&apos;re saving toward to see its path here.</p>
-          )}
-        </Panel>
-      </div>
     </div>
   );
 }

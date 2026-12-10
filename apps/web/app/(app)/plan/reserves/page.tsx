@@ -1,62 +1,6 @@
-import type { Metadata } from "next";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Shield01Icon } from "@hugeicons/core-free-icons";
-import { requireUser } from "@/lib/session";
-import { listFinancialReserves } from "@/modules/finance/queries";
-import { getUserSettings } from "@/modules/settings/queries";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { SectionHeader } from "@/components/horizon/kit";
-import { NewReserveDialog } from "./new-reserve-dialog";
-import { ReserveList } from "./reserve-list";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Reserves" };
-
-export default async function ReservesPage() {
-  const user = await requireUser();
-  const [reserves, settings] = await Promise.all([
-    listFinancialReserves(user.id),
-    getUserSettings(user.id),
-  ]);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Protected reserves"
-        description="Hard reserves are a floor safe-to-spend never crosses. Soft ones only warn when a simulated purchase would eat into them."
-        action={<NewReserveDialog defaultCurrency={settings.currencyCode} />}
-      />
-
-      {reserves.length === 0 ? (
-        <Empty className="border border-dashed py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={Shield01Icon} />
-            </EmptyMedia>
-            <EmptyTitle>No reserves configured</EmptyTitle>
-            <EmptyDescription>
-              Without a hard reserve, safe-to-spend treats every projected
-              amount as spendable — add one to protect what should not be touched.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ReserveList
-          reserves={reserves.map((reserve) => ({
-            id: reserve.id,
-            name: reserve.name,
-            kind: reserve.kind,
-            amountMinor: reserve.amountMinor,
-            currencyCode: reserve.currencyCode,
-            isActive: reserve.isActive,
-          }))}
-        />
-      )}
-    </div>
-  );
+/** Reserves live with the goals now, on Future › Goals & reserves. */
+export default function ReservesPage() {
+  redirect("/plan/goals");
 }

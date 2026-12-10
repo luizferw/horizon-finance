@@ -2,55 +2,42 @@
 
 import { usePathname } from "next/navigation";
 import { ChipLink, ChipRow, ScreenHeader } from "@/components/horizon/kit";
-import { MORE_NAV } from "@/components/app-shell/nav";
-
-const SECTIONS = [
-  { href: "/plan/cards", label: "Cards" },
-  { href: "/plan/bills", label: "Bills" },
-  { href: "/plan/budgets", label: "Budgets" },
-  { href: "/plan/goals", label: "Goals" },
-];
+import { SECTION_GROUPS } from "@/components/app-shell/nav";
 
 /**
- * Plan's header. The four sections (Cards, Bills, Budgets, Goals) share the
- * large "Plan" title and the chip row, on every screen size; `/plan` itself
- * shows all four at once under the same chips, none selected.
- * Plan's secondary screens (Recurring, Purchases, …) get their own title and a
- * way back instead.
+ * The header of every screen under `/plan`. Screens that belong to a tab's
+ * group (Commitments: By month, Bills, Installments, Budgets; Future:
+ * Forecast, Goals & reserves, Purchases) share the tab's title and its chip
+ * row. Detail screens (a card, a purchase plan) get a way back instead.
  */
 export function PlanHeader({ month, afford }: { month: string; afford: React.ReactNode }) {
   const pathname = usePathname();
-  const section = SECTIONS.find((s) => pathname === s.href);
-  const isOverview = pathname === "/plan";
 
-  // Forecast is a tab of its own, not a page inside Plan: no way "back".
-  if (pathname === "/plan/forecast") {
-    return <ScreenHeader title="Forecast" eyebrow={<span className="hidden lg:inline">{month}</span>} />;
+  if (pathname.startsWith("/plan/cards")) {
+    const detail = pathname.startsWith("/plan/cards/");
+    return (
+      <ScreenHeader
+        title={detail ? "Card" : "Cards"}
+        back={detail ? { href: "/plan/cards", label: "Cards" } : { href: "/accounts", label: "Accounts" }}
+      />
+    );
+  }
+  if (pathname.startsWith("/plan/purchases/")) {
+    return <ScreenHeader title="Purchase" back={{ href: "/plan/purchases", label: "Purchases" }} />;
   }
 
-  if (!section && !isOverview) {
-    const more = [...MORE_NAV]
-      .sort((a, b) => b.href.length - a.href.length)
-      .find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
-    const cardDetail = pathname.startsWith("/plan/cards/");
-    const title = cardDetail ? "Card" : (more?.title ?? "Plan");
-    const back = cardDetail
-      ? { href: "/plan/cards", label: "Cards" }
-      : pathname.startsWith("/plan/purchases/")
-        ? { href: "/plan/purchases", label: "Purchases" }
-        : { href: "/plan", label: "Plan" };
-    return <ScreenHeader title={title} back={back} />;
-  }
+  const group = SECTION_GROUPS.find((g) => g.sections.some((s) => s.href === pathname));
+  if (!group) return <ScreenHeader title="Plan" />;
 
   return (
     <>
-      <ScreenHeader title="Plan" eyebrow={<span className="hidden lg:inline">{month}</span>}>
-        {afford}
+      <ScreenHeader title={group.title} eyebrow={<span className="hidden lg:inline">{month}</span>}>
+        {group.tab === "/plan/forecast" ? afford : null}
       </ScreenHeader>
-      <ChipRow label="Plan sections" className="lg:pb-5">
-        {SECTIONS.map((s) => (
-          <ChipLink key={s.href} href={s.href} selected={s.href === section?.href}>
-            {s.label}
+      <ChipRow label={`${group.title} sections`} className="lg:pb-5">
+        {group.sections.map((s) => (
+          <ChipLink key={s.href} href={s.href} selected={s.href === pathname}>
+            {s.title}
           </ChipLink>
         ))}
       </ChipRow>
