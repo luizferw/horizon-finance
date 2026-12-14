@@ -32,11 +32,11 @@ export function TabBar() {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-[50px] min-w-0 flex-1 items-center justify-center rounded-full px-1 text-[13px] transition-colors duration-[var(--duration-state)] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
+                "flex h-[50px] min-w-fit flex-auto items-center justify-center rounded-full px-2 text-[13px] whitespace-nowrap transition-colors duration-[var(--duration-state)] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
                 active ? "bg-ink font-semibold text-black" : "font-medium text-ink-3 hover:text-ink",
               )}
             >
-              <span className="truncate">{item.title}</span>
+              <span>{item.title}</span>
             </Link>
           );
         })}

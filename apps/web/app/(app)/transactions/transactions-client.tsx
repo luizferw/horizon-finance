@@ -317,7 +317,7 @@ export function TransactionsClient({
             type="button"
             aria-pressed={selecting}
             onClick={() => (selecting ? stopSelecting() : (setSelecting(true), setActiveId(null)))}
-            className="flex min-h-12 items-center rounded-full px-3 text-base font-medium text-ink-2 hover:text-ink"
+            className="flex min-h-12 items-center rounded-full px-1.5 text-base font-medium text-ink-2 hover:text-ink"
           >
             {selecting ? "Done" : "Select"}
           </button>
@@ -569,7 +569,7 @@ export function TransactionsClient({
 
       {!desktop && (
         <Sheet open={!!activeId} onOpenChange={(open) => !open && setActiveId(null)}>
-          <SheetContent side="bottom" showCloseButton={false} className="overflow-y-auto px-5 pt-2 pb-[calc(var(--safe-bottom)+24px)]">
+          <SheetContent side="bottom" className="overflow-y-auto px-5 pt-2 pb-[calc(var(--safe-bottom)+24px)]">
             {activeId && (
               <TransactionDetail
                 id={activeId}
@@ -669,7 +669,7 @@ function TransactionDetail({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <Title className="truncate text-base font-semibold tracking-normal text-ink-2">{tx.merchant ?? tx.description}</Title>
+        <Title className={cn("text-base font-semibold tracking-normal text-ink-2 [overflow-wrap:anywhere]", inSheet && "pr-10")}>{tx.merchant ?? tx.description}</Title>
         <BigNumber>{amount}</BigNumber>
         <Description className="text-[13px] font-medium text-ink-3">
           {formatDayHeading(tx.date, today, yesterday)} · {STATUS_TEXT[tx.status] ?? tx.status}

@@ -62,7 +62,7 @@ export function ForecastHorizonChart({
   const minPoint = active.data.find((d) => d.date === active.minimumBalanceDate);
 
   return (
-    <div>
+    <div className="overflow-x-clip">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="micro-label">Balance trajectory</span>
         <ToggleGroup
@@ -155,14 +155,14 @@ function HorizonTooltip({
   if (!active || !point) return null;
 
   return (
-    <div className="grid min-w-44 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs/relaxed shadow-xl">
+    <div className="grid min-w-44 max-w-[min(20rem,calc(100vw-3rem))] gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs/relaxed shadow-xl">
       <div className="font-medium">{formatDateShort(point.date)}</div>
       <div className="font-amount tabular-nums">{formatMoney(point.closingBalanceMinor, currency)}</div>
       {point.movements.length > 0 ? (
         <ul className="grid gap-1 border-t border-border/50 pt-1.5">
           {point.movements.map((movement) => (
             <li key={movement.id} className="flex items-baseline justify-between gap-4">
-              <span className="max-w-40 truncate text-muted-foreground">{movement.label}</span>
+              <span className="min-w-0 max-w-40 truncate text-muted-foreground">{movement.label}</span>
               <span
                 className="font-amount tabular-nums"
               >

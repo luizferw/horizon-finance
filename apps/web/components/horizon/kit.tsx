@@ -84,7 +84,7 @@ export function ScreenHeader({
       {/* Actions centre on the title's line, not its baseline: a 48px pill
           bottom-aligned with a 38px title sat visibly higher than the word. */}
       <div className="flex min-h-12 items-center justify-between gap-3">
-        <h1 className="min-w-0 text-title text-ink [overflow-wrap:anywhere]">{title}</h1>
+        <h1 className="min-w-min text-title text-ink [overflow-wrap:break-word]">{title}</h1>
         {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
       </div>
       {description && (

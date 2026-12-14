@@ -26,6 +26,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 animate-spin" />
         ),
       }}
+      mobileOffset={{ top: "max(var(--safe-top), 12px)", left: 16, right: 16 }}
+      offset={{ top: "max(var(--safe-top), 12px)", left: 16, right: 16 }}
       style={
         {
           "--normal-bg": "var(--popover)",
