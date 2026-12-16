@@ -68,9 +68,6 @@ function SheetContent({
         )}
         {...props}
       >
-        {side === "bottom" && (
-          <div aria-hidden className="mx-auto mt-3 h-[5px] w-9 shrink-0 rounded-full bg-line" />
-        )}
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
